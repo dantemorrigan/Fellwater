@@ -14,6 +14,37 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 - [ ] Package the Windows demo after the remaining features are complete.
   Verify launch without Unreal Editor and access to all four maps.
 
+## Free exploration, display and turn performance
+
+- [x] Check a 1600 × 900 window, exclusive and borderless 2560 × 1440,
+  with VSync on and off. Save changes through Apply. Keep the launcher
+  from forcing a different mode.
+- [x] Share the knight, equipment and optional wight encounters across
+  all four maps. Verify the armour, draw and opponent spawn in Blackwater.
+- [x] Press grass along the stride and retain the parting response for
+  taller plants. Fit all twelve Hearth cottages to the knight and check
+  the approach to Croft 04. The character reached the steps grounded.
+- [x] Warm side and rear views, batch moving grass updates, overlap GPU
+  work and cull occluded instances. Check four 360° turns per map at
+  2560 × 1440 on RTX 3080, Epic with DLSS Quality, ray-traced shadows,
+  Reflex On, no cap and VSync off. The final Development run used the
+  working village during parallel environment edits. See
+  `Saved/Logs/TurnReviewFinal.log`. Each sample spans three seconds.
+  No new graphics pipelines were built during the turns.
+
+| Map | Mean FPS per view, generation off | Worst p99 frame time | Frames over 16.67 ms | Presents/s with AMD FSR 2x |
+| --- | ---: | ---: | ---: | ---: |
+| Fellwater | 84.6–93.5 | 13.33 ms | 0 / 1060 | 131.8–143.4 |
+| Moonfall | 66.3–115.3 | 17.89 ms | 54 / 967 | 113.9–170.3 |
+| Hearth | 64.7–98.5 | 18.82 ms | 52 / 1003 | 112.6–149.0 |
+| Blackwater | 81.7–89.1 | 14.36 ms | 0 / 1035 | 131.5–140.5 |
+
+- [ ] Profile GPU passes at Hearth Ascent and Moonfall Porch and Copse.
+  Sustain 60 rendered FPS through turns and continuous walks at the
+  same settings. The slowest turn frame took 18.83 ms with generation off.
+  Frame generation raised presentation rate but cost rendering time.
+  Confirm grass contact on densely mixed fern and grass patches in motion.
+
 ## Plant contact and solid scenery
 
 - [x] Inspect the four saved maps, fit 39 convex hulls to 12 scenery scans
@@ -109,8 +140,8 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
 ## Blackwater Wood
 
-- [x] Create the fourth map for Free Exploration. Keep the walking camera,
-  with no visible character, encounter, crosshair or present-day objects.
+- [x] Create the fourth Free Exploration map. Keep its forest lighting and
+  add the same first-person knight, sword and encounter controls as the valley.
 - [x] Set four viewpoints along the wet trail. Place two fallen trees, moss,
   hanging ivy, roots, ferns, gravel and leaf litter. Add moving cloud cover,
   canopy wind, leaf drift, 15 local fog banks and a cool dusk grade.
@@ -173,7 +204,8 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
 ## Hearth Vale exploration
 
-- [x] Add a separate title destination with no inhabitants or encounters.
+- [x] Add a separate title destination. Leave the village empty until the
+  player chooses to spawn an opponent.
 - [x] Place the village, upper road and castle exterior on one terrain mesh.
 - [x] Keep the building sources editable and reuse the enhanced surface library.
 - [x] Adjust moonlight, windows and rock ledges after the first in-game review.

@@ -418,7 +418,6 @@ void UFellSoundscape::Birdsong(const FVector& Listener)
 void UFellSoundscape::UpdateTraveller(float Dt)
 {
 	BrushTime -= Dt;
-	if (bBlackwater) { return; }
 	const ACharacter* Walker = CastChecked<ACharacter>(GetOwner());
 	const UCharacterMovementComponent* Movement = Walker->GetCharacterMovement();
 	const FVector Velocity = Walker->GetVelocity();
@@ -590,8 +589,6 @@ void UFellSoundscape::Footfall(float Intensity, const FVector& Foot, const FHitR
 		}
 	}
 	if (Landing && !bStone) { Play(Boots, (bWet ? 0.22f : 0.40f) * Force, 0.80f); }
-	if (bBlackwater) { return; }
-
 	// The gait reaches .60 at walking speed and 1 at full sprint. Blend only during acceleration.
 	const float Run = FMath::SmoothStep(.60f, .98f, Force);
 	const float Rattle = Force * FMath::Lerp(.15f, .225f, Run) * FMath::FRandRange(.92f, 1.08f);

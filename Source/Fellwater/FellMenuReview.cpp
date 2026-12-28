@@ -2,6 +2,7 @@
 
 #include "AssetCompilingManager.h"
 #include "Containers/Ticker.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Fellwater.h"
@@ -39,6 +40,13 @@ namespace
 		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
 		const FString Prefix = FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview")) ? TEXT("Interface") : TEXT("");
 		FScreenshotRequest::RequestScreenshot(Folder / (Prefix + Name), true, false, false, FIntRect(), true);
+	}
+
+	void AdjustRight(int32 Row)
+	{
+		MenuKey(EKeys::Home);
+		for (int32 I = 0; I < Row; ++I) { MenuKey(EKeys::Down); }
+		MenuKey(EKeys::Right);
 	}
 
 	enum class EReviewMode { DLSS, FSR, Native };
@@ -93,17 +101,72 @@ void ReviewFreeLocation(UWorld& World)
 void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 {
 	const bool bGraphics = FParse::Param(FCommandLine::Get(), TEXT("GraphicsReview"));
-	if (bGraphics)
+	const bool bDisplay = FParse::Param(FCommandLine::Get(), TEXT("DisplayReview"));
+	if (bGraphics || bDisplay)
 	{
 		FString Ini;
-		const auto* Branch = GConfig->FindBranch(FName(*GGameUserSettingsIni), FString());
+		const FString Expected = bDisplay ? TEXT("TurnReview.ini") : TEXT("GraphicsReview.ini");
+		const auto* Branch = GConfig->FindBranch(TEXT("GameUserSettings"), GGameUserSettingsIni);
 		if (!FParse::Value(FCommandLine::Get(), TEXT("GameUserSettingsINI="), Ini)
-			|| FPaths::GetCleanFilename(Ini) != TEXT("GraphicsReview.ini") || !Branch || !FPaths::IsSamePath(Ini, Branch->IniPath))
+			|| FPaths::GetCleanFilename(Ini) != Expected || !Branch || !FPaths::IsSamePath(Ini, Branch->IniPath))
 		{
-			UE_LOG(LogTemp, Error, TEXT("GraphicsReview requires an isolated GraphicsReview.ini"));
+			UE_LOG(LogTemp, Error, TEXT("Display tests require an isolated %s"), *Expected);
 			FPlatformMisc::RequestExit(false);
 			return;
 		}
+	}
+	if (bDisplay)
+	{
+		FTSTicker::GetCoreTicker().AddTicker(TEXT("DisplayReview"), 1.f, [Pawn = MakeWeakObjectPtr(&Walker), Step = 0](float) mutable
+		{
+			if (!Pawn.IsValid()) { return false; }
+			if (FScreenshotRequest::IsScreenshotRequested()) { return true; }
+			if (Step == 0 || Step == 3 || Step == 4)
+			{
+				const auto* View = Pawn->GetWorld()->GetGameViewport()->Viewport;
+				const auto Mode = View->GetWindowMode();
+				const FIntPoint Size = View->GetSizeXY();
+				const int32 Sync = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"))->GetInt();
+				const auto Expected = Step == 0 ? EWindowMode::Windowed : Step == 3 ? EWindowMode::Fullscreen : EWindowMode::WindowedFullscreen;
+				UE_LOG(LogTemp, Display, TEXT("DisplayReview: %s VSync=%d %dx%d"), LexToString(Mode), Sync, Size.X, Size.Y);
+				if (Mode != Expected || Sync != int32(Step == 3)) { UE_LOG(LogTemp, Error, TEXT("DisplayReview: unexpected viewport state")); }
+			}
+			switch (Step++)
+			{
+			case 0:
+				MenuKey(EKeys::Home);
+				MenuKey(EKeys::Down);
+				MenuKey(EKeys::Down);
+				MenuKey(EKeys::Enter);
+				MenuKey(EKeys::End);
+				MenuKey(EKeys::Left);
+				MenuKey(EKeys::Enter);
+				AdjustRight(FFellSettings::Upscaler);
+				AdjustRight(FFellSettings::FrameGeneration);
+				AdjustRight(FFellSettings::Reflex);
+				AdjustRight(FFellSettings::WindowMode);
+				AdjustRight(FFellSettings::VSync);
+				break;
+			case 1: MenuShot(TEXT("DisplaySettings.png")); break;
+			case 3:
+				MenuKey(EKeys::Enter);
+				AdjustRight(FFellSettings::WindowMode);
+				AdjustRight(FFellSettings::VSync);
+				[[fallthrough]];
+			case 2:
+				MenuKey(EKeys::End);
+				MenuKey(EKeys::Enter);
+				break;
+			default:
+				MenuKey(EKeys::Home);
+				MenuKey(EKeys::Down);
+				MenuKey(EKeys::Enter);
+				MenuKey(EKeys::Enter);
+				return false;
+			}
+			return true;
+		});
+		return;
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("FellAudioReview")) && FParse::Param(FCommandLine::Get(), TEXT("FootstepMix")))
 	{
@@ -234,12 +297,6 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 		Next = Now + .45;
 		if (bGraphics)
 		{
-			const auto Right = [](int32 Row)
-			{
-				MenuKey(EKeys::Home);
-				for (int32 I = 0; I < Row; ++I) { MenuKey(EKeys::Down); }
-				MenuKey(EKeys::Right);
-			};
 			const auto Defaults = [] { MenuKey(EKeys::End); MenuKey(EKeys::Left); MenuKey(EKeys::Enter); };
 			const auto Apply = [] { MenuKey(EKeys::End); MenuKey(EKeys::Enter); };
 			constexpr EReviewMode Modes[] = { EReviewMode::DLSS, EReviewMode::FSR, EReviewMode::Native };
@@ -256,13 +313,13 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 				MenuKey(EKeys::Enter);
 				if (Mode != EReviewMode::FSR) { Defaults(); }
 				if (Mode == EReviewMode::Native) { Apply(); break; }
-				Right(FFellSettings::Upscaler);
+				AdjustRight(FFellSettings::Upscaler);
 				if (Mode == EReviewMode::DLSS)
 				{
-					Right(FFellSettings::FrameGeneration);
-					Right(FFellSettings::Reflex);
+					AdjustRight(FFellSettings::FrameGeneration);
+					AdjustRight(FFellSettings::Reflex);
 				}
-				else { Right(FFellSettings::UpscaleQuality); }
+				else { AdjustRight(FFellSettings::UpscaleQuality); }
 				break;
 			case 1:
 				if (Mode == EReviewMode::Native)

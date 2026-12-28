@@ -29,7 +29,7 @@ private:
 	void Begin(AFellwaterWalker& Walker);
 	void AdvancePreview(APlayerController& Player);
 
-	TArray<FTransform, TInlineAllocator<3>> Cameras;
+	TArray<FTransform, TInlineAllocator<6>> Cameras;
 	int32 PreviewFrame = 0;
 	int32 CameraIndex = INDEX_NONE;
 	FRenderCommandFence Fence;

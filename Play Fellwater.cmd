@@ -14,4 +14,4 @@ if not exist "%window%" (
         exit /b 1
     )
 )
-start "Fellwater" "%window%" "%editor%" --play -fullscreen
+start "Fellwater" "%window%" "%editor%" --play

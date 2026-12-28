@@ -1,5 +1,4 @@
 """Apply the art direction to the open UE level. Save after inspecting the viewport."""
-from math import cos, radians, sin
 from pathlib import Path
 import sys
 
@@ -157,13 +156,9 @@ def village(sun, key, sky, fog, volume):
             lamp.modify()
             lamp.set_editor_properties(dict(intensity=4.6, attenuation_radius=475.,
                 source_radius=49.,volumetric_scattering_intensity=.46))
-    for i,side in [(0,-1),(1,-1),(3,-1),(4,1),(7,-1)]:
-        x,y,yaw,k,z = hearth_survey.PLOTS[i]
-        a,b = cos(radians(yaw)),sin(radians(yaw))
-        # The +Y elevation has only one lit window, towards the chimney.
-        along = 1.81 if side>0 else -.45
-        pos = (x+k*(a*along-b*4.75*side),y+k*(b*along+a*4.75*side),z+1.71*k)
-        pool('Candle spill %02d'%(i+1),pos,5.5,7.6,(1.,.42,.146),.43,.47)
+    for label,pos in hearth_survey.window_lights():
+        if label.startswith('Candle spill'):
+            pool(label,pos,5.5,7.6,(1.,.42,.146),.43,.47)
     for name,pos,r,cd in [
             ('The split rail',(8.25,-3.86,10.48),8.3,31.),
             ('Carriage rut',(6.11,1.97,10.82),7.1,34.),

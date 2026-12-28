@@ -15,15 +15,17 @@ FROST_MASTER = FROST + '/Materials/MasterMaterials/'
 MW_MASTER = '/Game/MWLandscapeAutoMaterial/Materials/MASTER/MTL_MWAM_CoverFoliage_MASTER'
 SPRUCE = PINES + '/MasterMaterials/MA_Summer'
 
-# Use local height for anchoring and world height for the amount of flattening.
-# Upside-down ivy has positive local height and a negative instance Z scale.
+# Local height pins the roots, including the pivots of upside-down ivy.
 HERBS = """
 float anchor = smoothstep(0.2, 15.0, ModelPoint.z);
-float rise = max(0.0, offset.z + 1.5);
-float flex = anchor * (0.64 + 0.36*smoothstep(12.0,58.0,ModelPoint.z));
-float push = min(34.0, 4.0 + 0.85*rise);
-float down = min(0.75*rise, 30.0)*pressure;
-bend = float3(away*push + travel*4.5, 19.0*shoulder - down - min(rise*0.1,6.0)) * flex;
+// Radial motion stretches the two sides of a grass card apart. Lay the
+// blades down along the stride, with no lateral movement at a standstill.
+float track = 1.0 - smoothstep(9.0*9.0, 39.0*39.0, dot(offset.xy,offset.xy));
+float rise = clamp(offset.z, 0.0, 38.0);
+float3 pressed = float3(travel*0.14, -0.64) * (rise * track * weight);
+// Only foliage above the knees parts around the body.
+float3 parted = float3(away*25.0 + travel*4.5, 19.0*shoulder - 6.0);
+bend = lerp(pressed, parted, smoothstep(55.0,110.0,offset.z)) * anchor;
 """
 CANOPY = """
 float reach = length(ModelPoint.xy);
@@ -148,13 +150,19 @@ def ground_detail(wind, name, master, body, instances):
             _save(mi)
 
 
+def apply_herbs():
+    wind = _load(WIND)
+    # The snow and foliage sections of a Frostscape bush share vertices.
+    for path in [FROST_MASTER+'M_Foliage', FROST_MASTER+'M_Snow', PLANTS, MW_MASTER]:
+        install(_load(path),wind,HERBS,78.)
+
+
 def apply():
     wind = wind_collection()
     for path in [TREE+'Branches', TREE+'Leaves', TREE+'Trunk','/Game/Hearth/M_OakCanopy']:
         install(_load(path),wind,OAK,104.)
     install(_load(SPRUCE),wind,PINE,95.)
-    for path in [FROST_MASTER+'M_Foliage', FROST_MASTER+'M_Snow', PLANTS, MW_MASTER]:
-        install(_load(path),wind,HERBS,78.)
+    apply_herbs()
     ground_detail(wind,'WoodlandTwigs','M_StandardMaster',TWIG,
                   ['3D_Assets/Branch/MI_Branch','3D_Plants/DeadBranches/MI_DeadBranches'])
     ground_detail(wind,'SoftMoss','M_BlendMaster',MOSS,

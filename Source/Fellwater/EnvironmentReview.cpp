@@ -2,14 +2,27 @@
 
 #if !UE_BUILD_SHIPPING
 #include "Fellwater.h"
+#include "FellSettings.h"
+#include "FellSword.h"
+#include "FellLevel.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
+#include "DynamicRHI.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "PipelineStateCache.h"
+#include "RenderTimer.h"
+#include "RHIGlobals.h"
 #include "UnrealClient.h"
 
 // A single standalone session follows the three saved terrain meshes through level travel.
@@ -79,6 +92,162 @@ void FEnvironmentReview::Tick(AFellwaterWalker& Walker, APlayerController& Playe
 			UGameplayStatics::OpenLevel(World, Walker.bMoonfall ? TEXT("/Game/Hearth/Hearth") : TEXT("/Game/Moonfall/Moonfall"));
 		}
 		break;
+	default: checkNoEntry();
+	}
+}
+
+// Keep screenshots and travel out of the turn samples. Each pair follows the
+// same camera path with and without the player's selected frame generator.
+void FEnvironmentReview::TickTurns(AFellwaterWalker& Walker, APlayerController& Player, FSwordInput& Input)
+{
+	if (FScreenshotRequest::IsScreenshotRequested()) { return; }
+	UWorld* World = Walker.GetWorld();
+	const double Now = FPlatformTime::Seconds();
+	if (Start == 0.) { Start = Now; }
+	const double Elapsed = Now - Start;
+	auto Read = [](const TCHAR* Name)
+	{
+		const auto* Var = IConsoleManager::Get().FindConsoleVariable(Name);
+		return Var ? Var->GetFloat() : -1.f;
+	};
+	if (Sweep < 8)
+	{
+		const FName View = Walker.ViewTag(Sweep / 2);
+		if (Stage == EStage::View)
+		{
+			if (!Walker.GoToView(View)) { FPlatformMisc::RequestExit(false); return; }
+			Facing = Player.GetControlRotation();
+			Walker.Settings->SetPlaying(Sweep % 2 != 0);
+			Stage = EStage::Settle;
+			Start = Now;
+			return;
+		}
+		if (Stage == EStage::Settle)
+		{
+			if (Elapsed < 1.) { return; }
+			const FIntPoint Size = World->GetGameViewport()->Viewport->GetSizeXY();
+			UE_LOG(LogTemp, Display, TEXT("TurnReview: %s %dx%d %s DLSS=%.0f scale=%.2f FG=%.0f sync=%.0f limit=%.0f DXR=%.0f"),
+				*View.ToString(), Size.X, Size.Y, *Walker.Settings->ValueText(FFellSettings::Preset).ToString(),
+				Read(TEXT("r.NGX.DLSS.Enable")), Read(TEXT("r.ScreenPercentage")), Read(TEXT("r.FidelityFX.FI.Enabled")),
+				Read(TEXT("r.VSync")), Read(TEXT("t.MaxFPS")), Read(TEXT("r.RayTracing.Shadows")));
+			FirstPresent = GRHIPresentCounter;
+			MinFOV = MaxFOV = Player.PlayerCameraManager->GetFOVAngle();
+			FirstPipeline = PipelineStateCache::GetPSORuntimeCreationStats().TotalPSOCreations;
+			Start = Previous = Now;
+			Stage = EStage::Turn;
+			return;
+		}
+		FrameMs.Add((Now - Previous) * 1000.);
+		GpuMs.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		GameMs.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
+		const float FOV = Player.PlayerCameraManager->GetFOVAngle();
+		MinFOV = FMath::Min(MinFOV, FOV);
+		MaxFOV = FMath::Max(MaxFOV, FOV);
+		Previous = Now;
+		Player.SetControlRotation(Facing + FRotator(0., 120. * Elapsed, 0.));
+		if (Elapsed < 3.) { return; }
+		const int32 N = FrameMs.Num();
+		const int32 Tail = FMath::CeilToInt(.99 * N) - 1;
+		int32 Late = 0;
+		for (double Ms : FrameMs) { Late += Ms > 1000./60.; }
+		FrameMs.Sort();
+		GpuMs.Sort();
+		GameMs.Sort();
+		UE_LOG(LogTemp, Display, TEXT("TurnReview: %s/%s mode=%d frames=%d fps=%.2f presents=%.2f p99=%.2f max=%.2f late=%d GPU99=%.2f game99=%.2f FOV=%.2f..%.2f PSOs=%u"),
+			*World->GetMapName(), *View.ToString(), Sweep % 2, N, N / Elapsed, (GRHIPresentCounter - FirstPresent) / Elapsed,
+			FrameMs[Tail], FrameMs.Last(), Late, GpuMs[Tail], GameMs[Tail], MinFOV, MaxFOV,
+			PipelineStateCache::GetPSORuntimeCreationStats().TotalPSOCreations - FirstPipeline);
+		FrameMs.Reset();
+		GpuMs.Reset();
+		GameMs.Reset();
+		++Sweep;
+		Stage = EStage::View;
+		return;
+	}
+
+	const bool bDisplay = FParse::Param(FCommandLine::Get(), TEXT("DisplayReview"));
+	if (bDisplay && (Walker.bHearth || Walker.bBlackwater) && Stage != EStage::Travel)
+	{
+		auto Shot = [&](const TCHAR* Name, EStage Next)
+		{
+			const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots") / Name);
+			FScreenshotRequest::RequestScreenshot(Path, true, false, false, FIntRect(), true);
+			Stage = Next;
+			Start = Now;
+		};
+		if (Walker.bBlackwater)
+		{
+			if (Stage == EStage::View)
+			{
+				Walker.GoToView(TEXT("Bough"));
+				Player.SetControlRotation(FRotator(-86., 0., 0.));
+				Start = Now;
+				Stage = EStage::Ground;
+			}
+			else if (Stage == EStage::Ground && Elapsed > 1.5)
+			{
+				Shot(TEXT("ForestArmour.png"), EStage::Detail);
+			}
+			else if (Stage == EStage::Detail)
+			{
+				Player.SetControlRotation(FRotator(-11., 0., 0.));
+				Input.Draw = true;
+				Start = Now;
+				Stage = EStage::Walk;
+			}
+			else if (Stage == EStage::Walk && Elapsed > 2.5)
+			{
+				UE_LOG(LogTemp, Display, TEXT("TurnReview: forest hidden=%d sheathed=%d"),
+					int32(Walker.IsHidden()), int32(Walker.Sword->IsSheathed()));
+				Shot(TEXT("ForestBlade.png"), EStage::Travel);
+			}
+			return;
+		}
+		if (Stage == EStage::View)
+		{
+			// Croft 04, from the grassy verge to the top step.
+			Origin = FVector(4921., -262., 147.);
+			Walker.SetActorLocation(Origin, false, nullptr, ETeleportType::TeleportPhysics);
+			Walker.Head.LastPosition = Origin;
+			Player.SetControlRotation(FRotator(-80.,98.,0.));
+			Walker.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			Start = Now;
+			Stage = EStage::Ground;
+		}
+		else if (Stage == EStage::Ground)
+		{
+			if (Elapsed > 1.6) { Walker.Move(FVector2D(1,0),false,false); }
+			if (Elapsed > 2.2) { Shot(TEXT("CroftGrass.png"), EStage::Detail); }
+		}
+		else if (Stage == EStage::Detail)
+		{
+			Player.SetControlRotation(FRotator(-6.,98.,0.));
+			if (Elapsed > 1.5) { Shot(TEXT("CroftDoor.png"), EStage::Walk); }
+		}
+		else if (Elapsed < 2.6) { Walker.Move(FVector2D(1,0),false,false); }
+		else
+		{
+			UE_LOG(LogTemp, Display, TEXT("TurnReview: Croft 04 reached %s grounded=%d"),
+				*Walker.GetActorLocation().ToString(), int32(Walker.GetCharacterMovement()->IsMovingOnGround()));
+			Shot(TEXT("CroftThreshold.png"), EStage::Travel);
+		}
+		return;
+	}
+	if (Walker.bBlackwater)
+	{
+		if (bDisplay)
+		{
+			const bool bSpawned = Walker.SpawnOpponent();
+			UE_LOG(LogTemp, Display, TEXT("TurnReview: forest encounter=%d"), int32(bSpawned));
+			Walker.ClearDuel();
+			Walker.Settings->SetPlaying(false);
+			UGameUserSettings::RequestResolutionChange(1600, 900, EWindowMode::Windowed, false);
+		}
+		Player.ConsoleCommand(TEXT("quit"));
+	}
+	else
+	{
+		UGameplayStatics::OpenLevel(World, Walker.bHearth ? FellLevel::Blackwater : Walker.bMoonfall ? FellLevel::Hearth : FellLevel::Chapel);
 	}
 }
 #endif

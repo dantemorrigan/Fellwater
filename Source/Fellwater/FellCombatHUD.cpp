@@ -35,9 +35,8 @@ void AFellCombatHUD::DrawHUD()
 		FFellHints::Loading(*this, Canvas->SizeX, Canvas->SizeY, Knight->Warmup->Progress());
 		return;
 	}
-	if (Knight->bBlackwater) { return; }
 	if (Knight->Story && Knight->Story->Draw(*this,Canvas->SizeX,Canvas->SizeY)) { return; }
-	if (Knight->IsNight() && !IsValid(Knight->Opponent) && Knight->Sword->IsSheathed() && !Knight->Sword->CastingBlend()) { return; }
+	if (!IsValid(Knight->Opponent) && Knight->Sword->IsSheathed() && !Knight->Sword->CastingBlend()) { return; }
 
 	const float X = .5f * Canvas->SizeX;
 	const float Y = .5f * Canvas->SizeY;

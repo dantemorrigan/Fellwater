@@ -240,7 +240,7 @@ void SFellMenu::ShowHome(EAction Focus)
 	BeginPage(EPage::Home);
 	const bool bTitle = Walker->bAtTitle;
 	const bool bEnemy = IsValid(Walker->Opponent);
-	const bool bDuel = !bTitle && !Walker->Story && !Walker->IsExplorationOnly();
+	const bool bDuel = !bTitle && !Walker->Story;
 	auto Choices = SNew(SVerticalBox);
 	if (bTitle)
 	{
@@ -529,7 +529,7 @@ void SFellMenu::Change(int32 Row, int32 Direction)
 {
 	const int32 Previous = Draft.Rows[Row].Value;
 	Draft.Adjust(Row, Direction);
-	if (!Walker.IsValid() || Draft.Rows[Row].Value == Previous) { return; }
+	if (!Walker.IsValid() || (Draft.Rows[Row].Value == Previous && Row != FFellSettings::VSync)) { return; }
 	if (Row >= FFellSettings::Master) { Draft.PreviewAudio(*Walker->Soundscape); }
 	Walker->Soundscape->MenuClick(true);
 }
@@ -539,7 +539,7 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 	using namespace FellUI;
 	const auto Arrow = [this, Row](int32 Direction)
 	{
-		return SNew(SBox).WidthOverride(54)
+		return SNew(SBox).WidthOverride(35)
 		[
 			SNew(SButton).ButtonStyle(FellMenuStyle::FlatButton()).IsFocusable(false).ContentPadding(0)
 			.HAlign(HAlign_Center).VAlign(VAlign_Center).Cursor(EMouseCursor::Hand)
@@ -581,7 +581,7 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 	else { Controls->AddSlot().AutoWidth()[ Arrow(-1) ]; }
 	Controls->AddSlot().AutoWidth().VAlign(VAlign_Center)
 	[
-		SNew(SBox).WidthOverride(bVolume ? 90 : 216)
+		SNew(SBox).WidthOverride(bVolume ? 90 : 254)
 		[
 			SNew(STextBlock).Font(Type(EFace::Book,20)).Justification(ETextJustify::Center).ColorAndOpacity(Light)
 			.Text_Lambda([this, Row] { return Draft.ValueText(Row); })
@@ -589,7 +589,7 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 	];
 	if (!bVolume) { Controls->AddSlot().AutoWidth()[ Arrow(1) ]; }
 
-	return SNew(SBox).HeightOverride(53)
+	return SNew(SBox).HeightOverride(48)
 	[
 		SNew(SButton).ButtonStyle(FellMenuStyle::FlatButton()).IsFocusable(false).ContentPadding(0)
 		.HAlign(HAlign_Fill).VAlign(VAlign_Fill)
@@ -627,7 +627,11 @@ void SFellMenu::ShowSettings(bool bReturning)
 	using FellMenuStyle::Ornament;
 	using F = FFellSettings;
 	BeginPage(EPage::Settings);
-	if (!bReturning) { Draft = *Walker->Settings; }
+	if (!bReturning)
+	{
+		Draft = *Walker->Settings;
+		Draft.ReadWindowMode();
+	}
 	const auto Group = [this](FText Label, FName Icon, int32 First, int32 Last)
 	{
 		auto Rows = SNew(SVerticalBox);
@@ -690,7 +694,7 @@ void SFellMenu::ShowSettings(bool bReturning)
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()
-						[ Group(LOCTEXT("Display","Display"), TEXT("Marks/Display"), F::Upscaler, F::VSync) ]
+						[ Group(LOCTEXT("Display","Display"), TEXT("Marks/Display"), F::WindowMode, F::Reflex) ]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)
 						[ Group(LOCTEXT("Audio","Audio"), TEXT("Marks/Audio"), F::Master, F::SoundEffects) ]
 					]

@@ -9,7 +9,7 @@ from dale import (ROOT, actors, levels, assets, editor, xyz, V, Rot, groups, tra
 from moonfall import prop, lighting
 import moonfall_materials as graphs
 from knight import fbx_options
-from hearth_survey import ground, lane, offset, PLOTS
+from hearth_survey import ground, lane, offset, PLOTS, CROFT_SCALES, window_lights
 from math import sin, cos, radians, degrees, atan2, hypot
 import random
 
@@ -122,9 +122,10 @@ def sky():
 def buildings():
     house,rail,keep=map(model,['Cottage','Fence','Keep'])
     prop('Blackspire','Citadel',keep,xyz(470,0,129))
-    for i,(x,y,yaw,size,z) in enumerate(PLOTS):
+    for i,(x,y,yaw,_,z) in enumerate(PLOTS):
         obj=prop('Croft %02d'%(i+1),'Crofts',house,xyz(x,y,z-.04),yaw)
-        obj.set_actor_scale3d(V(size,size,size*(1+.084*sin(i*4))))
+        size,height=CROFT_SCALES[i]
+        obj.set_actor_scale3d(V(size,size,height))
     for x,y,a,count in [(7,-3,12,4),(21,-3,-22,2),(12,9,21,4),(27,4,-17,3),
                          (39,-11,-3,5),(54,1,27,3),(58,-4,22,3),(72,9,-6,4),
                          (85,-7,-30,6),(23,23,112,6),(64,27,-3,7),(97,1,-17,5)]:
@@ -136,6 +137,43 @@ def buildings():
             obj.set_actor_rotation(Rot(0,pitch,a),False)
             obj.set_actor_scale3d(V(1/cos(radians(pitch)),1,1))
             x,y=x+dx,y+dy
+
+def fit_cottages():
+    """Update the existing Hearth actors in place. Inspect before saving."""
+    from collections import defaultdict
+    import hearth_weather
+    import village_banks
+    if not editor.get_editor_world().get_path_name().startswith(MAP+'.'):
+        raise RuntimeError('Open Hearth Vale first')
+    level=actors.get_all_level_actors()
+    houses={a.get_actor_label():a for a in level if str(a.get_folder_path())=='Crofts'}
+    lights=[a for a in level if isinstance(a,u.PointLight)]
+    for number,(k,h) in enumerate(CROFT_SCALES,1):
+        house=houses['Croft %02d'%number]
+        if house.static_mesh_component.static_mesh.get_name()!='Cottage':
+            raise RuntimeError(house.get_actor_label())
+        house.modify()
+        house.set_actor_scale3d(V(k,k,h))
+        u.log(f'HEARTH {house.get_actor_label()} step to lintel: {195*house.get_actor_scale3d().z:.1f} cm')
+
+    for label,pos in window_lights():
+        target=xyz(*pos)
+        light,=[a for a in lights if a.get_actor_label()==label and
+                hypot(*(a.get_actor_location()-target).to_tuple())<150]
+        light.modify()
+        light.set_actor_location(target,False,False)
+
+    roofs=defaultdict(list)
+    village_banks.eaves(roofs,houses)
+    for path,poses in roofs.items():
+        label='Eaves '+path.split('/')[-1]
+        actor,=[a for a in level if a.actor_has_tag(village_banks.TAG) and a.get_actor_label()==label]
+        group=actor.get_component_by_class(u.InstancedStaticMeshComponent)
+        group.modify()
+        if len(poses)!=group.get_instance_count() or not group.batch_update_instances_transforms(0,poses,True,True,True):
+            raise RuntimeError('Cannot align '+label)
+        u.log(f'HEARTH aligned {len(poses)} instances of {label}')
+    hearth_weather.clear_steps()
 
 def planting():
     rng=random.Random(381)
@@ -196,11 +234,9 @@ def moonlight():
             key.set_light_color(u.LinearColor(.34,.565,1.,1))
         if obj.get_actor_label()=='Village':
             obj.set_actor_rotation(Rot(0,4,2),False)
-    for i,(x,y,a,size,z) in enumerate(PLOTS):
-        if i in (2,5,6,10): continue
-        dx,dy=cos(radians(a)),sin(radians(a))
-        pos=xyz(x-5.59*size*dx,y-5.59*size*dy,z+1.62*size)
-        light=spawn(u.PointLight,'Window wash','Window light',pos)
+    for label,pos in window_lights():
+        if label!='Window wash': continue
+        light=spawn(u.PointLight,label,'Window light',xyz(*pos))
         comp=light.get_component_by_class(u.PointLightComponent)
         comp.set_mobility(u.ComponentMobility.MOVABLE)
         comp.set_light_color(u.LinearColor(1,.40,.12,1))

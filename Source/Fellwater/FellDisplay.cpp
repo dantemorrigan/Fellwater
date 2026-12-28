@@ -3,8 +3,11 @@
 #include "DynamicRHI.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Modules/ModuleManager.h"
+#include "UnrealClient.h"
 
 #if FELL_WITH_NVIDIA
 #include "DLSSLibrary.h"
@@ -25,12 +28,82 @@ namespace
 		if (Var && Var->GetInt() != Value) { Var->Set(Value, ECVF_SetByGameOverride, TEXT("Fellwater.Menu")); }
 	}
 
+	FViewport* GameViewport()
+	{
+		return !GIsEditor && GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+	}
+
+	FIntPoint MonitorPixels(const FMonitorInfo& Screen, bool bExclusive)
+	{
+		// Slate's desktop size can be in logical pixels on a scaled Windows desktop.
+		FIntPoint Size(Screen.NativeWidth, Screen.NativeHeight);
+		if (Size.X <= 0 || Size.Y <= 0) { Size = Screen.MaxResolution; }
+		if (bExclusive)
+		{
+			// An unsupported size makes SceneViewport select the first DXGI mode.
+			FScreenResolutionArray Modes;
+			RHIGetAvailableResolutionsForDisplay(Modes, true, Screen.NativeHandle);
+			const FIntPoint Target = Size;
+			int32 Best = MAX_int32;
+			for (const FScreenResolutionRHI& Mode : Modes)
+			{
+				const FIntPoint Candidate(Mode.Width, Mode.Height);
+				const int32 Distance = (Target - Candidate).SizeSquared();
+				if (Distance < Best) { Size = Candidate; Best = Distance; }
+			}
+		}
+		return Size;
+	}
+
 #if FELL_WITH_NVIDIA
 	constexpr EStreamlineDLSSGMode GenerationModes[] = {
 		EStreamlineDLSSGMode::Off, EStreamlineDLSSGMode::Off, EStreamlineDLSSGMode::On2X,
 		EStreamlineDLSSGMode::On3X, EStreamlineDLSSGMode::On4X, EStreamlineDLSSGMode::On5X, EStreamlineDLSSGMode::On6X
 	};
 #endif
+}
+
+void FFellSettings::ReadWindowMode()
+{
+	// Alt+Enter and launch arguments can override the saved mode.
+	if (const FViewport* View = GameViewport()) { Rows[WindowMode].Value = View->GetWindowMode(); }
+}
+
+void FFellSettings::SaveDisplay() const
+{
+	FViewport* View = GameViewport();
+	if (!View) { return; }
+	UGameUserSettings* User = GEngine->GetGameUserSettings();
+	if (!User) { return; }
+
+	const auto Mode = EWindowMode::ConvertIntToWindowMode(Rows[WindowMode].Value);
+	const int32 Monitor = View->GetCurrentMonitorIndex();
+	const auto& Screens = FSlateApplication::Get().GetCachedDisplayMetricsByRef().MonitorInfo;
+	if (Screens.IsValidIndex(Monitor)) { User->SetDisplayProperties(Screens[Monitor].ID, Monitor); }
+
+	FIntPoint Size = View->GetSizeXY();
+	const bool bSwitch = Mode != View->GetWindowMode();
+	if (bSwitch)
+	{
+		if (Screens.IsValidIndex(Monitor))
+		{
+			Size = MonitorPixels(Screens[Monitor], Mode == EWindowMode::Fullscreen);
+		}
+		if (!Screens.IsValidIndex(Monitor) || Size.X <= 0 || Size.Y <= 0) { Size = User->GetDesktopResolution(); }
+		if (Mode == EWindowMode::Windowed)
+		{
+			// Leave room for the window frame and taskbar on smaller monitors.
+			const float Scale = FMath::Min3(1.f, .75f * Size.X / 1600.f, .75f * Size.Y / 900.f);
+			Size = FIntPoint(FMath::RoundToInt(1600 * Scale), FMath::RoundToInt(900 * Scale));
+		}
+	}
+	User->SetScreenResolution(Size);
+	User->SetFullscreenMode(Mode);
+	User->SetVSyncEnabled(UseVSync());
+	// The launcher or a developer's -windowed flag should only affect startup.
+	if (bSwitch) { User->ApplyResolutionSettings(false); }
+	User->ConfirmVideoMode();
+	User->SaveSettings();
 }
 
 void FFellSettings::DetectDisplay()
@@ -70,6 +143,17 @@ void FFellSettings::DetectDisplay()
 
 bool FFellSettings::Supports(int32 Index, int32 Value) const
 {
+	if (Index == WindowMode && Value == EWindowMode::Fullscreen)
+	{
+		const FViewport* View = GameViewport();
+		return View && View->IsExclusiveFullscreenSupported();
+	}
+#if FELL_WITH_NVIDIA
+	if (Index == VSync && Value && Rows[FrameGeneration].Value >= 2)
+	{
+		return UStreamlineLibraryDLSSG::GetDLSSGIsVsyncSupportAvailable();
+	}
+#endif
 	if (Index == Upscaler) { return Value == Native || (Value == DLSS ? DLSSScale[1] > 0 : bFSR); }
 	if (Index == UpscaleQuality) { return Rows[Upscaler].Value != DLSS || DLSSScale[Value] > 0; }
 	if (Index == Reflex) { return Value == 0 || bReflex; }
@@ -79,6 +163,11 @@ bool FFellSettings::Supports(int32 Index, int32 Value) const
 	// AMD installs its presenter on the first draw. Keep a saved choice through initial loading.
 	const auto* Ready = IConsoleManager::Get().FindConsoleVariable(TEXT("r.FidelityFX.FI.PresenterReady"));
 	return bFSR && Ready && Ready->GetInt() != 0;
+}
+
+bool FFellSettings::UseVSync() const
+{
+	return Rows[VSync].Value && Supports(VSync, 1);
 }
 
 int32 FFellSettings::EffectiveReflex() const
@@ -135,17 +224,28 @@ void FFellSettings::SetPlaying(bool bPlaying) const
 
 FText FFellSettings::DisplayHint(int32 Index) const
 {
-	if (GIsEditor) { return LOCTEXT("Standalone", "Use standalone play for DLSS, FSR and Reflex."); }
+	if (GIsEditor) { return LOCTEXT("Standalone", "Use standalone play for window modes, DLSS, FSR and Reflex."); }
+	if (Index == WindowMode)
+	{
+		return LOCTEXT("WindowHelp", "Choose a window mode, then select Apply to switch.");
+	}
+	if (Index == VSync)
+	{
+		return Supports(VSync, 1)
+			? LOCTEXT("SyncHelp", "Sync frames to the display refresh rate to reduce tearing.")
+			: LOCTEXT("SyncConflict", "Turning on VSync will turn off DLSS frame generation.");
+	}
 	if (Index == Reflex && bReflex)
 	{
 		return Rows[FrameGeneration].Value >= 2
 			? LOCTEXT("ReflexRequired", "DLSS frame generation requires Reflex.")
 			: LOCTEXT("ReflexHelp", "Reflex reduces input latency. Boost keeps GPU clocks high.");
 	}
-	if (Index == FrameGeneration || (Index == VSync && !Enabled(VSync)))
+	if (Index == FrameGeneration)
 	{
 		if (!Enabled(FrameGeneration)) { return LOCTEXT("NoFG", "Frame generation is unavailable on this display path."); }
-		return LOCTEXT("FGHelp", "Frame generation runs during play with VSync off.");
+		if (!Supports(VSync, 1)) { return LOCTEXT("NoSync", "This DLSS frame generation mode temporarily disables VSync."); }
+		return LOCTEXT("FGHelp", "Frame generation pauses in menus and while loading.");
 	}
 	if (Rows[Upscaler].Value != Native || Index == Upscaler || Index == UpscaleQuality)
 	{

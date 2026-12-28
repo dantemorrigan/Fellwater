@@ -111,12 +111,6 @@ void AFellwaterWalker::BeginPlay()
 	bMoonfall = FellLevel::IsMoonfall(GetWorld());
 	bHearth = FellLevel::IsHearth(GetWorld());
 	bBlackwater = FellLevel::IsBlackwater(GetWorld());
-	if (bBlackwater)
-	{
-		// Keep the walking capsule and camera, without loading the knight, blade or fire.
-		SetActorHiddenInGame(true);
-		return;
-	}
 	Sword->Equip(*this, *Armour, *Weapon, *StrongHand, *WeakHand);
 }
 
@@ -186,7 +180,7 @@ bool AFellwaterWalker::GoToView(FName Tag)
 		Head = {};
 		Head.LastPosition = GetActorLocation();
 		bStickRun = false;
-		if (!bBlackwater) { Sword->ResetView(); }
+		Sword->ResetView();
 		return true;
 	}
 	UE_LOG(LogTemp, Warning, TEXT("Missing viewpoint camera with tag %s"), *Tag.ToString());
@@ -247,7 +241,8 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 #endif
 		}
 #if !UE_BUILD_SHIPPING
-		else if (ReviewFlag(TEXT("EnvironmentReview")) || ReviewFlag(TEXT("BrushReview")))
+		else if (ReviewFlag(TEXT("EnvironmentReview")) || ReviewFlag(TEXT("BrushReview"))
+			|| (ReviewFlag(TEXT("TurnReview")) && !ReviewFlag(TEXT("DisplayReview"))))
 		{
 			LoadSettings();
 			GoToView(TEXT("Wall"));
@@ -294,7 +289,11 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 			Warmup = MakeShared<FFellWarmup>();
 		}
 #if !UE_BUILD_SHIPPING
-		if (ReviewFlag(TEXT("EnvironmentReview"))) { EnvironmentReview = MakeShared<FEnvironmentReview>(); }
+		if (ReviewFlag(TEXT("EnvironmentReview")) || ReviewFlag(TEXT("TurnReview")))
+		{
+			EnvironmentReview = MakeShared<FEnvironmentReview>();
+			EnvironmentReview->bTurns = ReviewFlag(TEXT("TurnReview"));
+		}
 		if (ReviewFlag(TEXT("BrushReview"))) { ContactReview = MakeShared<FContactReview>(); }
 #endif
 	}
@@ -369,7 +368,8 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	}
 	else if (EnvironmentReview)
 	{
-		EnvironmentReview->Tick(*this, *Player);
+		if (EnvironmentReview->bTurns) { EnvironmentReview->TickTurns(*this, *Player, Combat); }
+		else { EnvironmentReview->Tick(*this, *Player); }
 	}
 	else if (FireReview)
 	{
@@ -400,10 +400,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	{
 		ReadControls(*Player, DeltaSeconds, Combat);
 	}
-	if (!bBlackwater)
-	{
-		Sword->Advance(DeltaSeconds, Combat, GetActorLocation() + FVector(0,0,EyeOffset) + Head.Offset, Head.Steps, Head.Gait);
-	}
+	Sword->Advance(DeltaSeconds, Combat, GetActorLocation() + FVector(0,0,EyeOffset) + Head.Offset, Head.Steps, Head.Gait);
 }
 
 void AFellwaterWalker::ExecutionFeedback(double Before, double Now)
@@ -547,7 +544,7 @@ void AFellwaterWalker::UpdateHeadMotion(float DeltaSeconds)
 		if (FMath::FloorToInt(NewSteps) != FMath::FloorToInt(Head.Steps))
 		{
 			const FName Foot = FMath::FloorToInt(NewSteps) % 2 ? TEXT("LeftFoot") : TEXT("RightFoot");
-			const FVector Contact = bBlackwater ? GetNavAgentLocation() : Armour->GetBoneLocation(Foot);
+			const FVector Contact = Armour->GetBoneLocation(Foot);
 			Soundscape->Footfall(float(0.20 + 0.40 * Strength + 0.40 * Running), Contact);
 		}
 		Head.Steps = FMath::Fmod(NewSteps, 2.0);
@@ -580,16 +577,9 @@ void AFellwaterWalker::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	Super::CalcCamera(DeltaTime, OutResult);
 	if (Warmup && Warmup->PreviewCamera(OutResult)) { return; }
-	if (bBlackwater)
-	{
 #if !UE_BUILD_SHIPPING
-		if (ContactReview && ContactReview->FernView(GetActorLocation(),OutResult)) { return; }
+	if (bBlackwater && ContactReview && ContactReview->FernView(GetActorLocation(),OutResult)) { return; }
 #endif
-		// Blackwater's volume controls the full grade, including the lens effects.
-		OutResult.Location += Head.Offset;
-		OutResult.Rotation += Head.Tilt;
-		return;
-	}
 	if (bAtTitle)
 	{
 		// Keep the glade in motion without rotating the pawn or moving the listener.
@@ -622,7 +612,8 @@ void AFellwaterWalker::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	else { OutResult.FOV = FMath::Lerp(OutResult.FOV, 88.f, float(Sword->CastingBlend())); }
 	OutResult.FOV = FMath::Lerp(OutResult.FOV, 108.f, FMath::SmoothStep(0.f, 1.f, DuelView));
 	Sword->ExecutionView(OutResult);
-	// Apply the grade to the rendered world before Slate and HUD lettering.
+	// Blackwater's volume supplies its own lens settings.
+	if (bBlackwater && Hurt <= 0.f && Fallen <= 0.f) { return; }
 	auto& Lens = OutResult.PostProcessSettings;
 	OutResult.PostProcessBlendWeight = 1.f;
 	Lens.bOverride_VignetteIntensity = true;

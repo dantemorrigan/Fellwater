@@ -6,8 +6,17 @@
 struct FEnvironmentReview
 {
 	void Tick(class AFellwaterWalker& Walker, class APlayerController& Player);
+	void TickTurns(AFellwaterWalker& Walker, APlayerController& Player, struct FSwordInput& Input);
+	bool bTurns = false;
+	int32 Sweep = 0;
+	uint64 FirstPresent = 0;
+	uint32 FirstPipeline = 0;
+	double Previous = 0.;
+	float MinFOV = 0.f, MaxFOV = 0.f;
+	FRotator Facing = FRotator::ZeroRotator;
+	TArray<double> FrameMs, GpuMs, GameMs;
 
-	enum class EStage { View, Sky, Walk, Ground, Detail, Travel };
+	enum class EStage { View, Sky, Walk, Ground, Detail, Travel, Settle, Turn };
 	EStage Stage = EStage::View;
 	double Start = 0.;
 	int32 Frames = 0;

@@ -3,12 +3,12 @@ import sys
 from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from math import cos, sin
+from math import cos, sin, radians
 from collections import defaultdict
 from random import Random
 import unreal as u
 from dale import actors, levels, assets, spawn, xyz, groups, transform, plant_paths, editor, Rot, save
-from hearth_survey import ground, lane, offset, PLOTS
+from hearth_survey import ground, lane, offset, PLOTS, CROFT_SCALES
 from topography import smooth
 from moonfall_materials import node, link, graph, props, sampler, save as save_material
 from breeze import configure_distances
@@ -96,6 +96,29 @@ def clear_plot(x,y,pad):
         return all((x-a)**2+(y-b)**2>(5.7*s+pad)**2 for a,b,_,s,_ in PLOTS)
     return True
 
+def clear_steps():
+    # Keep the surrounding grass, but clear stems and stones rooted in
+    # the three treads. Do this after placement to preserve the random stream.
+    batches=[a.get_component_by_class(u.InstancedStaticMeshComponent)
+             for a in actors.get_all_level_actors()
+             if str(a.get_folder_path()) in ('Pasture','Wild verge','Shale')]
+    removed=0
+    for (x,y,yaw,_,z),(k,_) in zip(PLOTS,CROFT_SCALES):
+        a,b=cos(radians(yaw)),sin(radians(yaw))
+        center=xyz(x+4.2*k*b,y-4.2*k*a,z)
+        for group in batches:
+            indices=[]
+            for index in group.get_instances_overlapping_sphere(center,170*k,True):
+                d=group.get_instance_transform(index,True).translation-center
+                if abs(a*d.x+b*d.y)<108*k and abs(a*d.y-b*d.x)<85*k:
+                    indices.append(index)
+            if indices:
+                group.modify()
+                if not group.remove_instances(indices):
+                    raise RuntimeError('Cannot clear the cottage steps')
+                removed+=len(indices)
+    u.log(f'HEARTH cleared {removed} instances from the steps')
+
 def flora():
     p=plant_paths()
     rng=Random(83471)
@@ -171,6 +194,7 @@ def apply():
     terrain.static_mesh_component.set_material(0,turf())
     weather()
     flora()
+    clear_steps()
     editor.set_level_viewport_camera_info(xyz(0,0,ground(0,0)+1.68),Rot(0,4,2))
     levels.editor_set_game_view(True)
     save()

@@ -2,6 +2,7 @@
 
 #include "AudioDevice.h"
 #include "Engine/World.h"
+#include "GenericPlatform/GenericWindow.h"
 #include "FellSoundscape.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ConfigCacheIni.h"
@@ -47,18 +48,20 @@ FFellSettings::FFellSettings()
 		{ LOCTEXT("Ray", "Ray-traced shadows"), TEXT("RayShadows"), 1, 1 },
 		{ LOCTEXT("Scale", "Render scale"), TEXT("ScaleStep"), 10, 10 },
 		{ LOCTEXT("AA", "Anti-aliasing"), TEXT("AntiAliasing"), 2, 3 },
+		{ LOCTEXT("WindowMode", "Window mode"), nullptr, EWindowMode::WindowedFullscreen, EWindowMode::Windowed },
+		{ LOCTEXT("VerticalSync", "Vertical sync (VSync)"), TEXT("VSync"), 0, 1 },
+		{ LOCTEXT("FPS", "Frame limit"), TEXT("FrameCapIndex"), 0, UE_ARRAY_COUNT(FrameCaps) - 1 },
 		{ LOCTEXT("Upscaler", "Upscaling"), TEXT("Upscaler"), Native, FSR },
 		{ LOCTEXT("UpscaleQuality", "Upscaling quality"), TEXT("UpscaleQuality"), 1, 4 },
 		{ LOCTEXT("FrameGeneration", "Frame generation"), TEXT("FrameGeneration"), 0, 6 },
 		{ LOCTEXT("Reflex", "NVIDIA Reflex"), TEXT("Reflex"), 0, 2 },
-		{ LOCTEXT("FPS", "Frame limit"), TEXT("FrameCapIndex"), 0, UE_ARRAY_COUNT(FrameCaps) - 1 },
-		{ LOCTEXT("VSync", "VSync"), TEXT("VSync"), 0, 1 },
 		{ LOCTEXT("Master", "Master volume"), TEXT("Master"), 100, 100 },
 		{ LOCTEXT("Ambience", "Ambience"), TEXT("Ambience"), 100, 100 },
 		{ LOCTEXT("SoundEffects", "Sound effects"), TEXT("SoundEffects"), 100, 100 }
 	}, bRayCapable(RayShadowsAvailable())
 {
 	DetectDisplay();
+	ReadWindowMode();
 }
 
 void FFellSettings::Load()
@@ -85,6 +88,7 @@ void FFellSettings::Load()
 
 void FFellSettings::Save() const
 {
+	SaveDisplay();
 	for (const FOption& Row : Rows)
 	{
 		if (Row.Key) { GConfig->SetInt(Section, Row.Key, Row.Value, GGameUserSettingsIni); }
@@ -118,7 +122,7 @@ void FFellSettings::ApplyVideo() const
 	ApplyCVar(TEXT("r.ShadowQuality"), ShadowFilter[Shadow]);
 	ApplyCVar(TEXT("r.RayTracing.Shadows"), Enabled(RayShadows) && Rows[RayShadows].Value);
 	ApplyDisplay();
-	ApplyCVar(TEXT("r.VSync"), Enabled(VSync) && Rows[VSync].Value);
+	ApplyCVar(TEXT("r.VSync"), UseVSync());
 	ApplyCVar(TEXT("t.MaxFPS"), FrameCaps[Rows[FrameLimit].Value]);
 }
 
@@ -137,7 +141,7 @@ bool FFellSettings::Enabled(int32 Index) const
 	if (Index == Upscaler) { return bFSR || DLSSScale[1] > 0; }
 	if (Index == UpscaleQuality) { return Rows[Upscaler].Value != Native; }
 	if (Index == Reflex) { return bReflex; }
-	if (Index == VSync) { return !Rows[FrameGeneration].Value; }
+	if (Index == WindowMode) { return !GIsEditor && FPlatformProperties::SupportsWindowedMode(); }
 	if (Index == FrameGeneration) { return Supports(FrameGeneration, 1) || MaxDLSSFrames >= 2; }
 	return Index != RayShadows || (bRayCapable && Rows[Shadows].Value != ShadowsOff);
 }
@@ -149,6 +153,13 @@ void FFellSettings::Adjust(int32 Index, int32 Direction)
 	if (Index >= Master)
 	{
 		Row.Value = FMath::Clamp(Row.Value + 5 * Direction, 0, 100);
+		return;
+	}
+	if (Index == VSync && !Supports(VSync, 1))
+	{
+		// Selecting On takes precedence over an incompatible DLSS frame generator.
+		Rows[FrameGeneration].Value = 0;
+		Row.Value = 1;
 		return;
 	}
 	do
@@ -187,6 +198,14 @@ FText FFellSettings::ValueText(int32 Index) const
 	}
 	if (Index == Shadows && Value == ShadowsOff) { return Off; }
 	if (Index <= PostProcess) { return Scalability::GetScalabilityNameFromQualityLevel(Value); }
+	if (Index == WindowMode)
+	{
+		if (!Enabled(Index)) { return LOCTEXT("EditorWindow", "Editor viewport"); }
+		if (Value == EWindowMode::Fullscreen) { return LOCTEXT("Fullscreen", "Fullscreen"); }
+		if (Value == EWindowMode::WindowedFullscreen) { return LOCTEXT("Borderless", "Borderless fullscreen"); }
+		return LOCTEXT("Windowed", "Windowed");
+	}
+	if (Index == VSync) { return UseVSync() ? LOCTEXT("On", "On") : Off; }
 	if ((Index == Upscaler || Index == Reflex || Index == FrameGeneration) && !Enabled(Index))
 	{
 		return LOCTEXT("Unavailable", "Unavailable");
@@ -218,7 +237,7 @@ FText FFellSettings::ValueText(int32 Index) const
 		return Modes[EffectiveReflex()];
 	}
 	if (Index == RayShadows && !bRayCapable) { return LOCTEXT("Unavailable", "Unavailable"); }
-	if (Index == RayShadows || Index == VSync) { return Enabled(Index) && Value ? LOCTEXT("On", "On") : Off; }
+	if (Index == RayShadows) { return Enabled(Index) && Value ? LOCTEXT("On", "On") : Off; }
 	if (Index == AntiAliasing)
 	{
 		const FText Methods[] = { Off, LOCTEXT("FXAA", "FXAA"), LOCTEXT("TAA", "TAA"), LOCTEXT("TSR", "TSR") };

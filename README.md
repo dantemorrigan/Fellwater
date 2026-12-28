@@ -32,10 +32,22 @@ installed under `E:\UE5\UE_5.9`. Adjust their editor paths if needed.
 See [Windows system requirements](SYSTEM_REQUIREMENTS.md) for the provisional
 1080p / 30 FPS and 1440p / 60 FPS targets and the tested RTX 3080 configuration.
 
-Double-click **Play Fellwater.cmd** on the development PC to play in
-borderless fullscreen at the desktop size. The launcher uses UE 5.9 and prebuilt
+Double-click **Play Fellwater.cmd** to use the saved window mode.
+The launcher uses UE 5.9 and prebuilt
 Development Editor modules. To edit the map, open `Fellwater.uproject`
 in Unreal Editor 5.9 and press Play.
+
+### Window mode and vertical sync
+
+Open **Settings → Display** in the standalone game. Use **Window mode**
+to select **Fullscreen**, **Borderless fullscreen** or **Windowed**, then
+choose **Apply**. Exclusive fullscreen uses a supported resolution close to
+the monitor's native size. The editor owns its own viewport during PIE.
+
+**Vertical sync (VSync)** controls synchronization with the display.
+The frame limit is independent. If a DLSS frame generation mode requires
+VSync off, enabling VSync switches that mode off. AMD FSR 2x allows both
+settings to be selected together.
 
 ### Preparing shaders and assets
 
@@ -61,11 +73,11 @@ both launchers if UE 5.9 is installed elsewhere.
 The in-game overlay shows the active step and the remaining work when
 available. Percentages refer to the largest queue observed for that batch.
 Newly discovered work can change the estimate. On entering a location
-the game briefly draws the other three route cameras, then settles at the
-starting view. The player stays in place. Texture requests run more often
+the game draws the other route cameras and looks to either side and behind
+the starting point under the overlay. The player stays in place. Texture requests run more often
 with extra temporary upload space during loading. The normal streaming
-schedule resumes before play. Free exploration in the valley and chapel
-also prepares the wight mesh and impact effects before the first summon.
+schedule resumes before play. All four free exploration maps also prepare
+the wight mesh and impact effects before the first summon.
 
 The local cache holds compiled shader data and processed assets. Graphics
 pipelines still depend on the GPU, driver and render pass. The Development
@@ -86,8 +98,8 @@ before starting there without the story sequence.
 | --- | --- | --- |
 | Fellwater Valley | The stone wall beside the stream | Yes |
 | Moonfall Chapel | The forest trailhead | Yes |
-| Hearth Vale | The village overlook | No |
-| Blackwater Wood | Under the first fallen fir | No |
+| Hearth Vale | The village overlook | Yes |
+| Blackwater Wood | Under the first fallen fir | Yes |
 
 Use **Back**, Esc, right click or controller B to return to the title from
 the location list. **Settings** is available at the title and during play.
@@ -114,8 +126,8 @@ walk through the hawthorn beneath the low oak beside the larger tree.
 In **Blackwater Wood**, follow the right side of the path through the ferns
 and under the hanging ivy on the first windfall.
 
-On all four maps the grass flattens underfoot, shrubs part around the
-walker and overhead foliage lifts and settles back. The materials follow
+On all four maps the grass presses down and leans with each step.
+Taller shrubs part around the walker and overhead foliage lifts and settles back. The materials follow
 the last 0.67 seconds of travel. Wind still moves the plants independently.
 Brushing leaf clusters can produce a rustle and dislodge leaves or needles
 that drift down and settle briefly on nearby surfaces. This is local vertex
@@ -131,10 +143,10 @@ doorways, floors and stairs.
 
 ### Blackwater Wood
 
-Choose **Free Exploration** → **Blackwater Wood** for an unarmed, unobstructed
-first-person walk at dusk. Follow the wet trail under the hanging vines,
-through the hollow, then uphill beneath a second fallen fir. There are no
-visible characters, combat, crosshair, buildings or modern props on this map.
+Choose **Free Exploration** → **Blackwater Wood** to follow the wet trail
+under the hanging vines, through the hollow and uphill beneath a second
+fallen fir. Look down to see the knight's armour. Press **R** or controller
+**X** to draw or sheathe the sword. No enemies appear until you summon one.
 Use **1–4** or D-pad up, right, down and left to visit the entrance, hollow,
 windfall and ridge. Pause and movement controls work as usual.
 
@@ -191,8 +203,10 @@ each destination. The review uses the same frame limit as normal play.
 
 Choose **Free Exploration** → **Hearth Vale** to start above the empty village.
 Follow the winding road or cross the pasture on foot. The climb ends at
-the closed gate of Blackspire. Houses and castle are exteriors. There are
-no inhabitants, wildlife or summonable enemies here.
+the closed gate of Blackspire. Houses and castle are exteriors. The twelve
+cottage doorways measure about 201–226 cm from top step to lintel, above
+the knight's 180 cm capsule. The doors stay closed. The encounter menu
+lets you summon a wight on clear ground.
 
 Use **1–4** (D-pad up, right, down, left) to jump to the village overlook,
 crossroads, ascent and gate. Open `Content/Hearth/Hearth.umap` to edit the
@@ -333,7 +347,7 @@ between grass, shale and the chapel floor.
 
 ### Encounters and controls
 
-In the valley or chapel in free exploration, open **Encounter** with **Tab** or **View**. The game pauses while you
+On any free exploration map, open **Encounter** with **Tab** or **View**. The game pauses while you
 choose. **Spawn Enemy** places a single wight on clear ground 3.1–5.5 metres
 ahead. If the path is blocked, resume and turn toward an open area.
 **Respawn Enemy** replaces the current wight. **Remove Enemy** clears the
@@ -343,8 +357,9 @@ free exploration. The menu is unavailable during an execution or defeat.
 
 Use the mouse or navigate with up and down, adjust with left and right
 and confirm with Enter. On a controller use the D-pad, A and B. In
-Settings, **Apply** saves the changes to the `[Fellwater.Menu]` section of
-`GameUserSettings.ini`. **Back** discards edits, including volume previews.
+Settings, **Apply** saves window mode and resolution through Unreal and
+menu choices under `[Fellwater.Menu]` in `GameUserSettings.ini`.
+**Back** discards edits, including volume previews.
 **Defaults** stages the original values for the next Apply.
 
 Choose a quality preset and press **Apply**. Each preset sets TAA, render
@@ -463,7 +478,8 @@ from one object to the next.
 
 ## Swordplay
 
-In the valley the knight starts with the sword drawn. Press once per cut. Tap again as
+In free exploration the knight starts with the sword drawn in the valley
+and sheathed at the other three destinations. Press once per cut. Tap again as
 the blade accelerates to queue the next cut. Forehand, backhand and a
 descending finish form the regular sequence. A high cut and a rising
 return form the slower heavy sequence. You can switch attack types during
@@ -621,7 +637,7 @@ grass. In Blackwater Wood the peat trail gives way to rustling leaves.
 The knight's plates shift softly at a walk. Ease the left stick forward
 for lighter steps. As you accelerate into a run, the armour gives a louder,
 denser rattle. The sound follows foot contact and falls silent when you
-stop. Blackwater Wood has no armour sounds. Listen for grass brushing
+stop. Listen for grass brushing
 your legs, the creak of a belt on takeoff and the heavier landing.
 Breathing builds during a sustained run and eases off after you stop.
 The valley has no music bed.
@@ -776,8 +792,25 @@ the C++ toolchain and Windows SDK. In PowerShell, from this folder, set
 ```powershell
 $ue = 'E:\UE5\UE_5.9\Engine'
 & "$ue\Build\BatchFiles\Build.bat" FellwaterEditor Win64 Development "-Project=$PWD\Fellwater.uproject" -MaxParallelActions=4
-& "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -fullscreen
+& "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game
 ```
+
+To check the three window modes, VSync and camera turns on the RTX 3080,
+close Unreal and run this Development check with both rendering plugins.
+It switches to fullscreen briefly, measures borderless gameplay at desktop
+size, then restores a window and exits. Use a separate settings file as shown.
+
+```powershell
+& "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=1600 -ResY=900 -ForceRes -DisplayReview -TurnReview "-GameUserSettingsINI=$PWD\Saved\TurnReview.ini" -log=TurnReviewFinal.log
+```
+
+Each of the four locations has four viewpoints. At each one the camera turns
+360° in three seconds on Epic with DLSS Quality, first without generation
+and then with AMD FSR 2x. In `Saved/Logs/TurnReviewFinal.log`, `fps` counts
+game frames per second, `presents` includes generated frames and `late`
+counts game frames taking longer than 16.67 ms. Loading and screenshots
+are outside these samples. The check also draws the sword in Blackwater
+and walks up to Croft 04 in Hearth.
 
 For timing, append `-FellProfile -NoVSync -NoScreenMessages` to the game
 command. Close the editor first on a 16 GB machine. Each view has a warm-up

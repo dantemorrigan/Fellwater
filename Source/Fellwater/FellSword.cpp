@@ -127,7 +127,7 @@ void UFellSword::Equip(AFellwaterWalker& Owner, UPoseableMeshComponent& Armour,
 	Fire = NewObject<UFellFire>(&Owner, TEXT("Left hand fire"));
 	Fire->RegisterComponent();
 	Fire->Equip(Owner);
-	bDrawn = bWasDrawing = !Owner.IsNight();
+	bDrawn = bWasDrawing = !Owner.IsNight() && !Owner.bBlackwater;
 	Draw = bDrawn ? 1.0 : 0.0;
 	Blade = &Weapon;
 	Right = &Strong;

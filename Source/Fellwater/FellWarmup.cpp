@@ -77,7 +77,7 @@ void FFellWarmup::Begin(AFellwaterWalker& Walker)
 	}
 
 	if (Walker.bAtTitle) { return; }
-	if (!Walker.Story && !Walker.IsExplorationOnly())
+	if (!Walker.Story)
 	{
 		Walker.EncounterMesh = AFellWight::PreloadEncounter(World);
 	}
@@ -94,6 +94,14 @@ void FFellWarmup::Begin(AFellwaterWalker& Walker)
 				break;
 			}
 		}
+	}
+	// A first turn can reveal materials that none of the forward views drew.
+	// Prime their pipelines and texture requests while the overlay is still up.
+	const FVector Eye = Walker.GetPawnViewLocation();
+	const double Facing = Walker.GetControlRotation().Yaw;
+	for (double Offset : { 90., 180., 270. })
+	{
+		Cameras.Emplace(FRotator(0., Facing + Offset, 0.), Eye);
 	}
 }
 

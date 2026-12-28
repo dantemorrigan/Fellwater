@@ -28,6 +28,7 @@ namespace FellGrass
 
 	// Survey coordinates in metres, as in Tools/topography.py.
 	constexpr double CellSize = 4.0;
+	constexpr int32 TuftsPerCell = 8 * 7;
 	constexpr double Corner = 2.83;
 	constexpr double Full = 15.5;
 	constexpr double Edge = 21.5;
@@ -243,7 +244,7 @@ void AFellGroundcover::Plant(FIntPoint Key, const FVector2D& Eye)
 	const FBox Bounds = Ground->Bounds.GetBox();
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(FellGroundcover), true);
 	// Jittered strata keep the maximum density at 56 tufts / 16 square metres.
-	for (int32 I = 0; I < 56; ++I)
+	for (int32 I = 0; I < TuftsPerCell; ++I)
 	{
 		const double X = (Key.X + (I % 8 + Random.FRand()) / 8.0) * CellSize;
 		const double Y = (Key.Y + (I / 8 + Random.FRand()) / 7.0) * CellSize;
@@ -307,17 +308,26 @@ void AFellGroundcover::RefreshEdges(const FVector2D& Eye)
 	}
 	// Stable instance IDs survive swap-removal in neighbouring cells. Only the
 	// transition band changes scale, and only while the camera is travelling.
+	TArray<FTransform, TInlineAllocator<TuftsPerCell>> Run;
 	for (int32 N = 0; N < 10 && !ToFade.IsEmpty(); ++N)
 	{
 		const FIntPoint Key = ToFade.Pop(EAllowShrinking::No);
 		FCell* Cell = Cells.Find(Key);
-		if (!Cell) { continue; }
+		if (!Cell || Cell->PreviousEye == Eye) { continue; }
 		const FVector2D PreviousEye = Cell->PreviousEye;
 		Cell->PreviousEye = Eye;
 		Cell->LastDistance = FVector2D::Distance(Center(Key), Eye);
 		for (int32 I = 0; I < 2; ++I)
 		{
 			const FPatch& Patch = Cell->Patches[I];
+			auto* Batch = Batches[I].Get();
+			int32 FirstIndex = INDEX_NONE;
+			auto Submit = [&]()
+			{
+				if (Run.IsEmpty()) { return; }
+				Batch->BatchUpdateInstancesTransforms(FirstIndex, TConstArrayView<FTransform>(Run), true);
+				Run.Reset();
+			};
 			for (int32 J = 0; J < Patch.Plants.Num(); ++J)
 			{
 				// A cell straddles both constant-size and fading plants.
@@ -326,8 +336,17 @@ void AFellGroundcover::RefreshEdges(const FVector2D& Eye)
 				const double Now = (At-Eye).SizeSquared();
 				const double Old = (At-PreviousEye).SizeSquared();
 				if ((Now <= Full*Full && Old <= Full*Full) || (Now >= Edge*Edge && Old >= Edge*Edge)) { continue; }
-				Batches[I]->UpdateInstanceTransformById(Patch.Ids[J], Fade(Patch.Plants[J], Eye), true);
+				// Resolve current indices before batching. A neighbouring cell's
+				// removal can split a patch into several non-contiguous runs.
+				const int32 Index = Batch->GetInstanceIndexForId(Patch.Ids[J]);
+				if (Index != FirstIndex + Run.Num())
+				{
+					Submit();
+					FirstIndex = Index;
+				}
+				Run.Add(Fade(Patch.Plants[J], Eye));
 			}
+			Submit();
 		}
 	}
 }

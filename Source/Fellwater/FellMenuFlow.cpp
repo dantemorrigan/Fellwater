@@ -85,7 +85,8 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 			StartMenuReview(*this, true);
 		}
 		else if (FParse::Param(FCommandLine::Get(), TEXT("MenuReview")) || FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview"))
-			|| FParse::Param(FCommandLine::Get(), TEXT("GraphicsReview")))
+			|| FParse::Param(FCommandLine::Get(), TEXT("GraphicsReview"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("DisplayReview")))
 		{
 			StartMenuReview(*this, false);
 		}
@@ -124,7 +125,7 @@ void AFellwaterWalker::CloseMenu(bool bTravelling)
 
 bool AFellwaterWalker::SpawnOpponent()
 {
-	if (IsExplorationOnly()) { return false; }
+	if (bAtTitle || Story) { return false; }
 	const TOptional<FVector> Spot = FindWightSpawn(*this, Opponent);
 	if (!Spot) { return false; }
 	AFellWight* Next = AFellWight::Spawn(*this, Spot);

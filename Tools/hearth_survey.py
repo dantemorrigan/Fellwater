@@ -1,5 +1,5 @@
 """Hearth Vale survey in metres. The castle threshold is at station 470."""
-from math import sin, cos, hypot, exp, sqrt
+from math import sin, cos, hypot, exp, sqrt, radians
 from pathlib import Path
 from struct import Struct, pack
 from topography import curve, smooth, axis_samples
@@ -10,11 +10,29 @@ LANE=[(-75,-22),(-20,-10),(0,0),(12,4),(33,-5),(49,-6),(68,4),(85,1),
 PROFILE=[(-100,17),(-20,11),(0,8),(20,2.8),(36,.3),(55,0),(84,2),
          (115,1),(156,6),(200,15),(255,36),(312,63),(364,84),
          (401,104),(445,123),(468,129),(575,129),(790,12)]
-# Centre, orientation, scale and foundation level.
+# Centre, orientation, terrain pad scale and foundation level.
 PLOTS=[(16,-8,164,.93,4.1),(31,10,-18,1.06,1.4),(44,-18,196,.86,.9),
        (48,6,8,.77,.4),(58,18,-60,1.19,1.6),(62,-10,156,1.04,.9),
        (75,-20,210,1.18,2.4),(78,15,17,.94,2.2),(91,8,-27,.75,2.6),
        (98,-21,148,.86,2.5),(40,26,68,.88,2.8),(28,-27,128,.78,3.1)]
+
+# Footprint and height in plot order. Keep the survey pads unchanged. The
+# Cottage lintel starts at 221 cm, 195 cm above the top step. Even the
+# narrowest plots need 2 m of headroom for the knight's 180 cm capsule.
+CROFT_SCALES=[(.93,1.04),(1.06,1.06),(.93,1.03),(.95,1.035),
+              (1.19,1.16),(1.04,1.12),(1.18,1.09),(.96,1.045),
+              (.92,1.03),(.93,1.03),(.94,1.05),(.91,1.03)]
+
+def window_lights():
+    for i,(x,y,yaw,_,z) in enumerate(PLOTS):
+        k,h=CROFT_SCALES[i]
+        a,b=cos(radians(yaw)),sin(radians(yaw))
+        if i not in (2,5,6,10):
+            yield 'Window wash',(x-5.59*k*a,y-5.59*k*b,z+1.62*h)
+        if i in (0,1,3,4,7):
+            # Only the window towards the chimney is lit on the +Y wall.
+            along,side=(1.81,4.75) if i==4 else (-.45,-4.75)
+            yield 'Candle spill %02d'%(i+1),(x+k*(a*along-b*side),y+k*(b*along+a*side),z+1.71*h)
 
 def lane(x):
     return curve(LANE,x)
