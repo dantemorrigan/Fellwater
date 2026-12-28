@@ -18,6 +18,9 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "RenderingThread.h"
+#include "Rendering/SlateRenderer.h"
+#include "RHIGPUReadback.h"
+#include "Slate/SlateViewportProvider.h"
 #include "RHIGlobals.h"
 #include "Scalability.h"
 #include "ShaderCompiler.h"
@@ -25,6 +28,76 @@
 
 namespace
 {
+#if !UE_BUILD_SHIPPING
+	// Compare a narrow strip of the final SDR image across consecutive presents,
+	// including Slate. Never wait for the GPU or save the window contents.
+	struct FFlashCheck
+	{
+		TUniquePtr<FRHIGPUTextureReadback> Strips[6];
+		int32 TravelFrame[UE_ARRAY_COUNT(Strips)]{};
+		int32 SinceSelection = -1, Checked = 0, Uncovered = 0;
+		int32 Slot = 0, Samples = 0, Skipped = 0, Spikes = 0;
+		double Previous = 0., Last = 0.;
+
+		void Sample(FRHITexture* Image)
+		{
+			constexpr int32 Width = 960;
+			if (!Image || Image->GetSizeX() < Width || Image->GetSizeY() < 8) { return; }
+			const bool TenBit = Image->GetFormat() == PF_A2B10G10R10;
+			if (!TenBit && Image->GetFormat() != PF_B8G8R8A8 && Image->GetFormat() != PF_R8G8B8A8) { return; }
+			const bool bTravel = SinceSelection >= 0 && SinceSelection < 20;
+			const int32 Frame = bTravel ? ++SinceSelection : 0;
+			auto& Strip = Strips[Slot];
+			if (!Strip) { Strip = MakeUnique<FRHIGPUTextureReadback>(TEXT("FellFlashCheck")); }
+			else
+			{
+				if (!Strip->IsReady()) { ++Skipped; return; }
+				int32 Pitch = 0;
+				const uint32* Data = static_cast<const uint32*>(Strip->Lock(Pitch));
+				if (!Data) { return; }
+				// Green has the same byte position in RGBA and BGRA.
+				uint32 Sum = 0, Background = 0, Lettering = 0;
+				for (int32 X = 0; X < Width; ++X)
+				{
+					const uint32 Pixel = Data[(X % 8) * Pitch + X];
+					const uint32 Green = (Pixel >> (TenBit ? 12 : 8)) & 255;
+					Sum += Green;
+					if (X < 96 || X >= Width - 96) { Background += Green; }
+					else if (Green > 40) { ++Lettering; }
+				}
+				Strip->Unlock();
+				const double Value = double(Sum) / Width;
+				if (TravelFrame[Slot])
+				{
+					const double Ink = double(Background) / 192.;
+					++Checked;
+					if (Ink < 5. || Ink > 25. || Lettering < 5) { ++Uncovered; }
+					UE_LOG(LogTemp, Display, TEXT("LoadingReview: present %02d, background %.1f, heading %u px"),
+						TravelFrame[Slot], Ink, Lettering);
+				}
+				if (++Samples > 2 && FMath::Abs(Value - Previous) < 3.
+					&& FMath::Abs(Last - Value) > 8. && FMath::Abs(Last - Previous) > 8.)
+				{
+					++Spikes;
+					UE_LOG(LogTemp, Display, TEXT("LeafReview: flash at %d (%.1f %.1f %.1f)"), Samples-1, Previous, Last, Value);
+				}
+				Previous = Last;
+				Last = Value;
+			}
+			auto& Cmd = FRHICommandListImmediate::Get();
+			Cmd.Transition(FRHITransitionInfo(Image, ERHIAccess::Unknown, ERHIAccess::CopySrc));
+			// Sample through the loading caption, so an empty dark frame cannot pass
+			// just because its average matches the background.
+			const float Scale = FMath::Min(Image->GetSizeY()/1080.f, Image->GetSizeX()/650.f);
+			const int32 Y = FMath::Clamp(FMath::RoundToInt(.46f*Image->GetSizeY() + 89.f*Scale)-4, 0, int32(Image->GetSizeY())-8);
+			TravelFrame[Slot] = Frame;
+			Strip->EnqueueCopy(Cmd, Image, FIntVector((Image->GetSizeX()-Width)/2,Y,0),0,FIntVector(Width,8,1));
+			Slot = (Slot + 1) % UE_ARRAY_COUNT(Strips);
+		}
+	};
+	FDelegateHandle FlashHandle;
+	TSharedPtr<FFlashCheck, ESPMode::ThreadSafe> FlashCheck;
+#endif
 	enum class EVisit { Valley, Chapel, Hearth, Demo };
 	EVisit NextVisit = EVisit::Valley;
 
@@ -98,8 +171,65 @@ void ReviewFreeLocation(UWorld& World)
 	});
 }
 
+#if !UE_BUILD_SHIPPING
+void EndFlashCheck()
+{
+	if (!FlashCheck) { return; }
+	FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().Remove(FlashHandle);
+	ENQUEUE_RENDER_COMMAND(ReportFlashCheck)([Check = MoveTemp(FlashCheck)](FRHICommandListImmediate&)
+	{
+		UE_LOG(LogTemp, Display, TEXT("LeafReview: sampled %d presents, skipped %d, single-frame spikes %d"),
+			Check->Samples, Check->Skipped, Check->Spikes);
+		UE_LOG(LogTemp, Display, TEXT("LoadingReview: inspected %d/20 transition frames, inconsistent background or missing heading %d"),
+			Check->Checked, Check->Uncovered);
+	});
+}
+#endif
+
 void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 {
+#if !UE_BUILD_SHIPPING
+	const bool bReviewGrass = FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"));
+	if (bReviewGrass || FParse::Param(FCommandLine::Get(), TEXT("LeafReview")))
+	{
+		FlashCheck = MakeShared<FFlashCheck, ESPMode::ThreadSafe>();
+		const SWindow* GameWindow = Walker.GetWorld()->GetGameViewport()->GetWindow().Get();
+		FlashHandle = FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().AddLambda(
+			[GameWindow, Check = FlashCheck](SWindow& Window, ISlateViewportProvider& Viewport)
+			{
+				if (&Window == GameWindow) { Check->Sample(Viewport.GetBackBufferResource()); }
+			});
+		// A Slate screenshot forces another draw of the translucent menu
+		// into the same frame. Opt in for art reviews, leave timing undisturbed.
+		const bool bMenuShots = !bReviewGrass && FParse::Param(FCommandLine::Get(), TEXT("LeafMenuShots"));
+		FTSTicker::GetCoreTicker().AddTicker(TEXT("LeafMenu"), .65f, [Step = 0, bMenuShots](float) mutable
+		{
+			if (FScreenshotRequest::IsScreenshotRequested()) { return true; }
+			switch (Step++)
+			{
+			case 0: if (bMenuShots) { MenuShot(TEXT("LeafTitle.png")); } break;
+			case 1:
+				MenuKey(EKeys::Home);
+				MenuKey(EKeys::Down);
+				MenuKey(EKeys::Enter);
+				MenuKey(EKeys::Down);
+				break;
+			case 2: MenuKey(EKeys::Down); break;
+			case 3: if (bMenuShots) { MenuShot(TEXT("LeafMenu.png")); } break;
+			default:
+				MenuKey(EKeys::Enter);
+				ENQUEUE_RENDER_COMMAND(MarkLevelSelection)([Check = FlashCheck](FRHICommandListImmediate&)
+				{
+					Check->SinceSelection = 0;
+				});
+				UE_LOG(LogTemp, Display, TEXT("LeafReview: selected Hearth Vale via Free Exploration"));
+				return false;
+			}
+			return true;
+		});
+		return;
+	}
+#endif
 	const bool bGraphics = FParse::Param(FCommandLine::Get(), TEXT("GraphicsReview"));
 	const bool bDisplay = FParse::Param(FCommandLine::Get(), TEXT("DisplayReview"));
 	if (bGraphics || bDisplay)

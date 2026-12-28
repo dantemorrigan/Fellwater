@@ -5,6 +5,8 @@
 
 class AFellwaterWalker;
 class SBox;
+class SImage;
+class SOverlay;
 struct FSlateDynamicImageBrush;
 
 class SFellMenu : public SCompoundWidget
@@ -14,6 +16,10 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& Args, AFellwaterWalker* InWalker);
+	virtual void Tick(const FGeometry& Geometry, double Now, float Delta) override;
+	void BeginTravel();
+	void LoadingDrawn();
+	bool IsTravelling() const { return bTravelling; }
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
@@ -21,7 +27,7 @@ public:
 	virtual TOptional<TSharedRef<SWidget>> OnMapCursor(const FCursorReply& Reply) const override;
 
 private:
-	enum class EAction { Play, Explore, Valley, Moonfall, Hearth, Blackwater, Title, Spawn, Remove, Settings, Controls, Keyboard, Gamepad, Quit, Apply, Defaults, Back };
+	enum class EAction { Play, Explore, Valley, Moonfall, Hearth, Blackwater, Title, Spawn, Remove, SafeGround, Settings, Controls, Keyboard, Gamepad, Quit, Apply, Defaults, Back };
 	enum class EPage { Home, Places, Settings, Controls };
 	void ShowHome(EAction Focus = EAction::Play);
 	void ShowPlaces();
@@ -30,7 +36,6 @@ private:
 	void BeginPage(EPage PageType);
 	void ShowList(TSharedRef<SWidget> Choices, FText Heading);
 	FText Description() const;
-	const FSlateBrush* Landscape() const;
 	TSharedRef<SWidget> KeyGuide() const;
 	void SelectRow(int32 Row);
 	void Activate(EAction Action);
@@ -41,7 +46,15 @@ private:
 	TWeakObjectPtr<AFellwaterWalker> Walker;
 	TSharedPtr<SBox> Page;
 	TSharedPtr<SWidget> Quill;
-	TMap<EAction, TSharedPtr<FSlateDynamicImageBrush>> Views;
+	struct FPreview
+	{
+		EAction Place;
+		TSharedPtr<FSlateDynamicImageBrush> Brush;
+		TSharedPtr<SImage> Layer;
+		float Weight = 0.f;
+	};
+	TSharedPtr<SOverlay> Landscapes;
+	TArray<FPreview> Views;
 	TArray<EAction> Actions;
 	FFellSettings Draft;
 	FText Message;
@@ -49,4 +62,6 @@ private:
 	int32 HoveredRow = INDEX_NONE;
 	EPage Current = EPage::Home;
 	bool bGamepad = false;
+	bool bTravelling = false;
+	FName Destination;
 };

@@ -1,4 +1,5 @@
 #include "FellWildlife.h"
+#include "FellLeafContact.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "CollisionQueryParams.h"
@@ -102,22 +103,23 @@ void AFellWildlife::BeginFall(FMember& Leaf)
 	const FVector Wind = GetActorTransform().InverseTransformVectorNoScale(FVector(1.0, 0.36, 0.0));
 	Leaf.Landing = Leaf.Origin + Wind * Random.FRandRange(75.0f, 198.0f);
 	const FVector Start = GetActorTransform().TransformPosition(Leaf.Landing);
-	FHitResult Hit;
+	TArray<FHitResult> Hits;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(FellLeafLanding), true, this);
-	// Trace only once per fall, along the downwind edge of the crown.
-	if (GetWorld()->LineTraceSingleByObjectType(Hit, Start, Start - FVector::UpVector * 2500.0,
-		FCollisionObjectQueryParams(ECC_WorldStatic), Query))
+	// One downwind probe per fall. A card in the crown can hide the floor
+	// from a single-hit trace, even through a transparent part of the card.
+	GetWorld()->LineTraceMultiByObjectType(Hits, Start, Start - FVector::UpVector * 2500.0,
+		FCollisionObjectQueryParams(ECC_WorldStatic), Query);
+	const FHitResult* Floor = Hits.FindByPredicate(AFellLeafContact::CanSettle);
+	if (!Floor)
 	{
-		Leaf.Landing = GetActorTransform().InverseTransformPosition(Hit.ImpactPoint + Hit.ImpactNormal * 0.9);
-		const FVector Normal = GetActorTransform().InverseTransformVectorNoScale(Hit.ImpactNormal);
-		const FVector Heading = FRotator(0.0, Random.FRandRange(-180.0f, 180.0f), 0.0).Vector();
-		Leaf.RestRotation = FRotationMatrix::MakeFromZX(Normal, Heading).ToQuat();
+		// Skip this release and retry after the normal rest interval.
+		Leaf.FallTime = 0.0;
+		return;
 	}
-	else
-	{
-		Leaf.Landing.Z -= 1200.0;
-		Leaf.RestTime = 0.0;
-	}
+	Leaf.Landing = GetActorTransform().InverseTransformPosition(Floor->ImpactPoint + Floor->ImpactNormal * 0.35);
+	const FVector Normal = GetActorTransform().InverseTransformVectorNoScale(Floor->ImpactNormal);
+	const FVector Heading = FRotator(0.0, Random.FRandRange(-180.0f, 180.0f), 0.0).Vector();
+	Leaf.RestRotation = FRotationMatrix::MakeFromZX(Normal, Heading).ToQuat();
 	Leaf.FallTime = FMath::Max(1.0, (Leaf.Origin.Z - Leaf.Landing.Z) / (78.0 * Leaf.Speed));
 }
 
@@ -127,6 +129,11 @@ void AFellWildlife::AnimateLeaf(FMember& Leaf, double Step, double Fade)
 	if (Leaf.Age >= Leaf.FallTime + Leaf.RestTime)
 	{
 		BeginFall(Leaf);
+	}
+	if (Leaf.FallTime <= 0.)
+	{
+		BodyFrames.Current.Emplace(FQuat::Identity, Leaf.Origin, FVector(.0001));
+		return;
 	}
 	const double Life = Leaf.Age / Leaf.FallTime;
 	const double U = FMath::Min(1.0, Life);

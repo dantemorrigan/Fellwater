@@ -1,7 +1,9 @@
 #include "FellLeafContact.h"
+#include "FellLevel.h"
 #include "FellSoundscape.h"
 
 #include "CollisionQueryParams.h"
+#include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/StaticMesh.h"
@@ -21,10 +23,25 @@ DEFINE_LOG_CATEGORY_STATIC(LogFellLeafContact, Log, All);
 namespace
 {
 	constexpr double BrushRadius = 48.;
+	constexpr float TrackLifetime = 20.f * 60.f;
 
 	FIntPoint CanopyTile(const FVector& P)
 	{
 		return FIntPoint(FMath::FloorToInt(P.X / 800.), FMath::FloorToInt(P.Y / 800.));
+	}
+
+	bool IsPlant(const UStaticMesh* Mesh)
+	{
+		if (!Mesh) { return false; }
+		const FString Name = Mesh->GetName();
+		return Name.StartsWith(TEXT("tree_small_02")) || Name.StartsWith(TEXT("SM_Bush_"))
+			|| Name.StartsWith(TEXT("spruce_")) || Name.StartsWith(TEXT("SM_CreeperIvy_"));
+	}
+
+	const UStaticMesh* SurfaceMesh(const FHitResult& Hit)
+	{
+		const auto* Part = Cast<UStaticMeshComponent>(Hit.GetComponent());
+		return Part && Part->IsVisible() ? Part->GetStaticMesh() : nullptr;
 	}
 }
 
@@ -43,31 +60,121 @@ AFellLeafContact::AFellLeafContact()
 	Batch->SetReceivesDecals(false);
 }
 
-void AFellLeafContact::Start(ACharacter& Walker)
+AFellLeafContact* AFellLeafContact::Start(ACharacter& Walker)
 {
-	if (Walker.GetNetMode() == NM_DedicatedServer) { return; }
+	if (Walker.GetNetMode() == NM_DedicatedServer) { return nullptr; }
 	auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dale/Wildlife/SM_BirchLeaf.SM_BirchLeaf"));
 	auto* Collection = LoadObject<UMaterialParameterCollection>(nullptr,
 		TEXT("/Game/Frostscape/WorldSettings/MPC_GlobalWind.MPC_GlobalWind"));
 	FActorSpawnParameters Params;
 	Params.Owner = &Walker;
 	auto* Drift = Walker.GetWorld()->SpawnActor<AFellLeafContact>(Params);
-	if (!Drift) { return; }
+	if (!Drift) { return nullptr; }
+	Drift->BootMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Knight/M_Bootprint.M_Bootprint"));
 	if (Collection) { Drift->Wind = Walker.GetWorld()->GetParameterCollectionInstance(Collection); }
-	Drift->bReview = FParse::Param(FCommandLine::Get(), TEXT("BrushReview"));
+	Drift->bReview = FParse::Param(FCommandLine::Get(), TEXT("BrushReview"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("HearthReview"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("RunReview"));
+	Drift->bLeafReview = FParse::Param(FCommandLine::Get(), TEXT("LeafReview"));
 	Drift->LastProbe = Walker.GetActorLocation();
 	if (Mesh)
 	{
 		Drift->Batch->SetStaticMesh(Mesh);
 		Drift->IndexPlants();
 	}
+	return Drift;
+}
+
+void AFellLeafContact::PlantBoot(const FHitResult& Floor, const FVector& Heading, bool bLeft, float Load)
+{
+	if (!BootMaterial || !FellLevel::IsTerrain(Cast<UStaticMeshComponent>(Floor.GetComponent()))) { return; }
+	const auto* Survey = GetOwner()->FindComponentByClass<UFellSoundscape>();
+	if (!Survey) { return; }
+
+	// The two ankle bones are not centred alike in SK_Harness. Offset the
+	// middle of the 34.55 cm sole in its own axes after aligning to the slope.
+	const FVector Toe = Heading.RotateAngleAxis(bLeft ? -16. : 16., FVector::UpVector);
+	const FMatrix Frame = FRotationMatrix::MakeFromXZ(-Floor.ImpactNormal, Toe);
+	const FVector Center = Floor.ImpactPoint + Frame.GetUnitAxis(EAxis::Z) * (bLeft ? 6.84 : 13.27)
+		- Frame.GetUnitAxis(EAxis::Y) * (bLeft ? 1.8 : 1.4);
+	using EGround = UFellSoundscape::EGround;
+	const EGround Ground = Survey->GroundAt(Center);
+	if (Ground == EGround::Water) { return; }
+	const float Softness = Ground == EGround::Soil ? 1.f : Ground == EGround::Shingle ? .68f : .28f;
+	const FLinearColor BootPressure(bLeft ? 0.f : 1.f, Softness * (.83f + .17f * Load), Softness);
+	FBootMark& Mark = Tracks.Add_GetRef({Center, Frame.Rotator(), BootPressure, GetWorld()->GetTimeSeconds() + TrackLifetime, {}});
+	ProjectBoot(Mark, TrackLifetime);
+	if (bReview)
+	{
+		UE_LOG(LogFellLeafContact, Display, TEXT("Bootprint %s at %s pressure %.2f lifetime %.0fs"),
+			bLeft ? TEXT("L") : TEXT("R"), *Center.ToCompactString(), BootPressure.G, TrackLifetime);
+	}
+}
+
+void AFellLeafContact::ProjectBoot(FBootMark& Mark, float Remaining)
+{
+	auto* Print = NewObject<UDecalComponent>(this);
+	Print->DecalSize = FVector(3., 8., 19.);
+	Print->SetWorldLocationAndRotation(Mark.Center, Mark.Rotation);
+	Print->SetSortOrder(3);
+	Print->SetFadeScreenSize(.008f);
+	Print->SetDecalMaterial(BootMaterial);
+	// Re-entering a fading track must not reset the clock or its opacity.
+	FLinearColor Color = Mark.Pressure;
+	Color.G *= FMath::Min(1.f, Remaining / 60.f);
+	Print->SetDecalColor(Color);
+	Print->RegisterComponent();
+	Print->SetFadeOut(FMath::Max(0.f, Remaining - 60.f), FMath::Min(60.f, Remaining), false);
+	Mark.Decal = Print;
+}
+
+void AFellLeafContact::UpdateTracks(const FVector& Center)
+{
+	// Retain the trail on journeys back across the map. Only nearby prints
+	// need a render component, with hysteresis to avoid churn at the edge.
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextTrackUpdate) { return; }
+	NextTrackUpdate = Now + .75;
+	int32 Restored = 0;
+	for (int32 I = Tracks.Num() - 1; I >= 0; --I)
+	{
+		FBootMark& Mark = Tracks[I];
+		const double Remaining = Mark.Expires - Now;
+		const double DistanceSq = FVector::DistSquared(Center, Mark.Center);
+		if (Remaining <= 0. || DistanceSq > FMath::Square(4000.))
+		{
+			if (auto* Print = Mark.Decal.Get()) { Print->DestroyComponent(); Mark.Decal.Reset(); }
+			if (Remaining <= 0.) { Tracks.RemoveAtSwap(I, 1, EAllowShrinking::No); }
+		}
+		else if (!Mark.Decal.IsValid() && DistanceSq < FMath::Square(3400.))
+		{
+			ProjectBoot(Mark, float(Remaining));
+			++Restored;
+		}
+	}
+	if (bReview && Restored) { UE_LOG(LogFellLeafContact, Display, TEXT("Restored %d bootprints"), Restored); }
+}
+
+void AFellLeafContact::PressGrass(const FLinearColor& Left, const FLinearColor& Right, FVector Forward)
+{
+	if (!Wind) { return; }
+	static const FName L(TEXT("BrushLeftSole")), R(TEXT("BrushRightSole")), Motion(TEXT("BrushMotion"));
+	const bool bLeft = Wind->SetVectorParameterValue(L, Left);
+	const bool bRight = Wind->SetVectorParameterValue(R, Right);
+	if (bReview && FMath::Abs(Left.A - Right.A) > .95f && !bReportedStep)
+	{
+		bReportedStep = true;
+		UE_LOG(LogFellLeafContact, Display, TEXT("Boot pressure: left %.2f right %.2f, material inputs %d/%d"),
+			Left.A, Right.A, int32(bLeft), int32(bRight));
+	}
+	Wind->SetVectorParameterValue(Motion, FLinearColor(Push.X, Push.Y, Forward.X, Forward.Y));
 }
 
 void AFellLeafContact::Bend(const ACharacter& Walker, float Step, bool bReset)
 {
 	if (!Wind) { return; }
 	static const FName Boots(TEXT("BrushBoots")), Stride(TEXT("BrushStride"));
-	static const FName Trail(TEXT("BrushTrail")), Motion(TEXT("BrushMotion"));
+	static const FName Trail(TEXT("BrushTrail"));
 	if (bReset)
 	{
 		Path.Reset();
@@ -96,10 +203,10 @@ void AFellLeafContact::Bend(const ACharacter& Walker, float Step, bool bReset)
 	auto AtAge = [this, Now, Here](double Age)
 	{
 		const double At = Now - Age;
-		FFootprint Newer{Now,Here};
+		FGrassSample Newer{Now,Here};
 		for (int32 I = Path.Num()-1; I >= 0; --I)
 		{
-			const FFootprint& Older = Path[I];
+			const FGrassSample& Older = Path[I];
 			if (Older.Time <= At)
 			{
 				const float T = float((At - Older.Time) / (Newer.Time - Older.Time));
@@ -111,7 +218,6 @@ void AFellLeafContact::Bend(const ACharacter& Walker, float Step, bool bReset)
 	};
 	Wind->SetVectorParameterValue(Stride, AtAge(.21));
 	Wind->SetVectorParameterValue(Trail, AtAge(.67));
-	Wind->SetVectorParameterValue(Motion, FLinearColor(Push.X,Push.Y,0.f,0.f));
 	const bool bSet = Wind->SetVectorParameterValue(Boots, Here);
 	if (bReview && Path.Num() == 1 && Path[0].Time == Now)
 	{
@@ -163,10 +269,7 @@ void AFellLeafContact::IndexPlants()
 		for (UStaticMeshComponent* Part : Parts)
 		{
 			UStaticMesh* Mesh = Part->GetStaticMesh();
-			if (!Mesh || !Part->IsVisible()) { continue; }
-			const FString Name = Mesh->GetName();
-			if (Name != TEXT("tree_small_02_1k") && !Name.StartsWith(TEXT("SM_Bush_")) &&
-				!Name.StartsWith(TEXT("spruce_")) && !Name.StartsWith(TEXT("SM_CreeperIvy_"))) { continue; }
+			if (!Part->IsVisible() || !IsPlant(Mesh)) { continue; }
 			if (!Models.Contains(Mesh))
 			{
 				Models.Add(Mesh, Canopies.Num());
@@ -174,7 +277,7 @@ void AFellLeafContact::IndexPlants()
 				Canopy.Sample(*Mesh);
 				if (Canopy.Points.IsEmpty())
 				{
-					UE_LOG(LogFellLeafContact, Warning, TEXT("No CPU leaf samples for %s"), *Name);
+					UE_LOG(LogFellLeafContact, Warning, TEXT("No CPU leaf samples for %s"), *Mesh->GetName());
 				}
 			}
 			const int32 Index = Models[Mesh];
@@ -199,6 +302,25 @@ void AFellLeafContact::IndexPlants()
 	{
 		UE_LOG(LogFellLeafContact, Display, TEXT("Indexed plants=%d meshes=%d tiles=%d"), Plants.Num(), Canopies.Num(), Tiles.Num());
 	}
+}
+
+bool AFellLeafContact::LeavesAtEye(const FVector& Eye) const
+{
+	const auto* Nearby = Tiles.Find(CanopyTile(Eye));
+	if (!Nearby) { return false; }
+	for (const int32 Index : *Nearby)
+	{
+		const FPlant& Plant = Plants[Index];
+		if (!Plant.Reach.IsInsideOrOn(Eye)) { continue; }
+		for (const FVector3f& Point : Canopies[Plant.Canopy].Points)
+		{
+			if (FVector::DistSquared(Eye, Plant.Transform.TransformPosition(FVector(Point))) < FMath::Square(BrushRadius))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 void AFellLeafContact::Probe(const FVector& Center, const FVector& Velocity)
@@ -240,7 +362,22 @@ void AFellLeafContact::Probe(const FVector& Center, const FVector& Velocity)
 	}
 }
 
-void AFellLeafContact::Release(const FCanopy& Canopy, const FVector& Point, const FVector& Velocity)
+void AFellLeafContact::StrikeBranch(const UStaticMesh& Mesh, const FVector& Point, const FVector& Velocity)
+{
+	for (const FCanopy& Canopy : Canopies)
+	{
+		if (Canopy.Name != Mesh.GetFName()) { continue; }
+		Release(Canopy, Point, Velocity.GetClampedToMaxSize(640.), true);
+		NextBurst = GetWorld()->GetTimeSeconds() + .3;
+		if (auto* Sound = GetOwner()->FindComponentByClass<UFellSoundscape>())
+		{
+			Sound->BrushPast(500.f);
+		}
+		return;
+	}
+}
+
+void AFellLeafContact::Release(const FCanopy& Canopy, const FVector& Point, const FVector& Velocity, bool bCut)
 {
 	if (Leaves.IsEmpty())
 	{
@@ -248,15 +385,16 @@ void AFellLeafContact::Release(const FCanopy& Canopy, const FVector& Point, cons
 		Poses.Init(FTransform(FQuat::Identity, Point, FVector(.0001)), Leaves.Num());
 		Previous = Poses;
 	}
-	const int32 Count = Random.RandRange(2, Velocity.Size() > 300. ? 5 : 3);
+	const int32 Count = bCut ? Random.RandRange(6, 9) : Random.RandRange(2, Velocity.Size() > 300. ? 5 : 3);
 	int32 Spawned = 0;
 	for (int32 I = 0; I < Leaves.Num() && Spawned < Count; ++I)
 	{
 		FLeaf& Leaf = Leaves[I];
-		if (Leaf.Remaining > 0.) { continue; }
+		if (Leaf.bFlying || Leaf.RestRemaining > 0.) { continue; }
 		++Spawned;
-		Leaf.Remaining = 5.;
-		Leaf.bLanded = false;
+		Leaf.bFlying = true;
+		Leaf.bCut = bCut;
+		Leaf.ReleaseZ = Point.Z;
 		Leaf.Phase = Random.FRand() * UE_TWO_PI;
 		const FVector Side(FMath::Cos(Leaf.Phase), FMath::Sin(Leaf.Phase), 0.);
 		Leaf.Velocity = .38 * Velocity + Side * Random.FRandRange(38.f, 125.f) + FVector::UpVector * Random.FRandRange(24.f, 105.f);
@@ -266,6 +404,11 @@ void AFellLeafContact::Release(const FCanopy& Canopy, const FVector& Point, cons
 		Previous[I] = Poses[I];
 	}
 	Released += Spawned;
+	if (bLeafReview && bCut)
+	{
+		UE_LOG(LogFellLeafContact, Display, TEXT("LeafReview: cut %s spawned=%d at %s"),
+			*Canopy.Name.ToString(), Spawned, *Point.ToCompactString());
+	}
 	if (bReview)
 	{
 		UE_LOG(LogFellLeafContact, Display, TEXT("mesh=%s contact=%s spawned=%d total=%d"),
@@ -273,25 +416,38 @@ void AFellLeafContact::Release(const FCanopy& Canopy, const FVector& Point, cons
 	}
 }
 
+bool AFellLeafContact::CanSettle(const FHitResult& Hit)
+{
+	const UStaticMesh* Mesh = SurfaceMesh(Hit);
+	return Mesh && !Hit.bStartPenetrating && Hit.ImpactNormal.Z >= .64 && !IsPlant(Mesh);
+}
+
 void AFellLeafContact::Animate(double Step, const FVector& Center)
 {
 	if (Leaves.IsEmpty()) { return; }
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(FellContactLeaf), true, GetOwner());
+	const FCollisionQueryParams Trunks(SCENE_QUERY_STAT(FellContactTrunk), false, GetOwner());
 	const FCollisionObjectQueryParams Static(ECC_WorldStatic);
 	bool bActive = false;
 	for (int32 I = 0; I < Leaves.Num(); ++I)
 	{
 		FLeaf& Leaf = Leaves[I];
 		FTransform& Pose = Poses[I];
-		Leaf.Remaining -= Step;
-		if (Leaf.Remaining <= 0.)
+		// Let long drops finish at full size. Retire debris that leaves the
+		// local area (for example over a cliff or beyond the map edge).
+		if (FVector::DistSquared(Pose.GetLocation(), Center) > FMath::Square(3000.)) { Leaf.bFlying = false; }
+		if (!Leaf.bFlying)
 		{
-			Pose = FTransform(FQuat::Identity, Center, FVector(.0001));
+			Leaf.RestRemaining -= Step;
+			if (Leaf.RestRemaining > 0.)
+			{
+				bActive = true;
+				Pose.SetScale3D(Leaf.Scale * FMath::SmoothStep(0., .5, Leaf.RestRemaining));
+			}
+			else { Pose = FTransform(FQuat::Identity, Center, FVector(.0001)); }
 			continue;
 		}
 		bActive = true;
-		Pose.SetScale3D(Leaf.Scale * FMath::SmoothStep(0., .5, Leaf.Remaining));
-		if (Leaf.bLanded) { continue; }
 
 		// Drag blends the shoulder impulse into a fluttering descent along the valley wind.
 		Leaf.Phase += Step * 6.;
@@ -303,20 +459,33 @@ void AFellLeafContact::Animate(double Step, const FVector& Center)
 		const double Yaw = 38. * Leaf.Phase;
 		Pose.SetRotation(FRotator(41. * Sway, Yaw, 59. * FMath::Cos(Leaf.Phase * 1.7)).Quaternion());
 		FHitResult Hit;
-		if (!GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, Static, Query))
+		bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, Static, Query);
+		// Painted leaf cards can face up and their transparent parts also hit.
+		// Retry only those contacts against the fitted trunk collision.
+		if (bHit && IsPlant(SurfaceMesh(Hit)))
+		{
+			bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, Static, Trunks);
+		}
+		if (!bHit || Hit.bStartPenetrating || !SurfaceMesh(Hit))
 		{
 			Pose.SetLocation(End);
 			continue;
 		}
-		Pose.SetLocation(Hit.ImpactPoint + Hit.ImpactNormal * .8);
-		if (Hit.ImpactNormal.Z < .35)
+		Pose.SetLocation(Hit.ImpactPoint + Hit.ImpactNormal * .35);
+		if (Leaf.Velocity.Z > 0. || !CanSettle(Hit))
 		{
 			Leaf.Velocity = FVector::VectorPlaneProject(Leaf.Velocity, Hit.ImpactNormal);
 			continue;
 		}
-		Leaf.bLanded = true;
-		Leaf.Remaining = FMath::Min(Leaf.Remaining, double(Random.FRandRange(1.3f, 2.6f)));
+		Leaf.bFlying = false;
+		Leaf.RestRemaining = Random.FRandRange(1.3f, 2.6f);
 		Pose.SetRotation(FRotationMatrix::MakeFromZX(Hit.ImpactNormal, FRotator(0., Yaw, 0.).Vector()).ToQuat());
+		if (bLeafReview && Leaf.bCut)
+		{
+			UE_LOG(LogFellLeafContact, Display, TEXT("LeafReview: landed slot=%d surface=%s drop=%.1fcm normalZ=%.2f at %s"),
+				I, *GetNameSafe(SurfaceMesh(Hit)),
+				Leaf.ReleaseZ - Hit.ImpactPoint.Z, Hit.ImpactNormal.Z, *Hit.ImpactPoint.ToCompactString());
+		}
 		if (bReview && !bReportedLanding)
 		{
 			UE_LOG(LogFellLeafContact, Display, TEXT("First landing at %s"), *Hit.ImpactPoint.ToCompactString());
@@ -344,6 +513,7 @@ void AFellLeafContact::Tick(float DeltaSeconds)
 	const auto* Walker = Cast<ACharacter>(GetOwner());
 	if (!IsValid(Walker)) { Destroy(); return; }
 	const FVector Center = Walker->GetActorLocation();
+	UpdateTracks(Center);
 	const double Travel = FVector::DistSquared(LastProbe, Center);
 	const bool bReset = Walker->GetCharacterMovement()->MovementMode == MOVE_None || Travel > 100. * 100.;
 	Bend(*Walker, DeltaSeconds, bReset);

@@ -14,8 +14,14 @@ from moonfall import prop
 from vespers_site import grade, ground, verge, world
 from vespers_surfaces import canopy_mist, finishes
 import vespers_dust
+from weather_polish import soften_road_light
 
 TAG = 'Vespers'
+OUTDOOR_FILLS = [
+    ('Break in the canopy',(-3.01,-4.68,8.74),(.69,.86,1.),1.35,10.7,77.),
+    ('Light grazing the slates',(6.35,-7.4,8.37),(.55,.79,1.),2.65,9.8,77.),
+    ('Cold path',(-5.52,-5.13,4.62),(.52,.73,.91),2.1,8.25,62.),
+]
 ARCHITECTURE = {'Portal':'The worn west porch', 'Nave':'Four lancets and a broken east window',
                 'Belfry':'The empty bellcote', 'Timbers':'Hammerbeams and a hanging door',
                 'Slates':'The slipped slates', 'Lights':'Leaded lights',
@@ -278,9 +284,10 @@ def atmosphere():
             cast_shadows=False,volumetric_scattering_intensity=scatter,specular_scale=.57,
             max_draw_distance=8400.,max_distance_fade_range=2000.))
 
-    light('Break in the canopy',(-3.01,-4.68,8.74),(.69,.86,1.),33.,10.7,77.,.42)
-    light('Light grazing the slates',(6.35,-7.4,8.37),(.55,.79,1.),66.,9.8,77.,.38)
-    light('Cold path',(-5.52,-5.13,4.62),(.52,.73,.91),32.,8.25,62.,.31)
+        return lamp
+
+    for name,pos,colour,peak,reach,radius in OUTDOOR_FILLS:
+        soften_road_light(light(name,pos,colour,peak,reach,radius,0.),peak)
     light('Votive window',(3.64,-4.37,2.16),(1.,.365,.096),4.4,3.47,27.,.63)
     light('The remaining taper',(3.65,-3.07,1.74),(1.,.417,.122),3.71,4.17,9.,.66)
     light('Amber on the altar',(10.58,.7,1.73),(1.,.405,.126),5.83,4.58,12.,.68)

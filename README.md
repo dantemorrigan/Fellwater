@@ -31,7 +31,10 @@ steps to reproduce any issue. Keep this build within the test group.
 ## Get the project
 
 The private `main` branch contains the UE 5.9 project and editable art.
-There is no standalone download yet. With repository access and Git LFS
+The private playtest above predates the local changes to the gatehouse,
+sword, Moonfall encounter, running pose and gauntlets. Bootprints and
+**Safe Ground**, the revised village lighting and the loading transitions
+also require the updated project. With repository access and Git LFS
 installed, run the following in PowerShell.
 
 ```powershell
@@ -116,7 +119,10 @@ The in-game overlay shows the active step and the remaining work when
 available. Percentages refer to the largest queue observed for that batch.
 Newly discovered work can change the estimate. On entering a location
 the game draws the other route cameras and looks to either side and behind
-the starting point under the overlay. The player stays in place. Texture requests run more often
+the starting point once the overlay has drawn. The player stays in place.
+Frame generation resumes after two gameplay frames. Switching viewpoints
+or returning to safe ground clears the previous camera history.
+Texture requests run more often
 with extra temporary upload space during loading. The normal streaming
 schedule resumes before play. All four free exploration maps also prepare
 the wight mesh and impact effects before the first summon.
@@ -134,7 +140,9 @@ Unseen effects and movement into new areas can still trigger work during play.
 **Start Demo** is selected when the title opens. It starts the story in
 the meadow and leads to Moonfall Chapel. **Free Exploration** opens a
 separate location menu. Highlight a destination to see an in-game view
-before starting there without the story sequence.
+before starting there without the story sequence. The previews crossfade
+as you move through the list. The menu stays in place until the first
+opaque loading frame when travelling to another map.
 
 | Free exploration | Starting point | Encounter menu |
 | --- | --- | --- |
@@ -168,11 +176,14 @@ walk through the hawthorn beneath the low oak beside the larger tree.
 In **Blackwater Wood**, follow the right side of the path through the ferns
 and under the hanging ivy on the first windfall.
 
-On all four maps the grass presses down and leans with each step.
-Taller shrubs part around the walker and overhead foliage lifts and settles back. The materials follow
-the last 0.67 seconds of travel. Wind still moves the plants independently.
+On all four maps grass bends under each boot separately. The leg solver
+supplies the contact position and releases the grass as the foot rises.
+Taller shrubs and overhead foliage follow the last 0.67 seconds of body
+movement. Wind still moves the plants independently.
 Brushing leaf clusters can produce a rustle and dislodge leaves or needles
-that drift down and settle briefly on nearby surfaces. This is local vertex
+that drift down and settle briefly on nearby surfaces. Leaves knocked
+loose by the sword pass through the canopy and slide off steep surfaces.
+Their fade timer starts on landing. This is local vertex
 deformation and temporary litter. Thin branches and shrubs yield freely,
 with no permanent damage or independent rigid bodies for each twig.
 
@@ -271,7 +282,25 @@ lighting and hillside woods. Run `Tools/hearth_veil.py` to install the
 inner groves, switchback ground cover and moving smoke. Finally, with
 Hearth open, run `Tools/hearth_ridges.py` for the outer woods and the
 roadside planting in `Tools/hearth_verge.py`. This last pass replaces
-only its tagged groups and saves the level. No Python is needed at runtime.
+its tagged groups, assigns the local oak leaf material and saves the level.
+No Python is needed at runtime.
+
+To refresh just **Outer heath**, call `hearth_ridges.fill_clearings()`
+in the Unreal Python console with `Tools` on the import path, then save
+Hearth. The tool measures existing trunks, fills between stands, and
+checks the result every 3 m. It reserves the village, the road and the
+castle courts. The log reports how many forest samples lie farther
+than 8 m from a trunk. This measures spacing, not visible leaf coverage.
+The placement rules draw on the artist-directed approach described in
+[Horizon Zero Dawn](https://www.guerrilla-games.com/read/gpu-based-procedural-placement-in-horizon-zero-dawn)
+and [Far Cry 5](https://www.gdcvault.com/play/1025215/Procedural-World-Generation-of-Far).
+Fellwater stores the resulting instances in the editable level.
+
+Use `Tools/keep_blender.py` on the edited **Blackspire.blend** without
+`--new` to export the fortress. That flag rebuilds the original structure
+and omits the sculpted damage. With Hearth open and the legacy FBX
+importer enabled, call `blackspire.restore_keep()`, then save the map.
+This reimports the mesh and replaces the **Blackspire wall growth** group.
 
 The village chapel is part of `Hearth.umap`. In the Outliner, expand
 `Vespers` to edit the building, planting, light, air and ground details.
@@ -303,7 +332,9 @@ and has no collision. Young oaks and mossy rocks fill the inner bends.
 The distant ground material shades the existing turf between bends
 without adding a separate green tint to the valley.
 
-Mixed oak and spruce woods follow the ridges on both sides of the valley.
+The valley has 41,736 instanced oaks and spruces. Mixed stands fill
+the gaps between ridge woods, with a lower canopy near the road and
+the first cottages.
 Their crowns have no distance cutoff. From the last cottages to the gate,
 low ferns and thorns grow close to the track, with taller saplings set
 back from the walking line. Low greenery bends while mature trunks block movement.
@@ -318,14 +349,32 @@ The cottage mesh keeps the full window frames at close range. Below a
 screen size of 0.24 the second mesh LOD omits the thin internal bars.
 `M_Wick` lowers the brightness of distant glass, particularly at grazing
 angles. The spruce at the last bend stands clear of the lit gable.
-`M_OakCanopy` reduces leaf colour and transmitted light gradually from
-35 to 95 metres. The adjustment is local to the village map.
+`M_OakCanopy` softens highlights and uses 43% of the shaded leaf colour
+for light transmission. The colour multiplier falls from 0.80 at 35 m
+to 0.64 at 95 m. Seven road lights and three outside the church use a
+bounded falloff without volumetric scattering to avoid bright spots in
+the trees. The moon and windows still light the fog. These changes are
+local to the village. Edit `ROAD_FILLS` in `Tools/weather_polish.py` and
+`OUTDOOR_FILLS` in `Tools/vespers.py`. To update the thinner mist above
+the bellcote, run `vespers_surfaces.canopy_mist(refresh=True)` in Unreal
+Python with `Tools` on the import path.
 
 The village uses Chapel stone and timber. Blackspire adds cut stonework,
 iron scrolls and layered pointed arches. Its two stone finishes combine
 a generated ashlar colour map with the Chapel rock scans. Chipped joints
 use shading derived from the colour map alongside individual bevelled
 blocks at the gate. See [stone source and prompt](ArtSource/Hearth/Ashlar.md).
+The two damaged buttresses have split stone faces and fallen blocks.
+Broken battlements interrupt the skyline. Moss follows the damp stone
+and ivy trails from the ledges. Ferns, thorn bushes, broken branches and mossy outcrops
+line the approach and continue around the flanks. Edit the **Blackspire banks**
+and **Blackspire debris** groups in Hearth. Running `Tools/blackspire_banks.py`
+in Unreal replaces both groups and refreshes the stone and pasture materials.
+The distant turf pattern covers the valley beyond the road, and the ridge
+shrubs fade between 510 and 650 m before scalability adjustments.
+Beyond the dense pasture, a moving layer of short grass follows the camera
+on walkable terrain. View distance changes the mesh LOD transition distances.
+Tree density stays at full strength across presets.
 Terrain, rocks and foliage use the project's existing enhanced surfaces.
 The local lunar map uses Real-ESRGAN x4plus on Moonfall's 2K LROC source.
 The cloud panorama retains its original 8192 × 4096 pixels.
@@ -375,7 +424,10 @@ sheathed the knight raises his right hand, touches the wood with the
 fingertips and presses his palm flat. The door swings to the right as you
 enter. Push from the other side to reverse it. You can stop, back away
 or change direction. Pushing near the free edge gives more leverage.
-The camera stays under player control at the door.
+The camera stays under player control at the door. A recessed lining seals
+the gaps between the door, frame and arched head. The wight stays silent
+until the encounter starts inside. Two shafts of moonlight pick out dust
+and stone in the nave, using the project's ray-traced shadow settings.
 Both the sword and the lit torch are required. Enter the back room to trigger
 the scripted encounter. The knight sheathes his sword before the fade. The ending returns to the title on confirmation.
 Leaving early restarts the story from the meadow next time.
@@ -495,6 +547,17 @@ and remain audible while the game is paused.
 | Blackwater — hollow, windfall, ridge | 2, 3, 4 | D-pad right, down, left |
 
 Viewpoint shortcuts and manual enemy spawning are disabled in the story.
+
+The local development build keeps a short history of stable footing while
+you control the knight. A deep fall over a cliff, sustained slide or failed
+attempt to walk out of an enclosed gap can return you to a clear spot.
+After a fall, the knight turns back towards the approach. Recovery favours
+points with open space at eye height, clear of low branches.
+On ordinary slopes the knight can still walk downhill and land a jump.
+For a pocket large enough to walk around in, pause and choose **Safe Ground**
+to retrace several steps. This option becomes available after finding
+stable footing. It keeps your health, equipment and encounter progress.
+Changing viewpoints starts a new path.
 
 ## Story assets
 
@@ -685,9 +748,23 @@ footfalls follow travel distance. Running increases the amplitude, landing
 compresses the view and blocking movement lets it settle.
 
 With the sword sheathed, the knight stands upright with his feet under
-his hips. His hands hang beside his thighs, the left clear of the scabbard.
+his hips. At rest his hands hang beside his thighs, the left clear of the scabbard.
+When running, each arm swings with the opposite foot and the forearms
+fold up towards the ribs. With the blade drawn, both hands carry the
+same hilt closer to the chest. Looking down moves the eyes forward over
+the collar as the torso leans into the run.
 The armour casts the same pose on the ground. Drawing the sword with **R**
 or **X** on Xbox shifts his weight into the fighting stance.
+
+Each boot leaves a separate impression on soft terrain. Look for a rounded
+heel and a tapered toe on the muddy road. Gravel, leaves and turf take a
+lighter mark. Water, timber floors and solid props receive no new prints.
+Tracks persist for 20 minutes of play on the current map, fading during
+the last minute. Walking out of sight releases their render components.
+Returning restores the remaining lifetime. Reloading the map clears them.
+The editable decal is `/Game/Dale/Knight/M_Bootprint`. Running
+`Tools/bootprint.py` in Unreal replaces its graph using the existing mud
+scan and the contact profile measured from `SK_Harness`.
 
 A light breeze passes over the grass, shrubs, spruce and deciduous trees.
 Near the stone wall, look for blue butterflies over the flowers. Mayflies
@@ -710,6 +787,8 @@ different take from the previous one on that surface. On the Hearth Vale
 road, walk from the packed centre across the gravel wheel tracks into the
 grass. In Blackwater Wood the peat trail gives way to rustling leaves.
 
+With a gamepad, running sends a short pulse at each footfall. A branch
+strike gives a light tick and freeing a lodged sword gives a stronger tug.
 The knight's plates shift softly at a walk. Ease the left stick forward
 for lighter steps. As you accelerate into a run, the armour gives a louder,
 denser rattle. The sound follows foot contact and falls silent when you
@@ -1003,7 +1082,10 @@ the final speaker balance still need human review.
 After reimporting scenery, run `Tools/solid_props.py` in Unreal Editor to
 fit the rock and wood collisions. `Tools/brush_materials.py` installs the
 vertex response from `Tools/brush_contact.hlsl` alongside the wind graphs.
-The four player vectors share `MPC_GlobalWind` with the existing breeze.
+Six player vectors share `MPC_GlobalWind` with the existing breeze. The
+two sole positions carry pressure in alpha. The other four describe
+body position, travel history, motion and facing. Run
+`brush_materials.apply_herbs()` to refresh just the four plant masters.
 The contact debris in `FellLeafContact.cpp` samples leaf triangles once
 per mesh in the Development Editor build. A cooked build needs those mesh
 buffers accessible on the CPU or equivalent saved contact points.
@@ -1263,7 +1345,15 @@ and triangle count against `Tools/hearth_blender.py` before saving.
 The full mesh remains LOD 0. Run `/Game/Hearth/Hearth -game -HearthReview`
 to compare the fixed view in `Hearth.png`, `HearthTemporalA.png` and
 `HearthTemporalB.png` under `Saved/Screenshots`. The review returns to the
-overlook after visiting the ascent and gate.
+overlook after visiting the ascent and gate. Check `BlackspireStone.png`
+and `BlackspireVale.png` for close and reverse views. Inspect the damaged
+buttress in `BlackspireBreach.png`, then compare `HearthNorth.png`,
+`HearthSouth.png`, `HearthCastleSlope.png` and `HearthFarRidge.png`
+for gaps on the outer slopes. The sword sheds leaves
+or needles on branch contact and can lodge in the trunk. The log reports
+`TreeContactReview` for separate trunk and branch traces. Use
+`/Game/Moonfall/Moonfall?Story -game -StoryReview` to check the closed door
+and encounter. Add `-ExitAfterReview` to either review for automatic exit.
 
 Run `/Game/Hearth/Hearth -game -ShadowReview` in Development to check the
 knight's stance. The game steps back onto the road, looks down, draws the
@@ -1271,6 +1361,24 @@ sword and sheathes it again. It saves `HearthShadow.png`, `HearthDrawn.png`
 and `HearthStowed.png` in `Saved/Screenshots`. The side view in
 `HearthHangers.png` shows both straps. The last frame, `HearthBelt.png`,
 shows the belt from the player's perspective before the review exits.
+
+For the village lighting and transition check, launch the Development
+Editor with `/Game/Dale/Fellwater -game -LeafReview -windowed -ResX=1600 -ResY=900 -ForceRes`.
+The route selects Hearth from the title, looks towards the moonlit trees
+and church, cuts a spruce branch and follows the debris. See `Leaf*.png`
+in `Saved/Screenshots` and the `LeafReview` log entries. The flash check
+samples a 960 × 8 strip of the SDR back buffer. It flags isolated changes
+in the mean green channel above 8 levels out of 255 when the adjacent
+frames agree within 3. Small local changes can escape this check. Add
+`-LeafMenuShots` for title and location screenshots only when reviewing
+the artwork. Slate draws an extra frame for each of those captures.
+
+Run `/Game/Hearth/Hearth -game -RunReview` for the movement check. It
+records both elbow ranges with the sword sheathed and drawn, captures
+the downward view and side profile, uses **Safe Ground**, then leaves
+and revisits the first tracks. The final jump checks automatic recovery
+at Blackspire and floor clearance after the fall. See `Run*.png` in
+`Saved/Screenshots` and the `RunReview` entries in the game log.
 
 The 100 maps listed in `Tools/surfaces.csv` are stored in their original
 packages. Asset names such as `tree_small_02_diff_1k` are stable references.
@@ -1325,6 +1433,9 @@ Reimporting directly from the low-resolution art sources resets these maps.
   `ThumbFold` corrective shapes preserve volume without scaling fingers.
   Each of the 15 finger plates follows its own joint. Eleven small brass
   rivets sit on the backs of the plates, including three along the thumb.
+  The running grip uses refitted plate ends, including a wider return on
+  the index finger facing the thumb. The leather contact pads, bone weights
+  and corrective shape deltas are unchanged.
   The thumb has three overlapping curved plates. The rounded cap ends
   inside the edge of the leather. The leather and metal taper together
   from the thumb base. The thumb settles lower as the cube floats free.

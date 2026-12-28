@@ -46,18 +46,12 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
 	if (!Viewport || Menu) { return; }
 	LoadSettings();
+	FramesBeforeInterpolation = 0;
 	Settings->SetPlaying(false);
+	// The title was already framed during warm-up. Repositioning here
+	// would discard its accumulated lighting on the first visible frame.
 	bAtTitle = bTitle;
-	if (bTitle)
-	{
-		GoToView(TEXT("Glade"));
-		MenuView = Player.GetControlRotation();
-		SetActorHiddenInGame(true);
-	}
-	else
-	{
-		Player.SetPause(true);
-	}
+	if (!bTitle) { Player.SetPause(true); }
 
 	Menu = SNew(SFellMenu, this);
 	Viewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
@@ -78,6 +72,8 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 		// A review leaves the game open. Returning to the title must not restart the route.
 		static bool bReviewTravel = FParse::Param(FCommandLine::Get(), TEXT("ControlsReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("MoonfallReview"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("LeafReview"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("BlackwaterReview"));
 		if (bReviewTravel)
 		{
@@ -98,29 +94,31 @@ void AFellwaterWalker::CloseMenu(bool bTravelling)
 {
 	APlayerController* Player = GetController<APlayerController>();
 	if (!Menu || !Player) { return; }
+	Player->SetShowMouseCursor(false);
+	Player->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
+	Player->FlushPressedKeys();
+	if (bTravelling || bAtTitle)
+	{
+		// Slate can receive the selection after this frame's HUD has drawn.
+		// Keep the menu in place until its replacement actually draws.
+		Menu->BeginTravel();
+		if (!bAtTitle) { Player->SetPause(false); }
+		if (!bTravelling)
+		{
+			bAtTitle = false;
+			GoToView(TEXT("Wall"));
+			SetActorHiddenInGame(false);
+			Warmup = MakeShared<FFellWarmup>();
+		}
+		return;
+	}
 	if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
 	{
 		Viewport->RemoveViewportWidgetContent(Menu.ToSharedRef());
 	}
 	Menu.Reset();
-	if (bAtTitle)
-	{
-		bAtTitle = false;
-		if (!bTravelling)
-		{
-			GoToView(TEXT("Wall"));
-			SetActorHiddenInGame(false);
-			Warmup = MakeShared<FFellWarmup>();
-		}
-	}
-	else
-	{
-		Player->SetPause(false);
-		if (!bTravelling) { Settings->SetPlaying(true); }
-	}
-	Player->SetShowMouseCursor(false);
-	Player->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
-	Player->FlushPressedKeys();
+	Player->SetPause(false);
+	FramesBeforeInterpolation = 2;
 }
 
 bool AFellwaterWalker::SpawnOpponent()

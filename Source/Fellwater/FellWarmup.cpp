@@ -123,7 +123,7 @@ void FFellWarmup::AdvancePreview(APlayerController& Player)
 	if (PreviewFrame > Cameras.Num() * FramesPerCamera) { return; }
 	const AFellCombatHUD* HUD = Cast<AFellCombatHUD>(Player.GetHUD());
 	const int32 Next = PreviewFrame / FramesPerCamera;
-	const bool bCovered = HUD && HUD->bShowHUD && !HUD->bShowDebugInfo;
+	const bool bCovered = HUD && HUD->bShowHUD && !HUD->bShowDebugInfo && LastOverlay == GFrameCounter - 1;
 	const int32 Index = bCovered && Cameras.IsValidIndex(Next) ? Next : INDEX_NONE;
 	if (Index != CameraIndex && Player.PlayerCameraManager)
 	{
@@ -165,6 +165,17 @@ bool FFellWarmup::Ready(AFellwaterWalker& Walker, APlayerController& Player, flo
 	{
 		++Views;
 #if !UE_BUILD_SHIPPING
+		static const bool bReviewLeaves = FParse::Param(FCommandLine::Get(),TEXT("LeafReview"));
+		static const bool bReviewGrass = FParse::Param(FCommandLine::Get(),TEXT("HearthGrassReview"));
+		if ((bReviewLeaves || bReviewGrass) && Views > 1 && LastOverlay != GFrameCounter - 1)
+		{
+			UE_LOG(LogTemp, Error, TEXT("LeafReview: no loading overlay before view %d"), Views);
+		}
+		if (bReviewLeaves && Walker.bHearth && Views == 20)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Screenshots/LeafLoading.png")),
+				false,false,false,FIntRect(),true);
+		}
 		static bool bLoadingCaptured = false;
 		if (Views == 22 && !bLoadingCaptured && FParse::Param(FCommandLine::Get(),TEXT("InterfaceReview")))
 		{
@@ -240,11 +251,18 @@ bool FFellWarmup::Ready(AFellwaterWalker& Walker, APlayerController& Player, flo
 		}
 	}
 
-	using EStage = FFellLoadProgress::EStage;
-	if (bShaders) { Loading.Update(EStage::Shaders, ShaderJobs); }
-	else if (Pipelines) { Loading.Update(EStage::Pipelines, int32(Pipelines)); }
-	else if (QuietViews >= 5) { Loading.Update(EStage::Finishing, 0); }
-	else { Loading.Update(EStage::Scene, FMath::Max(Wanted, PendingUploads) + Compiling); }
+	// Streaming queues can empty between two camera cuts. Sample the label
+	// at reading speed and reserve the final caption for sustained idle time.
+	// The animation and readiness checks still run every frame.
+	if (Now >= NextLabelUpdate)
+	{
+		NextLabelUpdate = Now + .22;
+		using EStage = FFellLoadProgress::EStage;
+		if (bShaders) { Loading.Update(EStage::Shaders, ShaderJobs); }
+		else if (Pipelines) { Loading.Update(EStage::Pipelines, int32(Pipelines)); }
+		else if (QuietTime >= .22f) { Loading.Update(EStage::Finishing, 0); }
+		else { Loading.Update(EStage::Scene, FMath::Max(Wanted, PendingUploads) + Compiling); }
+	}
 
 #if !UE_BUILD_SHIPPING
 	// Keep screenshot readback outside the measured forest transition.

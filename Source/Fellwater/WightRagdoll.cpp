@@ -9,6 +9,12 @@
 #include "WightFX.h"
 #include "WightMotion.h"
 
+FBoxSphereBounds UWightMesh::CalcBounds(const FTransform& LocalToWorld) const
+{
+	return LocalPoseBounds.IsValid ? FBoxSphereBounds(LocalPoseBounds).TransformBy(LocalToWorld)
+		: Super::CalcBounds(LocalToWorld);
+}
+
 UWightRagdoll::UWightRagdoll()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -16,7 +22,7 @@ UWightRagdoll::UWightRagdoll()
 	PrimaryComponentTick.TickGroup = TG_PostPhysics;
 }
 
-void UWightRagdoll::Bind(UPoseableMeshComponent& Body)
+void UWightRagdoll::Bind(UWightMesh& Body)
 {
 	if (Skin) { return; }
 	Skin = &Body;
@@ -124,14 +130,41 @@ void UWightRagdoll::LowerLeg(const FWightMotion& Motion, bool bDetached)
 	}
 }
 
-void UWightRagdoll::Sever(UPoseableMeshComponent& Body, const FWightMotion& Motion)
+void UWightRagdoll::Sever(UWightMesh& Body, const FWightMotion& Motion)
 {
 	Bind(Body);
 	LowerLeg(Motion, true);
 	UE_LOG(LogTemp, Display, TEXT("Wight: right shin and boot released at the knee"));
 }
 
-void UWightRagdoll::Release(UPoseableMeshComponent& Body, const FWightMotion& Motion,
+UCapsuleComponent* UWightRagdoll::FindSegment(FName Bone) const
+{
+	int32 Index = Skin->GetBoneIndex(Bone);
+	while (Index != INDEX_NONE && !Links[Index].Shape)
+	{
+		Index = Skin->GetSkinnedAsset()->GetRefSkeleton().GetParentIndex(Index);
+	}
+	return Index != INDEX_NONE ? Links[Index].Shape : nullptr;
+}
+
+void UWightRagdoll::Strike(FName Bone, FVector Point, FVector Momentum)
+{
+	if (!bReleased) { return; }
+	UCapsuleComponent* Part = FindSegment(Bone);
+	if (!Part) { return; }
+
+	// Only a fraction of the edge momentum transfers through a cut. Limit
+	// both the total impulse (kg cm/s) and the speed change of small limbs.
+	const double Limit = FMath::Min(360., 55. * Part->GetMass());
+	FVector Impulse = (Momentum * .12).GetClampedToMaxSize(Limit);
+	Impulse.Z = FMath::Min(Impulse.Z, .25 * Limit);
+	const FVector Centre = Part->GetComponentLocation();
+	const FVector Lever = (Point - Centre).GetClampedToMaxSize(Part->GetScaledCapsuleRadius());
+	Part->AddImpulseAtLocation(Impulse, Centre + Lever);
+	UE_LOG(LogTemp, Verbose, TEXT("Wight Chaos: %s corpse impulse %.1f kg cm/s"), *Bone.ToString(), Impulse.Size());
+}
+
+void UWightRagdoll::Release(UWightMesh& Body, const FWightMotion& Motion,
 	FVector Push, FName StruckBone, FVector Point)
 {
 	if (bReleased) { return; }
@@ -170,14 +203,9 @@ void UWightRagdoll::Release(UPoseableMeshComponent& Body, const FWightMotion& Mo
 	Chest->AddImpulse(Push * (bSevered ? 1.43 : 1.12));
 	Pelvis->AddImpulse(Push * .44);
 	if (bSevered) { Helm->AddImpulse(Push * .36); }
-	else
+	else if (UCapsuleComponent* Struck = FindSegment(StruckBone))
 	{
-		int32 Index = Body.GetBoneIndex(StruckBone);
-		while (Index != INDEX_NONE && !Links[Index].Shape)
-		{
-			Index = Body.GetSkinnedAsset()->GetRefSkeleton().GetParentIndex(Index);
-		}
-		if (Index != INDEX_NONE) { Links[Index].Shape->AddImpulseAtLocation(Push * .44, Point); }
+		Struck->AddImpulseAtLocation(Push * .44, Point);
 	}
 	int32 Simulated = 0;
 	for (const FLink& Link : Links) { Simulated += Link.Shape && Link.Shape->IsSimulatingPhysics(); }
@@ -217,6 +245,7 @@ void UWightRagdoll::TickComponent(float DeltaTime, ELevelTick TickType, FActorCo
 	const FReferenceSkeleton& Skeleton = Skin->GetSkinnedAsset()->GetRefSkeleton();
 	TArray<FTransform, TInlineAllocator<40>> World;
 	World.SetNumUninitialized(Links.Num());
+	FBox PoseBounds(ForceInit);
 	for (int32 I = 0; I < Links.Num(); ++I)
 	{
 		const int32 P = Skeleton.GetParentIndex(I);
@@ -226,13 +255,20 @@ void UWightRagdoll::TickComponent(float DeltaTime, ELevelTick TickType, FActorCo
 		if (Link.Shape)
 		{
 			const FTransform Driven = Link.Socket * Link.Shape->GetComponentTransform();
+			PoseBounds += Link.Shape->Bounds.GetBox();
 			// Never stretch connected bones to compensate for solver error.
 			Local.SetRotation(Parent.GetRotation().Inverse() * Driven.GetRotation());
 			if (Link.bFree) { Local.SetLocation(Parent.InverseTransformPosition(Driven.GetLocation())); }
 		}
 		World[I] = Local * Parent;
+		if (P != INDEX_NONE) { PoseBounds += World[I].GetLocation(); }
 	}
-	if (bReleased) { Drape(DeltaTime); }
+	if (bReleased)
+	{
+		Drape(DeltaTime);
+		// Include the skin, armour and hanging cloth beyond the physics shapes.
+		Skin->LocalPoseBounds = PoseBounds.ExpandBy(36.).TransformBy(Skin->GetComponentTransform().Inverse());
+	}
 	Skin->RefreshBoneTransforms();
 	if (!bReleased) { return; }
 	Age += DeltaTime;

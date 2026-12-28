@@ -6,12 +6,16 @@
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DecalComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "FellLeafContact.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "FellLevel.h"
 #include "FellFire.h"
 #include "FellSoundscape.h"
@@ -41,7 +45,8 @@ namespace
 	#include "FellCuts.inl"
 	#include "FellFinish.inl"
 
-	constexpr FKeyPose RunningPose{0,35,20,-26,31,13,76,9};
+	constexpr FKeyPose RunningPose{0,17,9,-32,34,15,76,8};
+	constexpr FKeyPose RunningLow{0,16,12,-40,-18,12,78,12};
 	constexpr FKeyPose DiagonalGuard{0,41,-30,-18,25,64,-27,-16};
 	constexpr FKeyPose LowCarry{0,14,24,-52,-22,12,78,28};
 	constexpr FKeyPose CloseGuard{0,22,19,-24,83,-4,78,5};
@@ -141,6 +146,9 @@ void UFellSword::Equip(AFellwaterWalker& Owner, UPoseableMeshComponent& Armour,
 	Steel->InitCapsuleSize(1.25f, (TipZ-GuardZ)*.5f);
 	Steel->SetRelativeLocation(FVector(0,0,(TipZ-GuardZ)*.5));
 	Steel->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
+	// Like the knight, the kinematic blade must not push Chaos ragdolls.
+	// The swept edge supplies a single finite impulse to the struck bone.
+	Steel->SetCollisionObjectType(ECC_Pawn);
 	Steel->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Steel->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block);
 	Steel->SetGenerateOverlapEvents(false);
@@ -155,7 +163,7 @@ void UFellSword::Equip(AFellwaterWalker& Owner, UPoseableMeshComponent& Armour,
 	Scabbard.Equip(Owner, FingersOpen);
 	Armour.SetSkinnedAssetAndUpdate(KnightAsset<USkeletalMesh>(TEXT("SK_Harness")));
 	Armour.SetBoundsScale(1.65f);
-	Rig.Initialize(Armour);
+	Rig.Initialize(Armour, Owner.LeafContact.Get());
 	DrawSound = KnightAsset<USoundWave>(TEXT("BladeDraw"));
 	StowSound = KnightAsset<USoundWave>(TEXT("BladeStow"));
 	SwingA = KnightAsset<USoundWave>(TEXT("SwingA"));
@@ -295,6 +303,7 @@ void UFellSword::StartCut(ECut Next)
 	Elapsed = 0;
 	bSwingSound = false;
 	bGrazed = false;
+	bShedLeaves = false;
 	UE_LOG(LogTemp, Log, TEXT("Sword: %s%s"), Strokes[int32(Cut)].Name, bLinked ? TEXT(" linked") : TEXT(""));
 }
 
@@ -435,7 +444,82 @@ namespace
 		const FString Name = Component->GetStaticMesh()->GetName();
 		return Name.StartsWith(TEXT("tree_small_02")) || Name.StartsWith(TEXT("spruce_"));
 	}
+
+	bool IsBranch(const FHitResult& Hit)
+	{
+		if (!IsTree(Hit)) { return false; }
+		const auto* Part = CastChecked<UStaticMeshComponent>(Hit.GetComponent());
+		const UBodySetup* Body = Part->GetStaticMesh()->GetBodySetup();
+		if (!Body) { return true; }
+		FTransform Pose = Part->GetComponentTransform();
+		if (const auto* Batch = Cast<UInstancedStaticMeshComponent>(Part))
+		{
+			if (!Batch->GetInstanceTransform(Hit.Item, Pose, true)) { return true; }
+		}
+		// The fitted trunk sections end at the fork. Allow a little bark relief
+		// between their walking collision and the triangles struck by the edge.
+		const FVector Point = Pose.InverseTransformPosition(Hit.ImpactPoint);
+		for (const FKSphylElem& Section : Body->AggGeom.SphylElems)
+		{
+			FVector Offset = Section.GetTransform().InverseTransformPosition(Point);
+			Offset.Z -= FMath::Clamp(Offset.Z, -.5 * Section.Length, .5 * Section.Length);
+			if (Offset.SizeSquared() <= FMath::Square(Section.Radius * 1.25)) { return false; }
+		}
+		return true;
+	}
+
+	bool BladeTrace(UWorld& World, const FVector& From, const FVector& To, const FCollisionQueryParams& Params,
+		FHitResult& Hit, FHitResult& Branch)
+	{
+		if (!World.LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params)) { return false; }
+		if (!IsBranch(Hit)) { return true; }
+		if (!Branch.bBlockingHit || Hit.Time < Branch.Time) { Branch = Hit; }
+		// The trunk may be behind a leaf card in the very same mesh instance.
+		FCollisionQueryParams Solid = Params;
+		Solid.bTraceComplex = false;
+		return World.LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Solid) && !IsBranch(Hit);
+	}
 }
+
+#if !UE_BUILD_SHIPPING
+void UFellSword::ReviewTreeContact()
+{
+	bool bTrunk = false, bPassed = false;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TreeContactReview), true, Walker);
+	for (TActorIterator<AActor> It(GetWorld()); It && !(bTrunk && bPassed); ++It)
+	{
+		TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(*It);
+		for (const auto* Part : Parts)
+		{
+			if (!Part->IsQueryCollisionEnabled() || !Part->GetStaticMesh() ||
+				!Part->GetStaticMesh()->GetName().StartsWith(TEXT("tree_small_02"))) { continue; }
+			FTransform Pose;
+			if (!Part->GetInstanceTransform(0, Pose, true)) { continue; }
+			FHitResult Hit, Branch;
+			auto Sample = [&](double Y, double Z)
+			{
+				Branch = FHitResult();
+				return BladeTrace(*GetWorld(), Pose.TransformPosition(FVector(-60,Y,Z)),
+					Pose.TransformPosition(FVector(60,Y,Z)), Params, Hit, Branch);
+			};
+			bTrunk |= Sample(0,65) && Hit.GetComponent() == Part;
+			for (int32 Z = 150; Z < 400 && !bPassed; Z += 15)
+			{
+				if (!Sample(85,Z) && Branch.GetComponent() == Part)
+				{
+					bPassed = true;
+					if (auto* Leaves = Walker->LeafContact.Get())
+					{
+						Leaves->StrikeBranch(*Part->GetStaticMesh(), Branch.ImpactPoint, FVector(600,0,0));
+					}
+				}
+			}
+			if (bTrunk && bPassed) { break; }
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("TreeContactReview trunkBlocked=%d branchPassed=%d"), int32(bTrunk), int32(bPassed));
+}
+#endif
 
 void UFellSword::Impact(const FHitResult& Hit, const FVector& Velocity, const FTransform& Contact)
 {
@@ -451,6 +535,13 @@ void UFellSword::Impact(const FHitResult& Hit, const FVector& Velocity, const FT
 		*GetNameSafe(Hit.GetActor()), Speed, Energy, *Hit.BoneName.ToString(), Hit.FaceIndex,
 		bTree ? TEXT("wood") : bFlesh ? TEXT("flesh") : FellLevel::IsTerrain(Surface) ? TEXT("terrain") : TEXT("hard"),
 		*Hit.ImpactPoint.ToString());
+	if (Victim && Victim->IsDead())
+	{
+		CutContact.Victim = Victim;
+		Victim->StrikeCorpse(Hit, Velocity * Mass);
+		Kick = .26;
+		return;
+	}
 	if (Hit.GetActor() && Speed > 1.5)
 	{
 		UGameplayStatics::ApplyPointDamage(Hit.GetActor(), FMath::Clamp(Energy * .14, 1., 120.),
@@ -544,6 +635,7 @@ void UFellSword::UpdateContact(double Dt)
 			Bind.Released = true;
 			Kick = -1.26;
 			Play(PullWoodSound, .36f, .74f);
+			if (Walker->bPadInput) { Walker->Pulse(.24f, .15f, .085f); }
 		}
 	}
 	else
@@ -729,8 +821,8 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 	const FVector D = Next.TransformPosition(FVector(0,0,TipZ));
 	FHitResult Best;
 	AFellWight* Enemy = Walker->Opponent;
-	const bool NearEnemy = IsValid(Enemy) && !Enemy->IsDead() &&
-		FVector::DistSquared2D(A, Enemy->GetActorLocation()) < FMath::Square(219.);
+	const bool NearEnemy = IsValid(Enemy) && (Enemy->IsDead() ? bStrike :
+		FVector::DistSquared2D(A, Enemy->GetActorLocation()) < FMath::Square(219.));
 	if (NearEnemy && (Cut == ECut::None || (bStrike && CutContact.Victim.Get() != Enemy)))
 	{
 		// A cut can start inside a closing opponent's reach. A stationary
@@ -746,10 +838,11 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(Longsword), true, Walker);
 	if (IsValid(Enemy)) { Params.AddIgnoredActor(Enemy); }
 	Params.bReturnFaceIndex = true;
+	FHitResult Branch;
 	auto Trace = [&](const FVector& From, const FVector& To, bool Along)
 	{
 		FHitResult Hit;
-		if (!GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Params)) { return; }
+		if (!BladeTrace(*GetWorld(), From, To, Params, Hit, Branch)) { return; }
 		if (Along) { Hit.Time = 1.f; }
 		if (!Best.bBlockingHit || Hit.Time < Best.Time) { Best = Hit; }
 	};
@@ -758,7 +851,7 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 	{
 		FHitResult Press;
 		if (GetWorld()->SweepSingleByChannel(Press,C,D,FQuat::Identity,ECC_Visibility,
-			FCollisionShape::MakeSphere(1.25f),Params) && !Best.bBlockingHit)
+			FCollisionShape::MakeSphere(1.25f),Params) && !Best.bBlockingHit && !IsBranch(Press))
 		{
 			Best = Press;
 			Best.Time = 1.f;
@@ -770,6 +863,18 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 		const double T = double(I)/Samples;
 		Trace(FMath::Lerp(A,B,T), FMath::Lerp(C,D,T), false);
 	}
+	if (bStrike && !bShedLeaves && Branch.bBlockingHit && (!Best.bBlockingHit || Branch.Time <= Best.Time))
+	{
+		bShedLeaves = true;
+		if (Walker->bPadInput) { Walker->Pulse(.035f, .11f, .044f); }
+		if (auto* Leaves = Walker->LeafContact.Get())
+		{
+			const UStaticMesh* Mesh = CastChecked<UStaticMeshComponent>(Branch.GetComponent())->GetStaticMesh();
+			const double Reach = FMath::Clamp(Old.InverseTransformPosition(Branch.ImpactPoint).Z, Start, TipZ);
+			const FVector Local(0,0,Reach);
+			Leaves->StrikeBranch(*Mesh, Branch.ImpactPoint, (Next.TransformPosition(Local) - Old.TransformPosition(Local))/Dt);
+		}
+	}
 	if (!Best.bBlockingHit) { return; }
 	if (!bStrike) { Resist(Best,1.25); return; }
 	FTransform Contact;
@@ -780,6 +885,7 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 	const double Speed = Velocity.Size() * .01;
 	if (Enemy && Best.GetActor() == Enemy && Speed <= 1.5)
 	{
+		if (Enemy->IsDead()) { return; }
 		// A brush can leave a single scratch without stopping the cut.
 		if (!bGrazed && Speed > .5 && Best.Item != int32(EWightSurface::Guard))
 		{
@@ -822,6 +928,7 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	}
 	bool bDanger = false;
 	double RestWeight = 1. - FMath::SmoothStep(0., 1., Guard);
+	const double Run = Cut == ECut::None ? FFellHarness::RunBlend(Gait) : 0.;
 	double Turn = Forehand[0].Torso;
 	FTransform Local = Forehand[0].Pose();
 	if (Cut != ECut::None)
@@ -849,7 +956,6 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	}
 	else
 	{
-		const double Run = FMath::Clamp((Gait - 1) / .85, 0., 1.);
 		const double Cover = FMath::SmoothStep(0.,1.,Guard);
 		Local.BlendWith(RunningPose.Pose(), Run);
 		Turn = FMath::Lerp(Turn, RunningPose.Torso, Run);
@@ -860,11 +966,14 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	const double Pitch = Frame.Rotator().Pitch;
 	const double Down = FMath::SmoothStep(26., 78., -Pitch);
 	const double Sway = Gait * FMath::Sin(Phase);
-	const FVector Motion(.48 * Sway, -1.28 * Sway, .91 * Gait * FMath::Cos(Phase*2 - .53));
+	// With both hands on the hilt the arms absorb the stride together.
+	// Keep the shared grip close enough for both elbows to flex.
+	const FVector Motion = FVector(.48 * Sway, -1.28 * Sway, .91 * Gait * FMath::Cos(Phase*2 - .53))
+		+ Run * RestWeight * FVector(2.6 * FMath::Cos(Phase - .2), 0., 2.4 * FMath::Sin(Phase * 2. - .35));
 	Local.AddToTranslation(Motion + FVector(0, 4. * Down * Draw, Down * 1.5) * (1. - RestWeight));
 	const FQuat Facing = FRotator(0, Frame.Rotator().Yaw, 0).Quaternion();
 	// The shoulders do not follow the head all the way down when looking at the boots.
-	const double ArmPitch = FMath::Clamp(Pitch,-48.,52.);
+	const double ArmPitch = FMath::Clamp(Pitch,-48.,52.) * (1. - .78 * Run * RestWeight);
 	const double EdgePitch = FMath::Clamp(Pitch - ArmPitch,-32.,20.) * (1.-RestWeight);
 	const FQuat ArmFrame = Facing * FRotator(ArmPitch, 0, 0).Quaternion();
 	FTransform Goal(ArmFrame * FRotator(EdgePitch,0,0).Quaternion() * Local.GetRotation(), Frame.GetLocation() + ArmFrame.RotateVector(Local.GetLocation()));
@@ -881,9 +990,10 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	const FVector HandLean = FMath::Lerp(Lean, FVector(22.,-5.,-4.) * FMath::SmoothStep(39.,80.,-Pitch), Fire->Blend());
 	LookPastGrip = bSnap ? HandLean : FMath::Lerp(LookPastGrip, HandLean, 1. - FMath::Exp(-17. * Dt));
 	FTransform Low = LowCarry.Pose();
+	Low.BlendWith(RunningLow.Pose(), Run);
 	Low.AddToTranslation(Motion);
 	Goal.BlendWith(Low * FTransform(Facing, Frame.GetLocation()), Relax);
-	Turn = FMath::Lerp(Turn, LowCarry.Torso, Relax);
+	Turn = FMath::Lerp(Turn, FMath::Lerp(LowCarry.Torso, RunningLow.Torso, Run), Relax);
 	if (Draw > .55 && Wall > .001)
 	{
 		double Gather = 1.;
@@ -1216,7 +1326,7 @@ void UFellSword::PlaceHands(float Dt, const FTransform& Base, double Step, doubl
 	FTransform UpperHand = FFellHarness::GrippingHand(Grip, Base, false);
 	FTransform LowerHand = FFellHarness::GrippingHand(Grip, Base, true);
 	if (bReaching) { LowerHand = ReachHead(LowerHand, Base); }
-	Scabbard.Pose(Base, Step*UE_DOUBLE_PI, Gait, Draw, UpperHand, LowerHand, bCasting);
+	Scabbard.Pose(Rig, Base, Step*UE_DOUBLE_PI, Gait, Draw, UpperHand, LowerHand, bCasting);
 	auto SeatGrip = [&](UPoseableMeshComponent& Hand, int32 Side, double Weight)
 	{
 		CastHand.GripContact.Cylinder(Hand,Grip.GetLocation(),Grip.GetUnitAxis(EAxis::Z),
@@ -1275,6 +1385,10 @@ void UFellSword::PlaceHands(float Dt, const FTransform& Base, double Step, doubl
 	const FTransform Strong(UpperHand.GetRotation(), UpperHand.TransformPosition(Cuff));
 	const FTransform Weak(LowerHand.GetRotation(), LowerHand.TransformPosition(Cuff));
 	Rig.Pose(Dt, Base, Step, Gait, Walker->GetVelocity(), Walker->GetCharacterMovement()->IsFalling(),
-		Twist, Idle, Guard, Strong, Weak);
+		Twist, Idle, Guard, CastingBlend(), Strong, Weak);
+	if (auto* Plants = Walker->LeafContact.Get())
+	{
+		Plants->PressGrass(Rig.Soles[1], Rig.Soles[0], Base.GetUnitAxis(EAxis::X));
+	}
 	Scabbard.FitHangers(Base, Rig.BeltFrame());
 }

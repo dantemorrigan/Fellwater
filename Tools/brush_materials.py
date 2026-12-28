@@ -7,6 +7,7 @@ from breeze import WIND, TREE, PINES, FROST, _load, _save, assets, graph
 # Frostscape already reads two collections (wind and seasons), Unreal's limit.
 # Append to the wind collection without disturbing any existing parameter IDs.
 PARAMS = ('Boots', 'Stride', 'Trail', 'Motion')
+SOLES = ('LeftSole','RightSole')
 LABEL = 'Fellwater | Brush contact'
 OUTPUT = 'Fellwater | Wind and contact'
 SHADER = Path(__file__).with_name('brush_contact.hlsl')
@@ -18,14 +19,18 @@ SPRUCE = PINES + '/MasterMaterials/MA_Summer'
 # Local height pins the roots, including the pivots of upside-down ivy.
 HERBS = """
 float anchor = smoothstep(0.2, 15.0, ModelPoint.z);
-// Radial motion stretches the two sides of a grass card apart. Lay the
-// blades down along the stride, with no lateral movement at a standstill.
-float track = 1.0 - smoothstep(9.0*9.0, 39.0*39.0, dot(offset.xy,offset.xy));
-float rise = clamp(offset.z, 0.0, 38.0);
-float3 pressed = float3(travel*0.14, -0.64) * (rise * track * weight);
-// Only foliage above the knees parts around the body.
-float3 parted = float3(away*25.0 + travel*4.5, 19.0*shoulder - 6.0);
-bend = lerp(pressed, parted, smoothstep(55.0,110.0,offset.z)) * anchor;
+float4 soles[2] = { LeftSole, RightSole };
+float depth = 0.;
+[unroll] for (int side=0; side<2; ++side)
+{
+    float3 blade = PointWS - soles[side].xyz;
+    float2 sole = blade.xy - Motion.zw * clamp(dot(blade.xy, Motion.zw), -5., 15.);
+    float patch = 1. - smoothstep(5.*5., 13.*13., dot(sole,sole));
+    depth = max(depth, patch * soles[side].w * clamp(blade.z,0.,42.));
+}
+float3 pressed = float3(travel*.17,-.55)*depth;
+float3 parted = float3(away*21. + travel*4.5, -5.) * influence;
+return lerp(pressed, parted, smoothstep(58.,110.,offset.z))*anchor;
 """
 CANOPY = """
 float reach = length(ModelPoint.xy);
@@ -52,7 +57,7 @@ def wind_collection():
     wind = _load(WIND)
     existing = list(wind.get_editor_property('vector_parameters'))
     names = {str(p.get_editor_property('parameter_name')) for p in existing}
-    for name in PARAMS:
+    for name in PARAMS + SOLES:
         if 'Brush'+name not in names:
             v = u.CollectionVectorParameter()
             v.set_editor_property('parameter_name', 'Brush'+name)
@@ -75,7 +80,7 @@ def contact_node(mat, wind, code, x, y):
                         world_position_shader_offset=u.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS),
         'ModelPoint': node(u.MaterialExpressionPreSkinnedPosition, -530, 164)
     }
-    for i,name in enumerate(PARAMS):
+    for i,name in enumerate(PARAMS + (SOLES if 'LeftSole' in code else ())):
         inputs[name] = node(u.MaterialExpressionCollectionParameter, -530, 310+146*i,
                             collection=wind, parameter_name='Brush'+name)
     pins = []
@@ -97,6 +102,8 @@ def link(src, output, dst, pin):
 
 def install(mat, wind, body, radius):
     code = SHADER.read_text().replace('RESPONSE', body).replace('RADIUS', str(float(radius)))
+    if body == HERBS:
+        code = code.replace('return bend * influence;', '')
     wpo = u.MaterialProperty.MP_WORLD_POSITION_OFFSET
     attributes = mat.get_editor_property('use_material_attributes')
     if attributes:
@@ -115,6 +122,20 @@ def install(mat, wind, body, radius):
             raise RuntimeError('Unexpected contact input in '+mat.get_name())
         if node.get_editor_property('code') == code:
             return
+        if body == HERBS and 'LeftSole' not in node.get_editor_property('code'):
+            pins=list(node.get_editor_property('inputs'))
+            for name in SOLES:
+                extra=u.CustomInput()
+                extra.set_editor_property('input_name',name)
+                pins.append(extra)
+            node.set_editor_property('inputs',pins)
+            for i,name in enumerate(SOLES):
+                src=graph.create_material_expression(mat,u.MaterialExpressionCollectionParameter,
+                    node.get_editor_property('material_expression_editor_x')-340,
+                    node.get_editor_property('material_expression_editor_y')+900+i*145)
+                src.set_editor_property('collection',wind)
+                src.set_editor_property('parameter_name','Brush'+name)
+                link(src,'',node,name)
         node.set_editor_property('code',code)
     else:
         x = old.get_editor_property('material_expression_editor_x') + 380 if old else -400
@@ -151,7 +172,7 @@ def ground_detail(wind, name, master, body, instances):
 
 
 def apply_herbs():
-    wind = _load(WIND)
+    wind = wind_collection()
     # The snow and foliage sections of a Frostscape bush share vertices.
     for path in [FROST_MASTER+'M_Foliage', FROST_MASTER+'M_Snow', PLANTS, MW_MASTER]:
         install(_load(path),wind,HERBS,78.)

@@ -23,5 +23,8 @@ public:
         const TArray<FTransform>& Placements, int32 CullEnd, bool bShadows, bool bSolid);
 
     UFUNCTION(BlueprintCallable, Category="Dale")
+    static bool FitGroundCover(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain, bool bShrubs);
+
+    UFUNCTION(BlueprintCallable, Category="Dale")
     static bool AddCottageWindowLOD(UStaticMesh* Cottage);
 };

@@ -6,6 +6,9 @@
 #include "Fellwater.h"
 #include "FellWight.h"
 #include "Brushes/SlateDynamicImageBrush.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -120,16 +123,13 @@ void SFellMenu::Construct(const FArguments&, AFellwaterWalker* InWalker)
 			SNew(SOverlay)
 			+ SOverlay::Slot()
 			[
-				SNew(SHorizontalBox).Visibility_Lambda([this]
-				{
-					return Landscape() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
-				})
+				SNew(SHorizontalBox).Visibility(EVisibility::HitTestInvisible)
 				+ SHorizontalBox::Slot().FillWidth(.22f)[ SNew(SBox) ]
 				+ SHorizontalBox::Slot().FillWidth(.78f)
 				[
 					SNew(SScaleBox).Stretch(EStretch::ScaleToFill).HAlign(HAlign_Center).VAlign(VAlign_Center)
 					.Clipping(EWidgetClipping::ClipToBounds)
-					[ SNew(SImage).Image(this, &SFellMenu::Landscape) ]
+					[ SAssignNew(Landscapes, SOverlay) ]
 				]
 			]
 			+ SOverlay::Slot()[ SNew(FellMenuStyle::SFellVeil).Visibility(EVisibility::HitTestInvisible) ]
@@ -255,6 +255,10 @@ void SFellMenu::ShowHome(EAction Focus)
 			Choices->AddSlot().AutoHeight()[ Button(EAction::Spawn, bEnemy ? LOCTEXT("Respawn","Respawn Enemy") : LOCTEXT("Spawn","Spawn Enemy"), TEXT("Marks/Summon")) ];
 			if (bEnemy) { Choices->AddSlot().AutoHeight()[ Button(EAction::Remove, LOCTEXT("Remove","Remove Enemy"), TEXT("Marks/Banish")) ]; }
 		}
+		if (Walker->CanRecover())
+		{
+			Choices->AddSlot().AutoHeight()[ Button(EAction::SafeGround, LOCTEXT("SafeGround","Safe Ground"), TEXT("Marks/Explore")) ];
+		}
 	}
 	Choices->AddSlot().AutoHeight().Padding(0,12,0,0)[ Button(EAction::Settings, LOCTEXT("Settings","Settings"), TEXT("Marks/Settings")) ];
 	if (!bTitle) { Choices->AddSlot().AutoHeight()[ Button(EAction::Title, LOCTEXT("TitleMenu","Main Menu"), TEXT("Marks/Home")) ]; }
@@ -271,7 +275,10 @@ void SFellMenu::ShowPlaces()
 		auto View = [this](EAction Action, const TCHAR* File)
 		{
 			const FString Path = FPaths::ProjectContentDir() / TEXT("Interface/Views") / File;
-			Views.Add(Action, MakeShared<FSlateDynamicImageBrush>(FName(*Path), FVector2f(1920,1080)));
+			FPreview& Preview = Views.AddDefaulted_GetRef();
+			Preview.Place = Action;
+			Preview.Brush = MakeShared<FSlateDynamicImageBrush>(FName(*Path), FVector2f(1920,1080));
+			Landscapes->AddSlot()[ SAssignNew(Preview.Layer, SImage).Image(Preview.Brush.Get()).RenderOpacity(0.f) ];
 		};
 		View(EAction::Valley, TEXT("Valley.png"));
 		View(EAction::Moonfall, TEXT("Chapel.png"));
@@ -287,11 +294,65 @@ void SFellMenu::ShowPlaces()
 	ShowList(Choices, LOCTEXT("Explore","Free Exploration"));
 }
 
-const FSlateBrush* SFellMenu::Landscape() const
+void SFellMenu::Tick(const FGeometry& Geometry, double Now, float Delta)
 {
-	if (Current != EPage::Places || !Actions.IsValidIndex(Selected)) { return nullptr; }
-	const auto* View = Views.Find(Actions[Selected]);
-	return View ? View->Get() : nullptr;
+	SCompoundWidget::Tick(Geometry, Now, Delta);
+	if (Views.IsEmpty() || bTravelling) { return; }
+	const EAction Target = Current == EPage::Places && Actions.IsValidIndex(Selected) ? Actions[Selected] : EAction::Back;
+	const float Blend = 1.f - FMath::Exp(-20.f * FMath::Min(Delta, .05f));
+	// Convert each preview's weight to opacity from front to back. A quick
+	// change of direction keeps the current mix instead of flashing the glade.
+	float Available = 1.f;
+	for (int32 I = Views.Num() - 1; I >= 0; --I)
+	{
+		FPreview& Preview = Views[I];
+		const float Goal = Preview.Place == Target ? 1.f : 0.f;
+		Preview.Weight = FMath::Lerp(Preview.Weight, Goal, Blend);
+		if (FMath::Abs(Goal - Preview.Weight) < .001f) { Preview.Weight = Goal; }
+		Preview.Layer->SetRenderOpacity(Available > .001f ? FMath::Min(Preview.Weight / Available, 1.f) : 0.f);
+		Available -= Preview.Weight;
+	}
+}
+
+void SFellMenu::BeginTravel()
+{
+	bTravelling = true;
+	SetVisibility(EVisibility::HitTestInvisible);
+}
+
+void SFellMenu::LoadingDrawn()
+{
+	if (!Walker.IsValid() || GetVisibility() == EVisibility::Collapsed) { return; }
+	SetVisibility(EVisibility::Collapsed);
+	if (Destination.IsNone())
+	{
+		// The valley and story start in the title world, without an EndPlay.
+		if (auto* Viewport = Walker->GetWorld()->GetGameViewport())
+		{
+			Viewport->RemoveViewportWidgetContent(AsShared());
+		}
+		Walker->Menu.Reset();
+		return;
+	}
+
+	GEngine->OnTravelFailure().AddWeakLambda(Walker.Get(), [Weak = Walker](UWorld* World, ETravelFailure::Type, const FString&)
+	{
+		if (!Weak.IsValid() || Weak->GetWorld() != World || !Weak->Menu || !Weak->Menu->bTravelling) { return; }
+		if (auto* Player = Weak->GetController<APlayerController>())
+		{
+			const auto& Menu = Weak->Menu;
+			Menu->bTravelling = false;
+			Menu->Destination = NAME_None;
+			Menu->Message = LOCTEXT("MissingMap", "Level unavailable. Check the game files.");
+			Menu->SetVisibility(EVisibility::Visible);
+			if (!Weak->bAtTitle) { Player->SetPause(true); }
+			Player->SetShowMouseCursor(true);
+			Player->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Menu).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+		}
+	});
+	// OpenLevel queues travel for the next engine tick. Present this opaque
+	// HUD first, then skip UE's redundant pre-unload viewport redraw.
+	UGameplayStatics::OpenLevel(Walker.Get(), Destination, true, TEXT("quiet"));
 }
 
 FText SFellMenu::Description() const
@@ -307,6 +368,7 @@ FText SFellMenu::Description() const
 	case EAction::Blackwater: return LOCTEXT("BlackwaterDesc","Follow a damp trail through the spruce at dusk.");
 	case EAction::Spawn: return LOCTEXT("SpawnHint","Face open ground to summon a wight.");
 	case EAction::Remove: return LOCTEXT("RemoveHint","Dismiss the wight and restore your health.");
+	case EAction::SafeGround: return LOCTEXT("FootingHint","Stuck? Return to a safe spot on your recent path.");
 	case EAction::Settings: return LOCTEXT("SettingsDesc","Adjust graphics, display and sound or view controls.");
 	case EAction::Title: return Walker->Story ? LOCTEXT("Restart","Leave the story. Your next run starts in the meadow.") : LOCTEXT("Leave","Leave this location and return to the title.");
 	case EAction::Quit: return LOCTEXT("ExitDesc","Quit to desktop.");
@@ -373,7 +435,7 @@ void SFellMenu::SelectRow(int32 Row)
 
 void SFellMenu::Activate(EAction Action)
 {
-	if (!Walker.IsValid()) { return; }
+	if (!Walker.IsValid() || bTravelling) { return; }
 	Walker->Soundscape->MenuClick(true);
 	switch (Action)
 	{
@@ -409,9 +471,8 @@ void SFellMenu::Activate(EAction Action)
 			Message = LOCTEXT("MissingMap", "Level unavailable. Check the game files.");
 			break;
 		}
-		AFellwaterWalker* Player = Walker.Get();
-		Player->CloseMenu(true);
-		UGameplayStatics::OpenLevel(Player, FName(Map));
+		Destination = FName(Map);
+		Walker->CloseMenu(true);
 		break;
 	}
 	case EAction::Spawn:
@@ -421,6 +482,10 @@ void SFellMenu::Activate(EAction Action)
 	case EAction::Remove:
 		Walker->ClearDuel();
 		Walker->CloseMenu();
+		break;
+	case EAction::SafeGround:
+		if (Walker->RecoverFooting(true)) { Walker->CloseMenu(); }
+		else { Message = LOCTEXT("NoGround","There is no clear footing behind you."); }
 		break;
 	case EAction::Settings:
 		ShowSettings();
@@ -485,6 +550,7 @@ FReply SFellMenu::OnMouseMove(const FGeometry&, const FPointerEvent& Event)
 
 FReply SFellMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
+	if (bTravelling) { return FReply::Handled(); }
 	const FKey Key = Event.GetKey();
 	bGamepad = Key.IsGamepadKey();
 	const bool bSettings = Current == EPage::Settings;

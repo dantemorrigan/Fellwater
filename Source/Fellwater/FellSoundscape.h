@@ -23,6 +23,8 @@ public:
 	void Footfall(float Intensity, const FVector& Foot, const FHitResult* Landing = nullptr);
 	void StrikeGround(const FVector& Point, float Strength);
 	void BrushPast(float Speed);
+	enum class EGround { Turf, Soil, Litter, Shingle, Water };
+	EGround GroundAt(const FVector& Point) const;
 
 #if !UE_BUILD_SHIPPING
 	bool ReviewWalk(FVector2D& Input, bool& bRun, bool& bJump);
@@ -41,7 +43,6 @@ private:
 	};
 
 	enum ELayer { Meadow, Stream, Wind, Canopy, Riffle, Insects, LayerCount };
-	enum class EGround { Turf, Soil, Litter, Shingle, Water };
 	struct FGroundPatch
 	{
 		FVector Centre;
@@ -49,7 +50,6 @@ private:
 		EGround Surface;
 	};
 
-	EGround GroundAt(const FVector& Point) const;
 	FBank AddBank(const TCHAR* Name, int32 Count);
 	USoundWave* Pick(FBank& Bank);
 	void Play(FBank& Bank, float Gain, float Pitch = 1.0f, bool bUI = false);

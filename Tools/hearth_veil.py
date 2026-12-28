@@ -150,9 +150,8 @@ def shroud():
 
 HEATHER="""
 float2 p=Place.xy*.01;
-float hill=smoothstep(120.,155.,p.x)*(1.-smoothstep(452.,470.,p.x));
-hill*=1.-smoothstep(31.,53.,abs(p.y));
-float mask=hill*smoothstep(4100.,12200.,RangeCm)*(1.-smoothstep(.025,.76,Paint.r));
+// Carry the pasture through the grass fade on both sides of the valley.
+float mask=smoothstep(3400.,10600.,RangeCm)*(1.-smoothstep(.025,.76,Paint.r));
 struct Tufts {
     float lump(float2 p){
         float2 cell=floor(p), f=frac(p);
@@ -164,25 +163,41 @@ struct Tufts {
     }
 };
 Tufts grass;
-float stand=grass.lump(p*.138);
-float patch=grass.lump(p*float2(.42,.61)+stand*1.6);
+float2 q=float2(.8*p.x+.6*p.y,.8*p.y-.6*p.x);
+float bank=grass.lump(q*float2(.038,.071));
+float stand=grass.lump(p*.138+bank*1.8);
+float patch=grass.lump(q*float2(.42,.61)+stand*1.6);
+// Filter out individual clumps when the view grazes the hillside.
+float footprint=max(length(ddx(p)),length(ddy(p)));
 float blades=grass.lump(p*float2(1.08,.86)+patch*.64+.083*sin(Clock*1.4+p.y*.6));
-float tuft=smoothstep(.28,.72,.17*stand+.41*patch+.42*blades);
-float shade=lerp(.52,1.,tuft)*lerp(.79,1.,stand);
-return BaseTint*lerp(1.,shade,mask);
+float tuft=lerp(blades,patch,smoothstep(.16,.68,footprint));
+tuft=lerp(tuft,stand,smoothstep(.55,1.8,footprint));
+float heath=smoothstep(.23,.77,.23*bank+.34*stand+.43*tuft);
+float3 tint=lerp(float3(.39,.51,.46),float3(1.14,1.09,.92),heath);
+return BaseTint*lerp(float3(1.,1.,1.),tint,mask);
 """
-def upland():
-    # Preserve the scanned albedo. Only shade the hollows in the far turf.
-    path=DEST+'/M_Switchback'
-    if assets.does_asset_exist(path):
-        mat=u.load_asset(path)
-        field=graph.get_material_property_input_node(mat,props.MP_BASE_COLOR)
-        if not isinstance(field,u.MaterialExpressionCustom) or field.get_editor_property('description')!='Heather | field scale':
-            raise RuntimeError('Unexpected terrain graph, keeping existing edits')
+
+def refresh_pasture(path):
+    mat=u.load_asset(path)
+    field=graph.get_material_property_input_node(mat,props.MP_BASE_COLOR)
+    # Footing and Rainwash wrap the original field with a litter layer.
+    if isinstance(field,u.MaterialExpressionCustom) and field.get_editor_property('description')=='Litter and gravel':
+        field=graph.get_inputs_for_material_expression(mat,field)[0]
+    if not isinstance(field,u.MaterialExpressionCustom) or field.get_editor_property('description')!='Heather | field scale':
+        raise RuntimeError('Unexpected terrain graph in '+path)
+    if field.get_editor_property('code').strip()!=HEATHER.strip():
         field.set_editor_property('code',HEATHER)
         graph.recompile_material(mat)
         if not assets.save_loaded_asset(mat,False): raise RuntimeError(path)
-        return mat
+    return mat
+
+def upland():
+    for copy in ('/Game/Footing/M_HearthRainwash','/Game/Footing/M_HearthFooting'):
+        if assets.does_asset_exist(copy):
+            refresh_pasture(copy)
+    path=DEST+'/M_Switchback'
+    if assets.does_asset_exist(path):
+        return refresh_pasture(path)
     mat=assets.duplicate_asset(DEST+'/M_Windward',path)
     seed=graph.get_material_property_input_node(mat,props.MP_BASE_COLOR)
     inputs={'BaseTint':seed,'Paint':node(mat,'VertexColor',-1380,3380),

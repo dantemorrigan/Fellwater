@@ -1,5 +1,10 @@
 #include "WightReview.h"
 
+#include "Components/CapsuleComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/World.h"
 #include "FellSword.h"
 #include "FellSwordReview.h"
 #include "Fellwater.h"
@@ -8,6 +13,93 @@
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
+
+#if !UE_BUILD_SHIPPING
+bool FWightReview::MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Player, float Dt)
+{
+	if (bDone) { return true; }
+	UWorld* World = Walker.GetWorld();
+	if (Frames++ == 0)
+	{
+		EntryLook = Player.GetControlRotation();
+		const FVector Spot = Walker.GetActorLocation() + FRotator(0, EntryLook.Yaw, 0).Vector() * 125.;
+		FHitResult Floor;
+		if (World->LineTraceSingleByChannel(Floor, Spot + FVector(0,0,80), Spot - FVector(0,0,260),
+			ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(CorpseReview), false, &Walker)))
+		{
+			Walker.ClearDuel();
+			Walker.Opponent = AFellWight::Spawn(Walker, Floor.ImpactPoint);
+			if (AFellWight* Spawned = Walker.Opponent)
+			{
+				// Take the normal flinch, stagger and death path, without the paired execution.
+				for (int32 I = 0; I < 3; ++I) { Spawned->TakeDamage(100.f, FDamageEvent(), &Player, &Walker); }
+			}
+		}
+	}
+	AFellWight* Wight = Walker.Opponent;
+	if (!IsValid(Wight) || Wight->GetMove() != EWightMove::Death)
+	{
+		UE_LOG(LogTemp, Error, TEXT("CorpseReview: failed to spawn and kill the wight"));
+		Walker.ClearDuel();
+		bDone = true;
+		return true;
+	}
+
+	Time += FMath::Min(.1f, Dt);
+	const FVector Chest = Wight->Point(TEXT("Chest"));
+	const FVector ToBody = Chest - Walker.GetPawnViewLocation();
+	Player.SetControlRotation(ToBody.Rotation());
+	if (Time < 2.4f) { return false; }
+	if (!Cuts) { StartEnemy = Chest; }
+	EnemyDrift = FMath::Max(EnemyDrift, FVector::Dist(Chest, StartEnemy));
+	PeakLift = FMath::Max(PeakLift, Chest.Z - StartEnemy.Z);
+	if (Cuts < 2 && Time >= 2.4f + .6f * Cuts)
+	{
+		// Drive the same swept edge twice from opposite sides at 14 m/s.
+		UFellSword& Sword = *Walker.Sword;
+		const FVector Forward = ToBody.GetSafeNormal2D();
+		const FVector Side = FVector::UpVector.Cross(Forward) * (Cuts ? -1. : 1.);
+		const FVector Blade = (Forward - FVector::UpVector).GetSafeNormal();
+		const FVector Stroke = (Side - FVector::UpVector).GetSafeNormal();
+		const FTransform End(FRotationMatrix::MakeFromZ(Blade).ToQuat(), Chest - Blade * 117.);
+		FTransform From = End;
+		From.AddToTranslation(-Stroke * 70.);
+		Sword.StartCut(Cuts ? UFellSword::ECut::Backhand : UFellSword::ECut::Forehand);
+		Sword.Sweep(From, End, .05, true);
+		Hits += Sword.CutContact.Victim.Get() == Wight;
+		Sword.ResetView();
+		++Cuts;
+	}
+	if (Time >= 3.65f) { Shot(TEXT("Corpse")); }
+	if (Time < 4.f || FScreenshotRequest::IsScreenshotRequested()) { return false; }
+	// The old bug bypassed the edge sweep entirely through the kinematic blade.
+	int32 BlockingPairs = 0;
+	TInlineComponentArray<UCapsuleComponent*> Parts(Wight);
+	for (USceneComponent* Child : Walker.Sword->Blade->GetAttachChildren())
+	{
+		if (!Child->IsA<UCapsuleComponent>()) { continue; }
+		for (UCapsuleComponent* Part : Parts)
+		{
+			BlockingPairs += Part->IsSimulatingPhysics() && Part->GetCollisionResponseToComponent(Child) == ECR_Block;
+		}
+	}
+	const auto* Mesh = Wight->FindComponentByClass<UPoseableMeshComponent>();
+	const bool bInBounds = Mesh && Mesh->Bounds.GetBox().IsInsideOrOn(Chest)
+		&& Mesh->Bounds.GetBox().IsInsideOrOn(Wight->Point(TEXT("Head")))
+		&& Mesh->Bounds.GetBox().IsInsideOrOn(Wight->Point(TEXT("Pelvis")));
+	const bool bVisible = Mesh && Mesh->IsVisible() && World->GetTimeSeconds() - Mesh->GetLastRenderTimeOnScreen() < .3;
+	UE_LOG(LogTemp, Display, TEXT("CorpseReview: contacts=%d/%d, peak displacement=%.2f cm, peak lift=%.2f cm, in bounds=%d, on screen=%d, blocking pairs=%d"),
+		Hits, Cuts, EnemyDrift, PeakLift, int32(bInBounds), int32(bVisible), BlockingPairs);
+	if (Hits != 2 || EnemyDrift > 15. || PeakLift > 6. || !bInBounds || !bVisible || BlockingPairs)
+	{
+		UE_LOG(LogTemp, Error, TEXT("CorpseReview: unstable or missing body, or missed cut"));
+	}
+	Player.SetControlRotation(EntryLook);
+	Walker.ClearDuel();
+	bDone = true;
+	return true;
+}
+#endif
 
 void FWightReview::Shot(const TCHAR* Name, bool bUI)
 {

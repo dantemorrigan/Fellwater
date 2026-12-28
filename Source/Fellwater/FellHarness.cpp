@@ -6,6 +6,7 @@
 #include "Engine/SkinnedAsset.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "FellLeafContact.h"
 #include "FellSoundscape.h"
 #include "GameFramework/Actor.h"
 
@@ -23,9 +24,10 @@ namespace
 // The wrist ends inside the rim, with enough overlap for a bent elbow.
 const FVector FFellHarness::Cuff(-9.4, 3.8, -.9);
 
-void FFellHarness::Initialize(UPoseableMeshComponent& Body)
+void FFellHarness::Initialize(UPoseableMeshComponent& Body, AFellLeafContact* Contact)
 {
 	Mesh.Reset();
+	GroundContact = Contact;
 	if (!Body.GetSkinnedAsset()) { return; }
 	const FReferenceSkeleton& Skeleton = Body.GetSkinnedAsset()->GetRefSkeleton();
 	bool bComplete = true;
@@ -134,6 +136,39 @@ FTransform FFellHarness::GrippingHand(const FTransform& Grip, const FTransform& 
 	return Hand;
 }
 
+double FFellHarness::ArmSwing(double Phase) const
+{
+	// The foot is already travelling back at contact. Reverse the swing
+	// when backpedalling and shorten it on a lateral step.
+	return Direction.X * FMath::Cos(Phase + .38) + .5 * Direction.Y * FMath::Sin(Phase + .38);
+}
+
+void FFellHarness::BlendRunningHand(FTransform& Hand, int32 Side, double Phase, double Weight) const
+{
+	if (Weight <= 0. || !Mesh.IsValid()) { return; }
+	const FLimb& Arm = Sides[Side].Arm;
+	const FVector Shoulder = Rest[Arm.Upper].GetLocation();
+	const FVector Elbow = Rest[Arm.Lower].GetLocation();
+	const double Upper = FVector::Dist(Shoulder, Elbow);
+	const double Lower = FVector::Dist(Elbow, Rest[Arm.End].GetLocation());
+	const double Sign = Side == 0 ? 1. : -1.;
+	const double Drive = -Sign * ArmSwing(Phase);
+
+	// Swing the upper arm from the shoulder. Flexion peaks a little later,
+	// bringing the hand up to the ribs before the next backswing.
+	const double Swing = -16. + 27. * Drive;
+	const double Flexion = 88. - 13. * Sign * ArmSwing(Phase - .42);
+	const double Spread = Side == 0 ? 8. : -15.; // Pass outside the sword belt.
+	const FVector Hinge = Shoulder + FVector(3.5 + 2.6 * Drive, Spread, -HipDrop)
+		+ FRotator(Swing - 90., 0., 0.).Vector() * FMath::Sqrt(Upper * Upper - Spread * Spread);
+	const FRotator Sleeve(Swing - 90. + Flexion, Side == 0 ? -13. : -4., 0.);
+	const FVector Wrist = Hinge + Sleeve.Vector() * Lower;
+	const FQuat Palm = Sleeve.Quaternion() * FRotator(0., -Sign * CuffBevel, Sign * 7.).Quaternion();
+	FTransform Pose(Palm, Wrist, FVector(1., Sign, 1.));
+	Pose.AddToTranslation(-Pose.TransformVector(Cuff));
+	Hand.BlendWith(Pose, Weight);
+}
+
 void FFellHarness::LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down)
 {
 	if (Down <= 0.) { return; }
@@ -194,17 +229,17 @@ void FFellHarness::Solve(const FLimb& Limb, FVector Target, const FVector& Pole,
 	Place(Limb.End, End);
 }
 
-void FFellHarness::FindFloor(FSide& Side, const FTransform& Base, const FVector& Foot, double Blend, bool bAirborne)
+bool FFellHarness::FindFloor(FSide& Side, const FTransform& Base, const FVector& Foot, double Blend, bool bAirborne, FHitResult& Hit)
 {
 	const FVector Sample = Base.TransformPosition(FVector(Foot.X, Foot.Y, 0));
 	const FCollisionQueryParams Probe(SCENE_QUERY_STAT(HarnessSole), false, Mesh->GetOwner());
-	FHitResult Hit;
 	const bool bSupport = !bAirborne && Mesh->GetWorld()->LineTraceSingleByChannel(Hit,
 		Sample + FVector(0, 0, 42), Sample - FVector(0, 0, 50), ECC_Visibility, Probe) && Hit.ImpactNormal.Z > 0.62;
 	const double Floor = bSupport ? FMath::Clamp(Hit.ImpactPoint.Z - Sample.Z, -28.0, 32.0) : 0.0;
 	const FVector Normal = bSupport ? Base.InverseTransformVectorNoScale(Hit.ImpactNormal) : FVector::UpVector;
 	Side.FloorNormal = FMath::Lerp(Side.FloorNormal, Normal, Blend).GetSafeNormal();
 	Side.FloorHeight += (Floor - Side.FloorHeight) * Blend;
+	return bSupport;
 }
 
 int32 FFellHarness::UpdateTurn(double Dt, double Yaw, bool bStanding, bool bWarp)
@@ -265,7 +300,7 @@ int32 FFellHarness::UpdateTurn(double Dt, double Yaw, bool bStanding, bool bWarp
 }
 
 void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double Gait, const FVector& Velocity,
-	bool bAirborne, double Twist, double AtEase, double Guard, const FTransform& RightWrist, const FTransform& LeftWrist)
+	bool bAirborne, double Twist, double AtEase, double Guard, double Casting, const FTransform& RightWrist, const FTransform& LeftWrist)
 {
 	UPoseableMeshComponent* Body = Mesh.Get();
 	if (!Body || !Body->GetSkinnedAsset() || Body->BoneSpaceTransforms.Num() != Rest.Num()) { return; }
@@ -316,7 +351,25 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 		Foot = FMath::Lerp(Foot, FVector(-TorsoSetback + Sign * 13.0, Sign * 15.0, RestFoot.Z + 12.0 - Sign * 4.0), InAir);
 		Foot = FRotator(0, Side.TurnYaw, 0).RotateVector(Foot);
 
-		FindFloor(Side, Base, Foot, bStanding && I != SwingFoot ? 1. : Blend, bAirborne);
+		FHitResult Hit;
+		const bool bSupport = FindFloor(Side, Base, Foot, bStanding && I != SwingFoot ? 1. : Blend, bAirborne, Hit);
+		const FVector Ground = Base.TransformPosition(FVector(Foot.X, Foot.Y, Side.FloorHeight));
+		const double Raised = Lift * (10.0 + Run * 13.0) + Side.TurnLift;
+		const float Load = bAirborne ? 0.f : float(1. - FMath::SmoothStep(.5, 6., Raised));
+		Soles[I] = FLinearColor(Ground.X, Ground.Y, Ground.Z, Load);
+		// Stamp once as the boot settles. Use the actual triangle hit, not
+		// the smoothed ankle height or the capsule centre from last frame.
+		if (bWarp) { Side.bLoaded = true; }
+		else if (bAirborne || Raised > 2.) { Side.bLoaded = false; }
+		else if (!Side.bLoaded && Raised < .5 && bSupport)
+		{
+			Side.bLoaded = true;
+			if (AFellLeafContact* ContactFX = GroundContact.Get())
+			{
+				const FVector Heading = Base.TransformVectorNoScale(FRotator(0., Side.TurnYaw, 0.).Vector());
+				ContactFX->PlantBoot(Hit, Heading, I == 1, float(FMath::Max(Run, InAir)));
+			}
+		}
 		Foot.Z += Side.FloorHeight + SoleClearance + Lift * (10.0 + Run * 13.0) + Side.TurnLift;
 		ToePitch[I] = Side.TurnPitch - InAir * 18.0 - Lift * (14.0 + Run * 26.0) * FMath::Cos(Swing * UE_DOUBLE_PI);
 		Ankles[I] = Foot;
@@ -333,7 +386,8 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 	// Carry the pelvis over the planted foot. Split the wind-up across the spine.
 	// Lower enough to reach the supporting ankle, then ease back up.
 	HipDrop += (FMath::Min(PelvisDrop, 17.0) - HipDrop) * (bStanding && HipDrop < PelvisDrop ? 1. : Blend);
-	const double SpineTurn = Twist - HipTurn;
+	const double Pump = AtEase * RunBlend(Gait);
+	const double SpineTurn = Twist - HipTurn + Pump * 7. * ArmSwing(Phase);
 	const FVector Wrists[] = {Base.InverseTransformPosition(RightWrist.GetLocation()),
 		Base.InverseTransformPosition(LeftWrist.GetLocation())};
 	const double ReachDown = 1. - FMath::SmoothStep(98., 132., FMath::Min(Wrists[0].Z, Wrists[1].Z));
@@ -424,6 +478,9 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 		// independently as a spell or a story interaction lifts its hand.
 		const double Relax = AtEase * (1. - FMath::SmoothStep(104., 124., Wrist.Z));
 		Pole = FMath::Lerp(Pole, FVector(-1., Sign * .12, 0.), Relax);
+		// The running glove already points along the forearm. Keep the elbow
+		// behind its cuff, releasing the left arm as the spell takes over.
+		Pole = FMath::Lerp(Pole, -CuffAxis, I == 0 ? Pump : Pump * (1. - Casting));
 		Solve(Arm, Wrist, Pole, true);
 		const FVector Axis = (Joints[Arm.End].GetLocation() - Joints[Arm.Lower].GetLocation()).GetSafeNormal();
 		const FVector Palm = FVector::VectorPlaneProject(Glove.GetAxisY() * Sign, Axis);

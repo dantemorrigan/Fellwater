@@ -1,5 +1,6 @@
 #include "FellChapel.h"
 #include "FellHandMotion.h"
+#include "MoonfallNave.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -104,6 +105,7 @@ void FFellChapel::Init(APawn* Pawn)
 	House->SetRootComponent(Root);
 	Root->RegisterComponent();
 	House->SetActorTransform(Threshold);
+	LightMoonfallNave(*House);
 
 	auto* Board = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cube"));
 	auto* Round = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder"));
@@ -126,18 +128,22 @@ void FFellChapel::Init(APawn* Pawn)
 	};
 	// The reveal is 48 cm deep. Leave the arched head fixed above the
 	// opening so the far corners clear the vault on both sides of the pivot.
-	constexpr double Heights[] = {203,216,228,233,236,236,233,228,216,203};
+	// The arch springs at 173 cm with a 64 cm radius. Run the plank ends
+	// into the stone and back their seams with the same lining as the leaf.
+	Part(Root, Board, Coal, FVector(24,0,217), FVector(3.5,134,48));
 	for (int32 I=0; I<10; ++I)
 	{
-		const double H = Heights[I]-194.;
-		Part(Root, Board, Oak, FVector(24,-56.7+12.6*I,194.+H*.5), FVector(8,12.36,H),
+		const double Y = -56.7+12.6*I;
+		const double Edge = FMath::Max(0.,FMath::Abs(Y)-6.3);
+		const double H = 173.+FMath::Sqrt(66.*66.-Edge*Edge)-194.;
+		Part(Root, Board, Oak, FVector(24,Y,194.+H*.5), FVector(8,12.36,H),
 			FRotator(0.,0.,I%2 ? 180. : 0.));
 	}
 	Part(Root, Board, Oak, FVector(24,0,198), FVector(11,126,8));
 	Block(Root,FVector(24,0,198),FVector(5.5,63,4));
 	for (double Sign : {-1.,1.})
 	{
-		Part(Root, Board, Oak, FVector(24,Sign*59.5,97), FVector(10,10,194));
+		Part(Root, Board, Oak, FVector(24,Sign*61,96), FVector(10,13,196));
 		Block(Root,FVector(24,Sign*59.5,97),FVector(5,5,97));
 	}
 	Hinge = NewObject<USceneComponent>(House);
@@ -152,7 +158,9 @@ void FFellChapel::Init(APawn* Pawn)
 		Part(Hinge, Board, Oak, FVector(0,LeafStart+(I+.5)*Width/8,LeafHeight*.5),
 			FVector(8,Width/8-.24,LeafHeight),FRotator(0.,0.,I%2 ? 180. : 0.));
 	}
-	Part(Hinge, Board, Coal, FVector(0,Center,LeafHeight*.5), FVector(4,Width,LeafHeight));
+	// A recessed tongue fills the 2.5 cm side clearances and the head and
+	// sill joints. It swings with the leaf, which opens in both directions.
+	Part(Hinge, Board, Coal, FVector(0,Center,LeafHeight*.5), FVector(4,Width+5.5,LeafHeight+3));
 	for (double Z : {32.,164.})
 	{
 		Part(Root, Board, Iron, FVector(24,56,Z), FVector(8,13,16));
@@ -464,7 +472,6 @@ void FFellChapel::PushDoor(float Delta,bool Unlatched)
 		UE_LOG(LogTemp,Display,TEXT("Story: door moving, pressure %.2f, angle %.1f"),Push,Angle);
 		NextCreak = Time+.9f;
 	}
-	if (OldAngle < 42 && Angle >= 42) { Sound(TEXT("/Game/Dale/Wight/Breath"),Monster(),.48f,.85f); }
 	Hinge->SetRelativeRotation(FRotator(0,Angle,0));
 	Ring->SetRelativeRotation(FRotator(FMath::Clamp(-Speed*.16f,-17.f,17.f),0,0));
 }

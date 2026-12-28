@@ -9,6 +9,7 @@ class AFellCombatHUD : public AHUD
 {
 	GENERATED_BODY()
 public:
+	virtual void PostRender() override;
 	virtual void DrawHUD() override;
 	void Stamp(FName Name, float CenterX, float CenterY, float Width, float Height, FLinearColor Tint);
 

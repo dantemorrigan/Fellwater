@@ -31,28 +31,31 @@ float luminosity = 0.;
     float wisp = saturate(.7*noise.r+.55*noise.g+.3*noise.b);
     float high = smoothstep(-13.,-.5,q.z+3.*(wisp-.55));
     float edge = 1.-smoothstep(.18,1.,dot(q,q)/(Radius*Radius));
-    float mass = high*edge*(.31+1.07*wisp);
+    float mass = high*edge*(.12+.95*wisp);
     density += mass;
     luminosity += mass*smoothstep(-10.,8.,q.z+4.*noise.g);
 }
 float light = luminosity/max(.001,density);
-float3 colour = lerp(float3(.032,.049,.058),float3(.223,.248,.284),light);
+float3 colour = lerp(float3(.012,.028,.047),float3(.044,.079,.133),light);
 float opacity = 1.-exp(-density*stepM*Thickness);
 return float4(colour,opacity*(1.-smoothstep(42.,81.,length(eye))));
 """
 
 
-def canopy_mist():
+def canopy_mist(refresh=False):
     # Reuse the existing noise texture and depth inputs without modifying
     # the fortress material or inheriting its 72-step smoke simulation.
     path = DEST+'/M_VespersMist'
     if assets.does_asset_exist(path):
-        return u.load_asset(path)
-    mat = assets.duplicate_asset(DEST+'/M_BlackspireVeil',path)
+        mat = u.load_asset(path)
+        if not refresh:
+            return mat
+    else:
+        mat = assets.duplicate_asset(DEST+'/M_BlackspireVeil',path)
     output = graph.get_material_property_input_node(mat,props.MP_EMISSIVE_COLOR)
     field = graph.get_inputs_for_material_expression(mat,output)[0]
     field.set_editor_properties(dict(code=MIST,description='Mist above the chapel roofs'))
-    values = {'Radius':25.,'Speed':1.,'Thickness':.071}
+    values = {'Radius':25.,'Speed':1.,'Thickness':.019}
     for pin in graph.get_inputs_for_material_expression(mat,field):
         if isinstance(pin,u.MaterialExpressionScalarParameter):
             pin.set_editor_property('default_value',values[str(pin.get_editor_property('parameter_name'))])

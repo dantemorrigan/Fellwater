@@ -49,6 +49,9 @@ public:
 	bool IsLodged() const { return Bind.Wood && !Bind.Pulling; }
 	bool IsSheathed() const { return !bDrawn && Draw == 0.; }
 	void PullFree();
+#if !UE_BUILD_SHIPPING
+	void ReviewTreeContact();
+#endif
 	void SeparateFrom(const AFellWight& Enemy);
 	bool CanExecute(const AFellWight& Target) const;
 	bool TryExecute(AFellWight& Target);
@@ -119,6 +122,7 @@ private:
 	bool bSnap = true;
 	bool bSwingSound = false;
 	bool bGrazed = false;
+	bool bShedLeaves = false;
 	bool bLinked = false;
 
 	struct FCutContact

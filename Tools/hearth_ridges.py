@@ -10,7 +10,8 @@ from random import Random
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hearth_verge
-from hearth_survey import ground, terrain_axes
+from hearth_survey import PLOTS, ground, offset, terrain_axes
+from topography import smooth
 
 MAP = '/Game/Hearth/Hearth'
 TAG = 'HearthRidgeWood'
@@ -108,6 +109,195 @@ def layout(paths, traces, seed):
     return batch
 
 
+def forest_margin(x, y):
+    """Clearance from the village, road and Blackspire courts."""
+    village = max(-9-x, x-111, abs(y)-37)
+    keep = max(455-x, x-578, abs(y)-48)
+    margin = min(village, keep)
+    if -63 < x < 478 and abs(y) < 58:
+        margin = min(margin, offset(x,y)-5.8)
+    return margin
+
+
+class Trunks:
+    """Nine neighbouring buckets cover every spacing query up to 8 m."""
+    def __init__(self):
+        self.cells = defaultdict(list)
+        self.count = 0
+
+    def add(self, x, y):
+        self.cells[int(x//8),int(y//8)].append((x,y))
+        self.count += 1
+
+    def nearby(self, x, y, radius):
+        i,j = int(x//8),int(y//8)
+        limit = radius*radius
+        for m in (i,i-1,i+1):
+            for n in (j,j-1,j+1):
+                for a,b in self.cells.get((m,n),()):
+                    if (x-a)**2+(y-b)**2 <= limit:
+                        return True
+        return False
+
+
+def survey(trunks):
+    # Independent of the random placement samples. The final four metres
+    # at the mesh boundary are reserved for crown and root overhang.
+    total = gaps = 0
+    for x in range(-536,997,3):
+        for y in range(-636,637,3):
+            if forest_margin(x,y) <= 0:
+                continue
+            total += 1
+            if not trunks.nearby(x,y,8.):
+                gaps += 1
+    return f'{trunks.count} trees, {gaps}/{total} forest samples over 8 m from a trunk'
+
+
+def woodland(paths, trunks):
+    """Grow varying stands around existing trunks, then close residual gaps."""
+    spruce, fir = paths['trees']
+    sizes = {OAK:4.53, spruce:9.75, fir:16.72}
+    batches = defaultdict(list)
+    rng = Random(72419)
+    rand = rng.uniform
+
+    def plant(x,y,gap):
+        if trunks.nearby(x,y,gap):
+            return
+        margin = forest_margin(x,y)
+        if margin <= 0:
+            return
+        # Taller fir ribbons on exposed crests, spreading oak and fuller
+        # spruce on lower ground. Keep their crown widths above the spacing.
+        z = surface(x,y)
+        stand = .5 + .26*sin(.047*x+.018*y) + .24*sin(.072*y-.031*x)
+        height = rand(12.4,18.6) + 4.8*stand
+        height = min(height, 3.4+margin*1.22)
+        if 0 < x < 470 and abs(y)<45:
+            # When a hill already hides the threshold, keep a low copse
+            # in front of the towers rather than clearing the whole hill.
+            height = max(2.6+stand, hearth_verge.crown_limit(x,y,z,height))
+        species = rng.random()
+        if species < .60-.36*stand or height < 6:
+            key,spread = OAK,rand(.97,1.17)
+        elif species > .92 and height > 14:
+            key,spread = fir,rand(1.43,1.76)
+        else:
+            key,spread = spruce,rand(1.13,1.44)
+        k = height/sizes[key]
+        width = k*spread
+        batches[key].append((x,y,z-.064*height,rand(-180,180),width,width*rand(.9,1.08),k))
+        trunks.add(x,y)
+
+        # Low thorn patches occupy the open space beneath narrow crowns.
+        # Anchor each root separately on the actual triangulated hillside.
+        if rng.random() < (.79 if key!=OAK else .42):
+            for _ in range(1 + int(rng.random()<.36)):
+                px,py=x+rand(-4,4),y+rand(-4,4)
+                if not (-539 < px < 999 and abs(py)<639) or forest_margin(px,py)<.5:
+                    continue
+                size = rand(.86,1.97)
+                batches[rng.choice(paths['shrubs'])].append((
+                    px,py,surface(px,py)-.21*size,rand(-180,180),size*1.25,size,size*.92))
+
+    # Variable-radius Poisson placement. The main valley needs a tighter
+    # canopy than the distant saddles. Jitter the second pass so it cannot
+    # produce rows, and keep existing artist-placed trees in both passes.
+    for _ in range(243000):
+        x,y = rand(-536,996),rand(-636,636)
+        outer = smooth(0,180,max(-150-x,x-685,abs(y)-310))
+        plant(x,y,rand(3.75,4.95)+1.5*outer)
+    for x in range(-536,997,3):
+        for y in range(-636,637,3):
+            if not trunks.nearby(x,y,6.55) and forest_margin(x,y)>0:
+                px,py = x+rand(-.85,.85),y+rand(-.85,.85)
+                if forest_margin(px,py)<=0:
+                    px,py = x,y
+                plant(px,py,5.2)
+
+    # The open wedge behind the first cottage is inside the village reserve.
+    # Step down from the ridgeline towards the overlook, leaving its view open.
+    for key,x,y,h in [
+        (spruce,-6,27,16), (OAK,-3,18,13), (OAK,-5,10,9),
+        (spruce,1,12,7), (OAK,4,22,11), (spruce,3,32,15),
+        (OAK,8,15,7.8), (spruce,10,27,10), (OAK,13,33,13),
+        (OAK,14,20,9), (spruce,17,14,6), (OAK,19,28,10),
+        (spruce,23,22,8), (OAK,25,33,11), (spruce,31,29,8),
+        (OAK,1,-18,10), (spruce,6,-26,14), (OAK,14,-24,9),
+        (spruce,49,32,9), (OAK,68,28,8), (OAK,94,22,11),
+    ]:
+        if trunks.nearby(x,y,3.6):
+            continue
+        k = h/sizes[key]
+        batches[key].append((x,y,surface(x,y)-.06*h,rand(-180,180),1.19*k,1.09*k,k))
+        trunks.add(x,y)
+
+    # Thorn brakes run across the exposed banks below the switchbacks.
+    # Keep them below the view to the keep, even where the hill hides its base.
+    for a,b,length,width in [
+        (7,20,15,10), (17,30,11,6), (4,-24,10,9),
+        (255,-19,17,8), (284,-18,19,10), (313,-10,22,11),
+        (332,5,14,10), (353,4,11,7), (387,-3,16,7),
+        (239,76,13,9), (289,105,19,11), (326,98,16,12),
+    ]:
+        for _ in range(round(length*width*.42)):
+            dx,dy = rand(-1,1),rand(-1,1)
+            x,y = a+dx*length,b+dy*width
+            if dx*dx+dy*dy>1 or offset(x,y)<3.8:
+                continue
+            if x<110 and any(hypot(x-px,y-py)<5.7*k+2 for px,py,_,k,_ in PLOTS):
+                continue
+            size=rand(.68,1.64)
+            batches[rng.choice(paths['shrubs'])].append((
+                x,y,surface(x,y)-.16*size,rand(-180,180),size*1.4,size,size*.81))
+    return batches
+
+
+def fill_clearings():
+    """Refresh only the secondary forest. Caller saves the Hearth map."""
+    import unreal as u
+    import hearth_canopy
+    from dale import actors, editor, plant_paths, spawn, transform
+    if not editor.get_editor_world().get_path_name().startswith(MAP+'.'):
+        raise RuntimeError('Load Hearth Vale first')
+    tag = 'HearthOuterHeath'
+    old = []
+    original, retained = Trunks(), Trunks()
+    for actor in actors.get_all_level_actors():
+        replacing = actor.actor_has_tag(tag)
+        if replacing:
+            old.append(actor)
+        for group in actor.get_components_by_class(u.InstancedStaticMeshComponent):
+            mesh = group.get_editor_property('static_mesh')
+            if not mesh or not mesh.get_name().startswith(('tree_small_02','spruce_')):
+                continue
+            for i in range(group.get_instance_count()):
+                p = group.get_instance_transform(i,world_space=True).translation
+                original.add(p.x*.01,p.y*.01)
+                if not replacing:
+                    retained.add(p.x*.01,p.y*.01)
+    u.log('HEARTH before: '+survey(original))
+    paths = plant_paths()
+    batches = woodland(paths,retained)
+    u.log('HEARTH after: '+survey(retained))
+    if old:
+        actors.destroy_actors(old)
+    for path,points in batches.items():
+        tree = path not in paths['shrubs']
+        mesh = u.load_asset(path)
+        obj = spawn(u.Actor,'Heath '+mesh.get_name(),'Outer heath')
+        obj.set_editor_property('tags',[tag])
+        placements = [transform(*point) for point in points]
+        group = u.DaleEditing.plant_group(obj,mesh,placements,0 if tree else 65000,False,tree)
+        if not group or group.get_instance_count()!=len(points):
+            raise RuntimeError(path)
+        group.set_world_position_offset_disable_distance(6300 if tree else 3900)
+        u.log(f'OUTER HEATH {mesh.get_name()}: {len(points)}')
+    hearth_canopy.install()
+    vertex.cache_clear()
+
+
 def apply():
     import unreal as u
     from dale import actors, editor, levels, plant_paths, save, spawn, transform, xyz, Rot
@@ -140,6 +330,7 @@ def apply():
             u.log(f'HEARTH RIDGE {folder} {mesh.get_name()}: {len(points)}')
     vertex.cache_clear()
     hearth_verge.apply()
+    fill_clearings()
     editor.set_level_viewport_camera_info(xyz(0,0,9.68),Rot(0,4,2))
     levels.editor_set_game_view(True)
     save()

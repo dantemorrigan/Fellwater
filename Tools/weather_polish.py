@@ -32,6 +32,29 @@ def pool(name, pos, radius, power, rgb, scatter=.23, specular=.78):
         attenuation_radius=100*radius, source_radius=min(76.,radius*11), soft_source_radius=98.,
         cast_shadows=False, volumetric_scattering_intensity=scatter, specular_scale=specular,
         max_draw_distance=100*(radius*2+61), max_distance_fade_range=1800.))
+    return light
+
+
+# Name, centre (m), radius (m), peak fill. Some centres are inside tree crowns.
+# A bounded quadratic falloff keeps the road readable without a point hotspot.
+ROAD_FILLS = [
+    ('The split rail',(8.25,-3.86,10.48),8.3,2.4),
+    ('Carriage rut',(6.11,1.97,10.82),7.1,2.8),
+    ('At the well',(16.8,2.75,8.29),9.5,3.6),
+    ('Slate glint',(23.45,4.27,10.4),14.7,4.5),
+    ('The first turning',(37.84,-5.89,8.74),13.9,3.8),
+    ('Through the paddocks',(57.2,5.36,9.4),14.,3.3),
+    ('Woodland edge',(84.72,1.59,10.62),15.,3.1),
+]
+
+
+def soften_road_light(light, peak):
+    light.modify()
+    light.set_editor_property('use_inverse_squared_falloff',False)
+    # The moon already lights the fog. A second volumetric source in the
+    # crown paints a pale disc against the sky from the church approach.
+    light.set_editor_properties(dict(intensity_units=u.LightUnits.UNITLESS, intensity=peak*.68,
+        light_falloff_exponent=2.,specular_scale=.16,volumetric_scattering_intensity=0.))
 
 
 def mist(name, pos, radius, density, tint, glow, falloff):
@@ -137,13 +160,25 @@ def chapel(sun, key, sky, fog, volume):
           (.006,.011,.014),.39,.4,.112,.36)
 
 
+def village_night(key, sky, volume):
+    # Keep indirect fill under the trees. Reduce direct highlights on exposed slopes.
+    for item in (key, sky, volume):
+        item.modify()
+    key.set_editor_properties(dict(intensity=2.45, light_source_angle=3.1, specular_scale=.55))
+    sky.set_editor_property('intensity',.94)
+    settings = volume.get_editor_property('settings')
+    settings.set_editor_properties(dict(override_auto_exposure_bias=True, auto_exposure_bias=-.12,
+        override_bloom_intensity=True, bloom_intensity=.33, override_bloom_threshold=True, bloom_threshold=.68))
+    volume.set_editor_property('settings',settings)
+
+
 def village(sun, key, sky, fog, volume):
     sun.set_actor_rotation(dale.Rot(0,-32,-73),False)
     key.set_light_color(C(.398,.63,1.,1))
-    key.set_editor_properties(dict(intensity=5.25, light_source_angle=2.7, contact_shadow_length=16.,
+    key.set_editor_properties(dict(contact_shadow_length=16.,
         volumetric_scattering_intensity=.69, shadow_bias=.26,shadow_slope_bias=.36))
     sky.set_light_color(C(.91,.98,1.,1))
-    sky.set_editor_properties(dict(intensity=1.02, cubemap_resolution=256,
+    sky.set_editor_properties(dict(cubemap_resolution=256,
                                    lower_hemisphere_color=C(.009,.014,.024,1)))
     fog.set_editor_properties(dict(fog_density=.028, fog_height_falloff=.13,
         fog_inscattering_luminance=C(.056,.098,.153,1), volumetric_fog_extinction_scale=1.68,
@@ -159,22 +194,16 @@ def village(sun, key, sky, fog, volume):
     for label,pos in hearth_survey.window_lights():
         if label.startswith('Candle spill'):
             pool(label,pos,5.5,7.6,(1.,.42,.146),.43,.47)
-    for name,pos,r,cd in [
-            ('The split rail',(8.25,-3.86,10.48),8.3,31.),
-            ('Carriage rut',(6.11,1.97,10.82),7.1,34.),
-            ('At the well',(16.8,2.75,8.29),9.5,72.),
-            ('Slate glint',(23.45,4.27,10.4),14.7,226.),
-            ('The first turning',(37.84,-5.89,8.74),13.9,168.),
-            ('Through the paddocks',(57.2,5.36,9.4),14.,145.),
-            ('Woodland edge',(84.72,1.59,10.62),15.,161.)]:
-        pool(name,pos,r,cd,(.52,.77,1.),.32)
+    for name,pos,r,peak in ROAD_FILLS:
+        soften_road_light(pool(name,pos,r,peak,(.52,.77,1.)),peak)
     for name,pos,r,d in [('Behind the roofs',(30.,-8.2,3.27),12.,.65),
                          ('Ditch by the lane',(16.7,5.42,3.71),6.9,.53),
                          ('The pasture',(60.,11.,1.52),12.5,.54)]:
         mist(name,pos,r,d,(.52,.72,.87),(.015,.032,.052),810.)
     leaf_fall([(6.8,7.1,13.14),(11.12,10.73,9.3),(31.67,-14.83,5.39)])
-    grade(volume,.12,.79,(.88,1.,1.),(.97,1.018,1.),(1.05,1.,.955),
-          (.007,.012,.016),.46,.51,.084,.36)
+    grade(volume,-.12,.79,(.88,1.,1.),(.97,1.018,1.),(1.05,1.,.955),
+          (.007,.012,.016),.33,.68,.084,.36)
+    village_night(key,sky,volume)
 
 
 def apply(level):

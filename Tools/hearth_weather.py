@@ -183,6 +183,8 @@ def flora():
             s=rand(.31,.79) if family!='herbs' else rand(.62,1.32)
             plant(verge,choose(p[family]),a,b,s,s*rand(.73,1.14),.023*s)
     groups('Wild verge',verge,7900,False)
+    from hearth_ground import fit_grass
+    fit_grass()
     configure_distances()
 
 def apply():

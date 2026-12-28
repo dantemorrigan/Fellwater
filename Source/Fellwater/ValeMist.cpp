@@ -24,21 +24,23 @@ void FValeMist::Tick(double Time)
 {
 	if (Time < NextDrift) { return; }
 	NextDrift = Time + .08;
-	// Density setters rebuild the render proxy. Update them less often than the transforms.
-	const bool bDensity = Time >= NextDensity;
-	if (bDensity) { NextDensity = Time + .4; }
-	for (const FLayer& Layer : Layers)
+	// Density changes recreate the fog render proxy. Stagger the same
+	// 0.4 s cycle so a whole valley never rebuilds on a single frame.
+	constexpr int32 Groups = 5;
+	for (int32 Index = 0; Index < Layers.Num(); ++Index)
 	{
+		const FLayer& Layer = Layers[Index];
 		ULocalFogVolumeComponent* Fog = Layer.Fog.Get();
 		if (!Fog) { continue; }
 		const double Drift = Time * (.052 + .014 * FMath::Cos(Layer.Phase));
 		const FVector Offset(.17 * FMath::Sin(Drift * .72 + Layer.Phase), FMath::Sin(Drift + Layer.Phase), 0.);
 		Fog->SetWorldLocation(Layer.Anchor + Offset * Layer.Travel);
-		if (bDensity)
+		if (Index % Groups == DensityGroup)
 		{
 			const float Gain = 1.f + .11f * float(FMath::Sin(Time * .094 + Layer.Phase * 1.7));
 			Fog->SetRadialFogExtinction(Layer.Radial * Gain);
 			Fog->SetHeightFogExtinction(Layer.Height * Gain);
 		}
 	}
+	DensityGroup = (DensityGroup + 1) % Groups;
 }

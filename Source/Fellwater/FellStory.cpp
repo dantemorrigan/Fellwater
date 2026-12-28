@@ -105,6 +105,12 @@ void FFellStory::Focus(FVector Point, double Alpha)
 	Knight.GetController()->SetControlRotation(FQuat::Slerp(Entry.Quaternion(),Aim,Alpha).Rotator());
 }
 
+bool FFellStory::CanMove() const
+{
+	return !bTravel && End < 0 && Age >= 4 && Inspect < 0 && !bScene &&
+		(Steel < 0 || Steel > 5.25f) && (Flame < 0 || Flame > FellKindle::Done);
+}
+
 FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 {
 	FSwordInput Input;
@@ -127,9 +133,7 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 		return Input;
 	}
 	if (Age < 4) { return Input; }
-	const bool Free = Inspect < 0 && !bScene && (Steel < 0 || Steel > 5.25f) &&
-		(Flame < 0 || Flame > FellKindle::Done);
-	if (Free) { Knight.ReadControls(Pad,Dt,Input); }
+	if (CanMove()) { Knight.ReadControls(Pad,Dt,Input); }
 	if (Storm)
 	{
 		Valley(Pad,Dt,Use);
@@ -377,7 +381,8 @@ void FFellStory::Camera(FMinimalViewInfo& View) const
 		if (Strength > .001f)
 		{
 			auto& Lens = View.PostProcessSettings;
-			Gloom->SetScalarParameterValue(TEXT("Strength"),Strength);
+			// Leave enough direct moonlight in the mist for the close execution.
+			Gloom->SetScalarParameterValue(TEXT("Strength"), .43f * Strength);
 			Gloom->SetVectorParameterValue(TEXT("Origin"),FLinearColor(View.Location-House->Monster()));
 			Gloom->SetVectorParameterValue(TEXT("Forward"),FLinearColor(View.Rotation.Vector()));
 			Lens.WeightedBlendables.Array.Emplace(1.f,Gloom.Get());

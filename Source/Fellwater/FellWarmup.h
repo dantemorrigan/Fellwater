@@ -23,6 +23,7 @@ public:
 	~FFellWarmup();
 	bool Ready(AFellwaterWalker& Walker, APlayerController& Player, float Delta);
 	bool PreviewCamera(FMinimalViewInfo& View) const;
+	void OverlayDrawn() { LastOverlay = GFrameCounter; }
 	const FFellLoadProgress& Progress() const { return Loading; }
 
 private:
@@ -34,6 +35,8 @@ private:
 	int32 CameraIndex = INDEX_NONE;
 	FRenderCommandFence Fence;
 	FFellLoadProgress Loading;
+	double NextLabelUpdate = 0.;
+	uint64 LastOverlay = MAX_uint64;
 	double Started = -1.;
 	double LastCompileProgress = 0.;
 	uint32 LastPSOs = 0;

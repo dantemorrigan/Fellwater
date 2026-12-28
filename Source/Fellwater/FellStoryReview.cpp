@@ -298,7 +298,12 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	if (End >= 0)
 	{
 		if (Step == 12 && End > 4.3f) { Shot(TEXT("StoryEnd.png")); Next(); }
-		if (Step == 13 && End > 5.1f) { Tap(EKeys::Gamepad_FaceButton_Bottom); Next(); }
+		if (Step == 13 && End > 5.1f)
+		{
+			if (FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview"))) { FPlatformMisc::RequestExit(false); return; }
+			Tap(EKeys::Gamepad_FaceButton_Bottom);
+			Next();
+		}
 		return;
 	}
 	if (Storm)
@@ -390,7 +395,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	case 6: if (Flame > FellKindle::Done+.05f) { Shot(TEXT("StoryTorch.png")); Next(); } break;
 	case 7: if (Wait > .9f) { Place(House->Door(),-Axis*154,198); Next(); } break;
 	case 8:
-		if (Wait > .4f) { Next(); }
+		if (Wait > .4f) { Shot(TEXT("StoryClosedDoor.png")); Next(); }
 		break;
 	case 9:
 		if (Wait > .6f || bDoorShot)

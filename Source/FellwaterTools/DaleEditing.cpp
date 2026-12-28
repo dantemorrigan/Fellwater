@@ -1,5 +1,6 @@
 #include "DaleEditing.h"
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -126,6 +127,93 @@ UStaticMesh* UDaleEditing::ImportGrid(FName Name, UMaterialInterface* Surface, b
     FAssetRegistryModule::AssetCreated(Mesh);
     Mesh->MarkPackageDirty();
     return Mesh;
+}
+
+bool UDaleEditing::FitGroundCover(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain, bool bShrubs)
+{
+    if (!Group || !Group->GetStaticMesh() || !Terrain || !Terrain->GetStaticMesh()) return false;
+    const int32 Count = Group->GetInstanceCount();
+    if (!Count) return true;
+    const FBox Bounds = Terrain->Bounds.GetBox();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(FitGroundCover), true);
+    auto Ground = [&](const FVector& P, double& Z)
+    {
+        FHitResult Hit;
+        if (!Terrain->LineTraceComponent(Hit, FVector(P.X,P.Y,Bounds.Max.Z+10.),
+                FVector(P.X,P.Y,Bounds.Min.Z-10.), Query)) return false;
+        Z = Hit.ImpactPoint.Z;
+        return true;
+    };
+
+    // Grass cards have an off-centre pivot. Test their root plane, not the
+    // pivot alone. Woody shrubs instead meet the ground at a central stem.
+    const auto Box = Group->GetStaticMesh()->GetBounds();
+    const FVector Centre = bShrubs ? FVector::ZeroVector : FVector(Box.Origin.X,Box.Origin.Y,0.);
+    const FVector Radius = bShrubs ? FVector(8.,8.,0.) : FVector(Box.BoxExtent.X*.84,Box.BoxExtent.Y*.84,0.);
+    TArray<FVector> Roots;
+    for (int32 X = -1; X <= 1; ++X)
+        for (int32 Y = -1; Y <= 1; ++Y)
+            Roots.Add(Centre + FVector(X*Radius.X,Y*Radius.Y,0.));
+    Roots.AddUnique(FVector::ZeroVector);
+
+    auto Clearance = [&](const FTransform& Plant, double& Gap)
+    {
+        Gap = -DBL_MAX;
+        for (const FVector& Root : Roots)
+        {
+            const FVector P = Plant.TransformPosition(Root);
+            double Z;
+            if (!Ground(P,Z)) return false;
+            Gap = FMath::Max(Gap, P.Z-Z);
+        }
+        return true;
+    };
+
+    int32 Raised = 0;
+    double Before = -DBL_MAX, After = -DBL_MAX;
+    FVector Worst = FVector::ZeroVector;
+    TArray<FTransform> Plants;
+    Plants.Reserve(Count);
+    for (int32 I = 0; I < Count; ++I)
+    {
+        FTransform Plant;
+        double Gap;
+        if (!Group->GetInstanceTransform(I,Plant,true) || !Clearance(Plant,Gap)) return false;
+        if (Gap > 5.) ++Raised;
+        if (Gap > Before) { Before = Gap; Worst = Plant.GetLocation(); }
+
+        if (!bShrubs)
+        {
+            // Remove the previous tilt so repeated editing preserves the heading.
+            const FQuat Yaw = FQuat::FindBetweenNormals(Plant.GetUnitAxis(EAxis::Z), FVector::UpVector) * Plant.GetRotation();
+            const FVector Scale = Plant.GetScale3D();
+            const FVector P = Plant.GetLocation() + Yaw.RotateVector(Centre*Scale);
+            const double R = FMath::Max(5., .5*(Radius.X*Scale.X+Radius.Y*Scale.Y));
+            double West, East, North, South;
+            if (!Ground(P-FVector(R,0.,0.),West) || !Ground(P+FVector(R,0.,0.),East) ||
+                !Ground(P-FVector(0.,R,0.),South) || !Ground(P+FVector(0.,R,0.),North)) return false;
+            const FVector Up = FVector(West-East,South-North,2.*R).GetSafeNormal();
+            Plant.SetRotation(FQuat::FindBetweenNormals(FVector::UpVector,Up) * Yaw);
+            if (!Clearance(Plant,Gap)) return false;
+        }
+        const double Burial = (bShrubs ? 15. : 2.6) * FMath::Clamp(Plant.GetScale3D().X,.4,1.8);
+        Plant.AddToTranslation(FVector(0.,0.,-Gap-Burial));
+        Plants.Add(Plant);
+    }
+
+    Group->Modify();
+    if (!Group->BatchUpdateInstancesTransforms(0,Plants,true,true,true)) return false;
+    Group->MarkPackageDirty();
+    for (int32 I = 0; I < Count; ++I)
+    {
+        FTransform Saved;
+        double Gap;
+        if (!Group->GetInstanceTransform(I,Saved,true) || !Clearance(Saved,Gap)) return false;
+        After = FMath::Max(After,Gap);
+    }
+    UE_LOG(LogTemp, Display, TEXT("RootFit %s count=%d raised=%d before=%.2f cm at %s after=%.2f cm"),
+        *Group->GetStaticMesh()->GetName(),Count,Raised,Before,*Worst.ToString(),After);
+    return After <= 0.;
 }
 
 UInstancedStaticMeshComponent* UDaleEditing::PlantGroup(AActor* Owner, UStaticMesh* Mesh,

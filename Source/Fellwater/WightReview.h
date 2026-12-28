@@ -12,6 +12,9 @@ class FWightReview
 {
 public:
 	void Tick(AFellwaterWalker& Walker, AFellWight* Wight, APlayerController& Player, FSwordInput& Combat, float Dt);
+#if !UE_BUILD_SHIPPING
+	bool MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Player, float Dt);
+#endif
 
 private:
 	void Shot(const TCHAR* Name, bool bUI = false);
@@ -32,6 +35,8 @@ private:
 	int32 Hits = 0;
 	FVector StartPlayer, StartEnemy;
 	double PlayerDrift = 0, EnemyDrift = 0;
+	double PeakLift = 0;
+	FRotator EntryLook = FRotator::ZeroRotator;
 	double StartYaw = 0, EnemyTurn = 0;
 	bool bHeldGuard = false;
 	bool bSawStab = false;

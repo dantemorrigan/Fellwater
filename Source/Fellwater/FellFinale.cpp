@@ -5,6 +5,7 @@
 #include "Fellwater.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "WightFX.h"
 
 void FFellFinale::Init(APawn* Pawn, FVector MonsterLocation)
 {
@@ -70,7 +71,7 @@ bool FFellFinale::Update(float Delta, bool Started)
 		Knight->GetCharacterMovement()->StopMovementImmediately();
 		Weapon->ResetView();
 		Weapon->bDrawn = false;
-		Wight->Breath = 20.f;
+		FWightFX::Emit(Wight->GetWorld(), EWightCue::Breath, Wight->Point(TEXT("Head")), Wight->GetActorForwardVector());
 		UE_LOG(LogTemp, Display, TEXT("Moonfall: the wight turns"));
 	}
 	const double Before = Time;

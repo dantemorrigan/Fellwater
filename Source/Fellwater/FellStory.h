@@ -20,6 +20,7 @@ public:
 	void Pose(const FTransform& Base, FTransform& Right, FTransform& Left);
 	bool Draw(AFellCombatHUD& Hud, int32 Width, int32 Height) const;
 	bool Ended() const { return End >= 0; }
+	bool CanMove() const;
 
 private:
 	void Valley(APlayerController& Pad, float Dt, bool Use);

@@ -4,6 +4,7 @@
 #include "Components/SplineMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "FellHarness.h"
 #include "Fellwater.h"
 
 namespace
@@ -171,7 +172,7 @@ void FFellScabbard::FitHangers(const FTransform& Base, const FTransform& Waist)
 	}
 }
 
-void FFellScabbard::Pose(const FTransform& Base, double Phase, double Gait, double Draw,
+void FFellScabbard::Pose(const FFellHarness& Rig, const FTransform& Base, double Phase, double Gait, double Draw,
 	FTransform& Strong, FTransform& Weak, bool bCasting)
 {
 	const double Seconds = Draw * Duration;
@@ -181,12 +182,15 @@ void FFellScabbard::Pose(const FTransform& Base, double Phase, double Gait, doub
 
 	if (Draw >= 1.) { return; }
 
-	const double Swing = Gait * FMath::Cos(Phase);
+	const double Swing = FMath::Min(Gait, 1.) * FMath::Cos(Phase);
 	// Let the hands hang beside the thighs. The left palm passes outside
 	// the scabbard, with a little extra clearance when the belt swings.
 	const double Lift = 2.5 * Swing * Swing;
-	const FTransform RestRight(FRotator(-76,-6,4), FVector(-15.-13.*Swing,24.5,87.+Lift));
-	const FTransform RestLeft(FRotator(-66,-38,1), FVector(-10.+12.*Swing,-35.5-2.*Gait,91.+Lift), FVector(1,-1,1));
+	FTransform RestRight(FRotator(-76,-6,4), FVector(-15.-13.*Swing,24.5,87.+Lift));
+	FTransform RestLeft(FRotator(-66,-38,1), FVector(-10.+12.*Swing,-35.5-2.*Gait,91.+Lift), FVector(1,-1,1));
+	const double Run = FFellHarness::RunBlend(Gait);
+	Rig.BlendRunningHand(RestRight, 0, Phase, Run);
+	Rig.BlendRunningHand(RestLeft, 1, Phase, Run);
 	FTransform Reach(FRotator(-30,-62,-12), FVector(17,6,107));
 	Reach.BlendWith(RestRight, 1.-Ease(0,.17));
 	const double Take = Ease(.13,.31);
@@ -204,6 +208,7 @@ void FFellScabbard::Pose(const FTransform& Base, double Phase, double Gait, doub
 	if (!Articulated(Draw)) { return; }
 	Hands[0]->SetVisibility(true);
 	Hands[1]->SetVisibility(!bCasting);
+	const double Curl = .40 * Run * (1. - Ease(0., .12));
 	const double Extension[] = {
 		(.72+.25*Ease(0,.19)) * (1.-Ease(.21,.32)),
 		.74 + .22*Ease(0,.12) - .56*Ease(.14,.29) + .56*Ease(.99,1.11) - .96*Ease(1.26,1.44),
@@ -217,7 +222,7 @@ void FFellScabbard::Pose(const FTransform& Base, double Phase, double Gait, doub
 		const auto& Rest = Hand->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
 		for (int32 J = 0; J < Rest.Num(); ++J)
 		{
-			Hand->BoneSpaceTransforms[J].Blend(Rest[J], Open[J], Extension[I]);
+			Hand->BoneSpaceTransforms[J].Blend(Rest[J], Open[J], Extension[I] - Curl);
 		}
 	}
 }

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class AFellwaterWalker;
+class FFellHarness;
 class UPoseableMeshComponent;
 class USplineMeshComponent;
 class UStaticMeshComponent;
@@ -15,8 +16,8 @@ public:
 	static constexpr double Duration = 1.48;
 	void Equip(AFellwaterWalker& Owner, const TArray<FTransform>& OpenPose);
 	static void Guide(FTransform& Goal, double& Turn, double Draw, const FTransform& Base, double Phase, double Gait);
-	void Pose(const FTransform& Base, double Phase, double Gait, double Draw, FTransform& Strong, FTransform& Weak,
-		bool bCasting);
+	void Pose(const FFellHarness& Rig, const FTransform& Base, double Phase, double Gait, double Draw,
+		FTransform& Strong, FTransform& Weak, bool bCasting);
 	void FitHangers(const FTransform& Base, const FTransform& Waist);
 	bool Articulated(double Draw) const;
 

@@ -82,7 +82,7 @@ AFellWight::AFellWight()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Ground")));
-	Body = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("Wight"));
+	Body = CreateDefaultSubobject<UWightMesh>(TEXT("Wight"));
 	Body->SetupAttachment(RootComponent);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body->SetGenerateOverlapEvents(false);
@@ -168,10 +168,31 @@ FVector AFellWight::BoneWorld(FName Bone, const FVector& Local) const
 bool AFellWight::SweepBlade(const FVector& PrevBase, const FVector& PrevTip, const FVector& NextBase, const FVector& NextTip,
 	FHitResult& OutHit, bool bCheckWeapon) const
 {
-	if (!Skin || IsDead()) { return false; }
+	if (!Skin) { return false; }
+	if (IsDead())
+	{
+		if (!bCheckWeapon || bDirected || !Ragdoll->IsReleased() ||
+			Body->Bounds.GetBox().ComputeSquaredDistanceToPoint(PrevBase) > FMath::Square(170.)) { return false; }
+		// AI ticks stop after death. The physics pose still changes while the
+		// body rolls, so the sword must not reuse the last standing pose.
+		const uint32 Pose = Body->GetBoneTransformRevisionNumber();
+		if (LastCorpsePose != Pose)
+		{
+			LastCorpsePose = Pose;
+			Skin->Invalidate();
+		}
+		return Skin->Sweep(*Body, true, PrevBase, PrevTip, NextBase, NextTip, OutHit);
+	}
 	const float Contact = AttackFor(Move).Contact(Time);
 	const bool bIntercept = bCheckWeapon && (Guarding() || (Contact > 0 && FMath::Abs(Time - Contact) <= .16f));
 	return Skin->Sweep(*Body, bIntercept, PrevBase, PrevTip, NextBase, NextTip, OutHit);
+}
+
+void AFellWight::StrikeCorpse(const FHitResult& Hit, FVector Momentum)
+{
+	Ragdoll->Strike(Hit.BoneName, Hit.ImpactPoint, Momentum);
+	const bool bFlesh = Hit.Item == int32(EWightSurface::Flesh);
+	FWightFX::Emit(GetWorld(), bFlesh ? EWightCue::Flesh : EWightCue::Plate, Hit.ImpactPoint, Hit.ImpactNormal);
 }
 
 bool AFellWight::ClearPath(FVector From, FVector To, double Radius) const
@@ -532,6 +553,9 @@ void AFellWight::PierceMask()
 
 void AFellWight::Events(float Previous)
 {
+	// The chapel wight is posed before the player enters. Its first breath
+	// belongs to the reveal, not to the patrol's repeating idle cues.
+	if (bDirected && Move == EWightMove::Idle) { return; }
 	const auto At = [&](float T) { return Previous < T && Time >= T; };
 	const auto Cue = [&](EWightCue Effect, FName Bone)
 	{
@@ -572,6 +596,7 @@ void AFellWight::Events(float Previous)
 	if (!Swing.Returning(Previous) && Swing.Returning(Time)) { bConnected = false; }
 	const float Contact = Swing.Contact(Time);
 	if (Contact && At(Contact - .25f)) { Cue(EWightCue::Swing, TEXT("Blade")); }
+	if (bDirected) { return; }
 	Breath -= Time - Previous;
 	if (Breath <= 0 && Move != EWightMove::Alert)
 	{

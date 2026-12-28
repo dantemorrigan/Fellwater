@@ -16,6 +16,7 @@ class SFellMenu;
 struct FFellSettings;
 class AFellWight;
 class UFellSword;
+class AFellLeafContact;
 class UPoseableMeshComponent;
 struct FSwordInput;
 class UFellSoundscape;
@@ -75,9 +76,25 @@ private:
 	void ReadControls(APlayerController& Player, float DeltaSeconds, FSwordInput& Combat);
 	void Move(const FVector2D& Input, bool bRun, bool bJump);
 	void UpdateHeadMotion(float DeltaSeconds);
+	void ResetFooting();
+	void UpdateFooting(float Dt);
+	bool HasFirmGround(const FVector& Center) const;
+	bool HasWalkOut() const;
+	bool CanRecover() const;
+	bool RecoverFooting(bool bManual);
+
+	struct FFooting
+	{
+		TArray<FVector> Safe;
+		FVector LastGround, LastProbe, StalledAt;
+		float AirTime = 0.f;
+		float BlockedTime = 0.f;
+		float Pause = 0.f;
+	} Footing;
 
 	UPROPERTY(VisibleAnywhere, Category = "Audio")
 	TObjectPtr<UFellSoundscape> Soundscape;
+	TWeakObjectPtr<AFellLeafContact> LeafContact;
 
 	UPROPERTY(VisibleAnywhere, Category = "Knight")
 	TObjectPtr<UFellSword> Sword;
@@ -110,6 +127,7 @@ private:
 	bool bStickRun = false;
 	bool bTriggerDown = false;
 	bool bInitializedView = false;
+	uint8 FramesBeforeInterpolation = 0;
 	bool bMoonfall = false;
 	bool bHearth = false;
 	bool bBlackwater = false;

@@ -19,5 +19,5 @@ private:
 	};
 	TArray<FLayer> Layers;
 	double NextDrift = 0.;
-	double NextDensity = 0.;
+	int32 DensityGroup = 0;
 };

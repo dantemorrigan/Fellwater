@@ -7,6 +7,51 @@ separately through **Free Exploration**.
 The frame-rate target is approximately 60 FPS at 2560 × 1440
 on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
+## Local changes since the 0.8.0 playtest
+
+- [x] Extend Hearth ground cover outside the planted pasture, fill gaps
+  between ridge woods and preserve tree density across distance presets.
+  The level has 41,736 instanced trees. Check the gate, both slopes,
+  village and outer ridges with `-HearthReview`.
+- [x] Weather Blackspire stone and dress the gate and flanks with shrubs,
+  ferns, rock shelves, loose stone and dead branches.
+- [x] Drive grass pressure from the two feet. Allow the blade to pass
+  through branches and shed leaves while retaining trunk contact.
+- [x] Soften the oak highlights and transmission in Hearth. Limit ten
+  outdoor fill lights and thin the bright mist above the Vespers roofs.
+- [x] Let loose leaves fall through foliage, then settle on supporting
+  geometry. In two spruce strikes all 16 pieces landed on the terrain
+  after drops of 1.76–2.02 m.
+- [x] Crossfade location previews and keep the loading overlay over the
+  camera changes. Wait for two gameplay frames before interpolation.
+- [x] Check title → Hearth → church approach in a 1600 × 900 window
+  with FSR frame generation. The final pass sampled 3,909 back buffers
+  with no single-frame spikes in the centre strip and no uncovered
+  warm-up views. The first pass recorded one dip at a Slate screenshot.
+- [ ] Watch for rare or local flashes in longer sessions at native monitor
+  resolution. The short back-buffer sample cannot rule these out.
+- [x] Seal the Moonfall door, defer the wight's voice until the interior
+  encounter and light the fight with two window shafts and drifting dust.
+- [x] Add short gamepad pulses for running, brushing branches with the
+  sword and pulling it free of wood.
+- [x] Keep the eyes clear of the gorget when looking down. Bend the
+  elbows through the running stride and bring the moving grip inwards.
+- [x] Refit the gauntlet scales and rivets along the finger joints in
+  the shared Blender mesh. Keep the grip pads and corrective shapes.
+- [x] Press separate heel and toe tracks into the ground for 20 minutes
+  per map session. Restore them on the return journey.
+- [x] Keep a history of stable ground, catch cliff falls and check for
+  blocked exits. Add **Safe Ground** to the pause menu during traversal.
+- [x] Check the local Hearth route at 1600 × 900. Both elbows flexed
+  with the blade sheathed and drawn. Returning restored 13 prints.
+  The pause menu returned the knight to the road. After the cliff jump
+  he landed clear of the spruce and stayed grounded for 58 frames.
+- [ ] Check the last minute of track fading in a 20-minute session,
+  tight gaps on the other maps and finger clearance during casting.
+- [ ] Check vibration strength on a physical pad and inspect transitions
+  during free traversal on the next packaged Windows build. The existing
+  private playtest predates these changes.
+
 ## Revised story route
 
 Planned for 29 December 2026. Build the drive and pull-over first. Use
@@ -335,11 +380,14 @@ Blackspire.
 - [x] Extend planting onto the slopes, add wind to distant turf and animate
   32 local mist banks. Check the village, ascent and gate at 1440p.
 - [x] Reduce distant shimmer and compare two fixed village views one second apart.
-- [x] Replace the old keep with the 831,668-triangle Blackspire exterior,
+- [x] Replace the old keep with the Nanite Blackspire exterior,
   carved openings, a wrought gate and separate stone and trim materials.
+- [x] Break the gate piers, battlements and a spire in the Blender source.
+  Reimport the 833,532-triangle mesh, retain complex collision, and add
+  37 ivy trails and 51 moss clusters to the wall ledges.
 - [x] Place woodland belts along the switchbacks with persistent crown meshes.
-- [x] Add 498 young oaks and 153 mossy rocks inside the bends. Keep the
-  original ground colour and limit distant tuft shading to the inner hill.
+- [x] Add 498 young oaks and 153 mossy rocks inside the bends. Extend
+  distant tuft shading from the inner hill across the valley.
 - [x] Add moving black-blue smoke with depth clipping at the fortress and
   on the approach. Check both slopes for bright green patches in play.
 - [x] Shape 12 overlapping billows with softer edges and thinner smoke
@@ -350,6 +398,16 @@ Blackspire.
   treeline held across two fixed village captures one second apart. Short
   walks at the village and ascent stayed grounded. Standalone samples at
   2560 × 1440 measured 62 FPS at the village, 48 on the climb and 57 at the gate.
+- [x] Replace sparse infill with mixed stands and thorn cover. On a 3 m
+  grid across the forest, 90,687 of 214,157 samples were more than 8 m
+  from a trunk before the change, and zero afterward. Road, village,
+  castle and boundary clearances are outside the sample. Add a separate
+  copse by the first cottage and low planting below the switchbacks.
+  See `Saved/Logs/CanopyImport.log` and `Saved/Logs/CanopyEdge.log`.
+- [x] Inspect the forest from both slopes and the gate in Development
+  at 1600 × 900 with Low view distance and full tree density. The short
+  camera samples ran at 59–60 FPS with frame generation enabled. Both
+  walks stayed grounded. See `Saved/Logs/CanopyFinal.log`.
 - [ ] Recover the remaining frame time on the wooded approach while retaining
   distant coverage. Inspect the ground between the bends during movement.
 - [ ] Check individual arch edges and shaded buttresses at walking distance.

@@ -3,18 +3,22 @@
 #include "CoreMinimal.h"
 
 class UPoseableMeshComponent;
+class AFellLeafContact;
 
 // All joint targets are solved in the walker's yaw frame, in centimetres.
 class FFellHarness
 {
 public:
-	void Initialize(UPoseableMeshComponent& Body);
+	void Initialize(UPoseableMeshComponent& Body, AFellLeafContact* Contact);
 	FTransform BeltFrame() const;
+	FLinearColor Soles[2] = { FLinearColor::Transparent, FLinearColor::Transparent };
 	static const FVector Cuff;
 	static FTransform GrippingHand(const FTransform& Grip, const FTransform& Base, bool bLeft);
+	static double RunBlend(double Gait) { return FMath::SmoothStep(1., 1.85, Gait); }
+	void BlendRunningHand(FTransform& Hand, int32 Side, double Phase, double Weight) const;
 	static void LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down);
 	void Pose(float Dt, const FTransform& Base, double Steps, double Gait, const FVector& Velocity,
-		bool bAirborne, double Twist, double AtEase, double Guard, const FTransform& RightWrist, const FTransform& LeftWrist);
+		bool bAirborne, double Twist, double AtEase, double Guard, double Casting, const FTransform& RightWrist, const FTransform& LeftWrist);
 
 private:
 	struct FLimb
@@ -32,14 +36,17 @@ private:
 		double TurnYaw = 0.0;
 		double TurnLift = 0.0;
 		double TurnPitch = 0.0;
+		bool bLoaded = true;
 	};
 
 	void Solve(const FLimb& Limb, FVector Target, const FVector& Pole, bool bArm);
+	double ArmSwing(double Phase) const;
 	void Place(int32 Index, const FTransform& Transform);
-	void FindFloor(FSide& Side, const FTransform& Base, const FVector& Foot, double Blend, bool bAirborne);
+	bool FindFloor(FSide& Side, const FTransform& Base, const FVector& Foot, double Blend, bool bAirborne, FHitResult& Hit);
 	int32 UpdateTurn(double Dt, double Yaw, bool bStanding, bool bWarp);
 
 	TWeakObjectPtr<UPoseableMeshComponent> Mesh;
+	TWeakObjectPtr<AFellLeafContact> GroundContact;
 	FTransform MeshToBase;
 	TArray<int32> Parents;
 	TArray<FTransform> Rest, Joints;

@@ -2,11 +2,22 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "WightRagdoll.generated.h"
 
 class UCapsuleComponent;
-class UPoseableMeshComponent;
 class FWightMotion;
+
+// Poseable meshes normally cull against the standing asset at the spawn point.
+// The pelvis, severed shin and dropped weapon can all move independently.
+UCLASS()
+class UWightMesh : public UPoseableMeshComponent
+{
+	GENERATED_BODY()
+public:
+	virtual FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;
+	FBox LocalPoseBounds{ForceInit};
+};
 
 // The wight uses a poseable mesh, including a knee that can separate. Drive
 // the same skin and its attached decals from Chaos after each physics step.
@@ -16,9 +27,11 @@ class UWightRagdoll : public UActorComponent
 	GENERATED_BODY()
 public:
 	UWightRagdoll();
-	void Sever(UPoseableMeshComponent& Body, const FWightMotion& Motion);
-	void Release(UPoseableMeshComponent& Body, const FWightMotion& Motion,
+	void Sever(UWightMesh& Body, const FWightMotion& Motion);
+	void Release(UWightMesh& Body, const FWightMotion& Motion,
 		FVector Push, FName StruckBone, FVector Point);
+	bool IsReleased() const { return bReleased; }
+	void Strike(FName Bone, FVector Point, FVector Momentum);
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Tick) override;
 
 private:
@@ -29,11 +42,12 @@ private:
 		FQuat BindRotation;
 		bool bFree = false;
 	};
-	void Bind(UPoseableMeshComponent& Body);
+	void Bind(UWightMesh& Body);
+	UCapsuleComponent* FindSegment(FName Bone) const;
 	UCapsuleComponent* Segment(FName Bone, FVector End, float Radius, float Kg, FVector Limits, double Flex = 0.);
 	void LowerLeg(const FWightMotion& Motion, bool bDetached);
 	void Drape(float Dt);
-	UPROPERTY() TObjectPtr<UPoseableMeshComponent> Skin;
+	UPROPERTY() TObjectPtr<UWightMesh> Skin;
 	TArray<FLink> Links;
 	int32 ThighL, ThighR, ClothL, ClothR, Apron;
 	bool bReleased = false;

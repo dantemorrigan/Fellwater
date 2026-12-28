@@ -3,6 +3,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/CameraTypes.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -108,7 +109,7 @@ void AFellwaterWalker::BeginPlay()
 {
 	Super::BeginPlay();
 	FellSolids::Apply(*GetWorld());
-	AFellLeafContact::Start(*this);
+	LeafContact = AFellLeafContact::Start(*this);
 	bMoonfall = FellLevel::IsMoonfall(GetWorld());
 	bHearth = FellLevel::IsHearth(GetWorld());
 	bBlackwater = FellLevel::IsBlackwater(GetWorld());
@@ -177,6 +178,11 @@ bool AFellwaterWalker::GoToView(FName Tag)
 		GetCharacterMovement()->StopMovementImmediately();
 		GetCharacterMovement()->DisableMovement();
 		SetActorLocationAndRotation(Center, FRotator(0, Look.Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+		if (auto* Player = GetController<APlayerController>(); Player && Player->PlayerCameraManager)
+		{
+			Player->PlayerCameraManager->SetGameCameraCutThisFrame();
+		}
+		ResetFooting();
 		GetController()->SetControlRotation(Look);
 		Head = {};
 		Head.LastPosition = GetActorLocation();
@@ -214,9 +220,12 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 			Warmup = MakeShared<FFellWarmup>();
 #if !UE_BUILD_SHIPPING
 			const bool bShadowReview = ReviewFlag(TEXT("ShadowReview"));
-			if (bHearth && (bShadowReview || ReviewFlag(TEXT("HearthReview"))))
+			const bool bRunReview = ReviewFlag(TEXT("RunReview"));
+			const bool bLeafReview = ReviewFlag(TEXT("LeafReview"));
+			const bool bGrassReview = ReviewFlag(TEXT("HearthGrassReview"));
+			if (bHearth && (bShadowReview || bRunReview || bLeafReview || bGrassReview || ReviewFlag(TEXT("HearthReview"))))
 			{
-				HearthReview = MakeShared<FHearthReview>(bShadowReview);
+				HearthReview = MakeShared<FHearthReview>(bShadowReview, bRunReview, bLeafReview, bGrassReview);
 			}
 			if (bBlackwater && ReviewFlag(TEXT("BlackwaterReview"))) { BlackwaterReview = MakeShared<FBlackwaterReview>(); }
 			if (bHearth && ReviewFlag(TEXT("VespersReview"))) { VespersReview = MakeShared<FVespersReview>(); }
@@ -306,7 +315,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 		Warmup.Reset();
 		Player->FlushPressedKeys();
 		if (bAtTitle) { OpenMenu(*Player,true); }
-		else if (Settings) { Settings->SetPlaying(true); }
+		else if (Settings) { FramesBeforeInterpolation = 2; }
 #if !UE_BUILD_SHIPPING
 		if (!bAtTitle && !Story && (bMoonfall || bHearth) && GetWorld()->WorldType == EWorldType::Game
 			&& FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview")))
@@ -317,6 +326,12 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 #endif
 	}
 	if (Menu) { return; }
+	// Seed interpolation with two clean gameplay frames. The loading canvas
+	// and the pause menu have no corresponding motion vectors in the world.
+	if (FramesBeforeInterpolation && --FramesBeforeInterpolation == 0 && Settings)
+	{
+		Settings->SetPlaying(true);
+	}
 	if (Story && Story->Ended()) { Story->Tick(*Player,DeltaSeconds); return; }
 	if (!Profile && !HearthReview && !MoonfallReview && !DuelReview && !FootworkReview && (!Review || Review->Finished()) && Health > 0.f && !Sword->Executing() &&
 		(Player->WasInputKeyJustPressed(EKeys::Tab) || Player->WasInputKeyJustPressed(EKeys::Escape) ||
@@ -337,6 +352,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 		}
 		return;
 	}
+	UpdateFooting(DeltaSeconds);
 	UpdateHeadMotion(DeltaSeconds);
 	// Keep one lens for the whole exchange. Do not zoom on every step
 	// or turn the camera away from the player's chosen line of attack.
@@ -505,6 +521,7 @@ void AFellwaterWalker::ReadControls(APlayerController& Player, float DeltaSecond
 
 void AFellwaterWalker::Move(const FVector2D& Input, bool bRun, bool bJump)
 {
+	if (Footing.Pause > 0.f) { return; }
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	if (Movement->MovementMode == MOVE_None && (!Input.IsNearlyZero() || bJump))
 	{
@@ -552,6 +569,12 @@ void AFellwaterWalker::UpdateHeadMotion(float DeltaSeconds)
 			const FName Foot = FMath::FloorToInt(NewSteps) % 2 ? TEXT("LeftFoot") : TEXT("RightFoot");
 			const FVector Contact = Armour->GetBoneLocation(Foot);
 			Soundscape->Footfall(float(0.20 + 0.40 * Strength + 0.40 * Running), Contact);
+			if (bPadInput && Running > .08 && Travel.Size2D() < 100.)
+			{
+				const float Load = float(FMath::SmoothStep(.08, 1., Running));
+				Pulse(.07f + .14f * Load, .065f * Load, .048f + .023f * Load);
+				UE_LOG(LogTemp, Verbose, TEXT("Run feedback: %s load %.2f"), *Foot.ToString(), Load);
+			}
 		}
 		Head.Steps = FMath::Fmod(NewSteps, 2.0);
 	}
@@ -606,8 +629,15 @@ void AFellwaterWalker::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 		return;
 	}
 	const FRotator Facing(0, GetControlRotation().Yaw, 0);
-	OutResult.Location += Head.Offset + Facing.RotateVector(Sword->HeadLean() - FVector(GuardLean,0,0));
 	OutResult.Rotation += Head.Tilt + Sword->CameraMotion();
+	FVector Lean = Sword->HeadLean() - FVector(GuardLean,0,0);
+	// Keep the lower edge of the view on the outside of the gorget. Use
+	// this frame's pitch even when a fast look down outruns the grip spring.
+	const double Down = FMath::SmoothStep(47., 86., -OutResult.Rotation.GetNormalized().Pitch);
+	const double Clearance = 8. + 5. * FMath::SmoothStep(0., 1.85, Head.Gait)
+		+ .6 * FMath::Max(0., Head.GroundLag);
+	Lean.X = FMath::Lerp(Lean.X, FMath::Max(Lean.X, Clearance), Down);
+	OutResult.Location += Head.Offset + Facing.RotateVector(Lean);
 	if (IsNight())
 	{
 		// Keep the moon and the path in frame when the viewport gets wider.

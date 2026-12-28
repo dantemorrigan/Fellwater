@@ -53,6 +53,11 @@ public:
 	TObjectPtr<UStaticMesh> GrassB;
 
 private:
+	friend class UFellMeadowSubsystem;
+	TWeakObjectPtr<UInstancedStaticMeshComponent> HearthPasture[2];
+	FVector RootOffsets[2] = {FVector::ZeroVector, FVector::ZeroVector};
+	FVector RootExtents[2] = {FVector::ZeroVector, FVector::ZeroVector};
+
 	struct FPatch
 	{
 		TArray<FTransform> Plants;
@@ -76,6 +81,11 @@ private:
 	FVector2D SurveyCenter = FVector2D(1.e9, 1.e9);
 	FVector2D FadeCenter = SurveyCenter;
 	bool bProfile = false;
+	bool bHearth = false;
+#if !UE_BUILD_SHIPPING
+	bool bGrassReview = false;
+	void ReviewRoots(const FVector2D& Eye);
+#endif
 
 	void Survey(const FVector2D& Eye);
 	void Plant(FIntPoint Key, const FVector2D& Eye);

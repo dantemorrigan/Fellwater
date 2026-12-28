@@ -7,7 +7,7 @@
 
 class AFellwaterWalker;
 class UCapsuleComponent;
-class UPoseableMeshComponent;
+class UWightMesh;
 class UWightRagdoll;
 class FWightSkin;
 enum class EWightSurface : uint8 { Flesh, Armour, Guard };
@@ -34,6 +34,7 @@ public:
 	FVector BoneWorld(FName Bone, const FVector& Local) const;
 	bool SweepBlade(const FVector& PrevBase, const FVector& PrevTip, const FVector& NextBase, const FVector& NextTip,
 		FHitResult& OutHit, bool bCheckWeapon) const;
+	void StrikeCorpse(const FHitResult& Hit, FVector Momentum);
 	bool IsDead() const { return Move == EWightMove::Death || Move == EWightMove::Finish; }
 	bool CanFinish() const;
 	bool TryExecute(AFellwaterWalker& Knight);
@@ -58,12 +59,13 @@ private:
 	bool Guarding() const;
 
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UPoseableMeshComponent> Body;
+	TObjectPtr<UWightMesh> Body;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCapsuleComponent> Blocker;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UWightRagdoll> Ragdoll;
 	TSharedPtr<FWightSkin> Skin;
+	mutable uint32 LastCorpsePose = MAX_uint32;
 	UPROPERTY()
 	TObjectPtr<AFellwaterWalker> Target;
 
