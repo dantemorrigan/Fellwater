@@ -8,6 +8,11 @@
         { "Name": "FellwaterTools", "Type": "Editor", "LoadingPhase": "Default" }
     ],
     "Plugins": [
+        { "Name": "DLSS", "Enabled": true, "Optional": true, "PlatformAllowList": ["Win64"] },
+        { "Name": "StreamlineDLSSG", "Enabled": true, "Optional": true, "PlatformAllowList": ["Win64"] },
+        { "Name": "StreamlineReflex", "Enabled": true, "Optional": true, "PlatformAllowList": ["Win64"] },
+        { "Name": "Reflex", "Enabled": false },
+        { "Name": "FSR", "Enabled": true, "Optional": true, "PlatformAllowList": ["Win64"] },
         { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
         { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] },
         { "Name": "ModelingToolsEditorMode", "Enabled": true, "TargetAllowList": ["Editor"] },

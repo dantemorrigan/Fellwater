@@ -2,6 +2,9 @@
 /Saved/
 /Intermediate/
 /DerivedDataCache/
+# Local vendor SDK installations (see the Windows build instructions).
+/Plugins/NVIDIA/
+/Plugins/AMD/
 .vs/
 *.sln
 *.suo

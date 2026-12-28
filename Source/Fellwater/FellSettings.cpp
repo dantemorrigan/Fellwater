@@ -47,6 +47,10 @@ FFellSettings::FFellSettings()
 		{ LOCTEXT("Ray", "Ray-traced shadows"), TEXT("RayShadows"), 1, 1 },
 		{ LOCTEXT("Scale", "Render scale"), TEXT("ScaleStep"), 10, 10 },
 		{ LOCTEXT("AA", "Anti-aliasing"), TEXT("AntiAliasing"), 2, 3 },
+		{ LOCTEXT("Upscaler", "Upscaling"), TEXT("Upscaler"), Native, FSR },
+		{ LOCTEXT("UpscaleQuality", "Upscaling quality"), TEXT("UpscaleQuality"), 1, 4 },
+		{ LOCTEXT("FrameGeneration", "Frame generation"), TEXT("FrameGeneration"), 0, 6 },
+		{ LOCTEXT("Reflex", "NVIDIA Reflex"), TEXT("Reflex"), 0, 2 },
 		{ LOCTEXT("FPS", "Frame limit"), TEXT("FrameCapIndex"), 0, UE_ARRAY_COUNT(FrameCaps) - 1 },
 		{ LOCTEXT("VSync", "VSync"), TEXT("VSync"), 0, 1 },
 		{ LOCTEXT("Master", "Master volume"), TEXT("Master"), 100, 100 },
@@ -54,6 +58,7 @@ FFellSettings::FFellSettings()
 		{ LOCTEXT("SoundEffects", "Sound effects"), TEXT("SoundEffects"), 100, 100 }
 	}, bRayCapable(RayShadowsAvailable())
 {
+	DetectDisplay();
 }
 
 void FFellSettings::Load()
@@ -72,6 +77,10 @@ void FFellSettings::Load()
 		}
 	}
 	Rows[Preset].Value = Rows[Distance].Value;
+	for (int32 Index : { Upscaler, UpscaleQuality, FrameGeneration, Reflex })
+	{
+		if (!Supports(Index, Rows[Index].Value)) { Rows[Index].Value = Index == UpscaleQuality ? 1 : 0; }
+	}
 }
 
 void FFellSettings::Save() const
@@ -100,7 +109,7 @@ void FFellSettings::ApplyVideo() const
 	constexpr int32 Reflections[] = { 1, 2, 2, 3 };
 	constexpr int32 FogPixelSize[] = { 24, 20, 16, 12 };
 	constexpr int32 FogDepth[] = { 32, 40, 48, 64 };
-	constexpr int32 ShadowFilter[] = { 3, 4, 5, 5, 0 };
+	constexpr int32 ShadowFilter[] = { 3, 4, 4, 5, 0 };
 	const int32 FX = Rows[Effects].Value;
 	ApplyCVar(TEXT("r.MaxAnisotropy"), Anisotropy[Rows[Textures].Value]);
 	ApplyCVar(TEXT("r.SSR.Quality"), Reflections[FX]);
@@ -108,10 +117,9 @@ void FFellSettings::ApplyVideo() const
 	ApplyCVar(TEXT("r.VolumetricFog.GridSizeZ"), FogDepth[FX]);
 	ApplyCVar(TEXT("r.ShadowQuality"), ShadowFilter[Shadow]);
 	ApplyCVar(TEXT("r.RayTracing.Shadows"), Enabled(RayShadows) && Rows[RayShadows].Value);
-	ApplyCVar(TEXT("r.ScreenPercentage"), 50 + Rows[RenderScale].Value * 5);
-	ApplyCVar(TEXT("r.AntiAliasingMethod"), Rows[AntiAliasing].Value == 3 ? 4 : Rows[AntiAliasing].Value);
-	ApplyCVar(TEXT("r.VSync"), Rows[VSync].Value);
-	if (!LocalFrameLimit) { ApplyCVar(TEXT("t.MaxFPS"), FrameCaps[Rows[FrameLimit].Value]); }
+	ApplyDisplay();
+	ApplyCVar(TEXT("r.VSync"), Enabled(VSync) && Rows[VSync].Value);
+	ApplyCVar(TEXT("t.MaxFPS"), FrameCaps[Rows[FrameLimit].Value]);
 }
 
 void FFellSettings::PreviewAudio(UFellSoundscape& Sound) const
@@ -125,7 +133,12 @@ void FFellSettings::PreviewAudio(UFellSoundscape& Sound) const
 
 bool FFellSettings::Enabled(int32 Index) const
 {
-	if (Index == FrameLimit) { return !LocalFrameLimit; }
+	if (Index == RenderScale || Index == AntiAliasing) { return Rows[Upscaler].Value == Native; }
+	if (Index == Upscaler) { return bFSR || DLSSScale[1] > 0; }
+	if (Index == UpscaleQuality) { return Rows[Upscaler].Value != Native; }
+	if (Index == Reflex) { return bReflex; }
+	if (Index == VSync) { return !Rows[FrameGeneration].Value; }
+	if (Index == FrameGeneration) { return Supports(FrameGeneration, 1) || MaxDLSSFrames >= 2; }
 	return Index != RayShadows || (bRayCapable && Rows[Shadows].Value != ShadowsOff);
 }
 
@@ -138,7 +151,15 @@ void FFellSettings::Adjust(int32 Index, int32 Direction)
 		Row.Value = FMath::Clamp(Row.Value + 5 * Direction, 0, 100);
 		return;
 	}
-	Row.Value = (Row.Value + Direction + Row.Max + 1) % (Row.Max + 1);
+	do
+	{
+		Row.Value = (Row.Value + Direction + Row.Max + 1) % (Row.Max + 1);
+	}
+	while (!Supports(Index, Row.Value));
+	if (Index == Upscaler && !Supports(UpscaleQuality, Rows[UpscaleQuality].Value))
+	{
+		Rows[UpscaleQuality].Value = 1;
+	}
 	if (Index == Preset)
 	{
 		for (int32 Group = Distance; Group <= PostProcess; ++Group) { Rows[Group].Value = Row.Value; }
@@ -166,6 +187,36 @@ FText FFellSettings::ValueText(int32 Index) const
 	}
 	if (Index == Shadows && Value == ShadowsOff) { return Off; }
 	if (Index <= PostProcess) { return Scalability::GetScalabilityNameFromQualityLevel(Value); }
+	if ((Index == Upscaler || Index == Reflex || Index == FrameGeneration) && !Enabled(Index))
+	{
+		return LOCTEXT("Unavailable", "Unavailable");
+	}
+	if (Index == Upscaler)
+	{
+		const FText Names[] = { Off, LOCTEXT("DLSS", "NVIDIA DLSS"), LOCTEXT("FSR", "AMD FSR") };
+		return Names[Value];
+	}
+	if ((Index == AntiAliasing || Index == RenderScale) && !Enabled(Index)) { return ValueText(Upscaler); }
+	if (Index == UpscaleQuality)
+	{
+		if (!Enabled(Index)) { return Off; }
+		const FText Names[] = {
+			Rows[Upscaler].Value == DLSS ? LOCTEXT("DLAA", "DLAA") : LOCTEXT("NativeAA", "Native AA"),
+			LOCTEXT("Quality", "Quality"), LOCTEXT("Balanced", "Balanced"),
+			LOCTEXT("Performance", "Performance"), LOCTEXT("UltraPerf", "Ultra Performance")
+		};
+		return Names[Value];
+	}
+	if (Index == FrameGeneration)
+	{
+		if (!Value) { return Off; }
+		return Value == 1 ? LOCTEXT("FSR2x", "FSR 2x") : FText::Format(LOCTEXT("DLSSMulti", "DLSS {0}x"), Value);
+	}
+	if (Index == Reflex)
+	{
+		const FText Modes[] = { Off, LOCTEXT("On", "On"), LOCTEXT("Boost", "On + Boost") };
+		return Modes[EffectiveReflex()];
+	}
 	if (Index == RayShadows && !bRayCapable) { return LOCTEXT("Unavailable", "Unavailable"); }
 	if (Index == RayShadows || Index == VSync) { return Enabled(Index) && Value ? LOCTEXT("On", "On") : Off; }
 	if (Index == AntiAliasing)
@@ -175,7 +226,7 @@ FText FFellSettings::ValueText(int32 Index) const
 	}
 	if (Index == FrameLimit)
 	{
-		const int32 Limit = LocalFrameLimit ? LocalFrameLimit : FrameCaps[Value];
+		const int32 Limit = FrameCaps[Value];
 		return Limit ? FText::Format(LOCTEXT("Cap", "{0} FPS"), Limit) : LOCTEXT("Unlimited", "Unlimited");
 	}
 	return FText::AsPercent((Index == RenderScale ? 50 + 5 * Value : Value) / 100.f);

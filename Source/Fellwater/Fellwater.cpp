@@ -13,6 +13,7 @@
 #include "FellLeafContact.h"
 #include "FellSolids.h"
 #include "FellMenuReview.h"
+#include "FellSettings.h"
 #include "FellStory.h"
 #include "FellWarmup.h"
 #include "FellFireReview.h"
@@ -304,8 +305,9 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 		Warmup.Reset();
 		Player->FlushPressedKeys();
 		if (bAtTitle) { OpenMenu(*Player,true); }
+		else if (Settings) { Settings->SetPlaying(true); }
 #if !UE_BUILD_SHIPPING
-		else if (!Story && (bMoonfall || bHearth) && GetWorld()->WorldType == EWorldType::Game
+		if (!bAtTitle && !Story && (bMoonfall || bHearth) && GetWorld()->WorldType == EWorldType::Game
 			&& FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview")))
 		{
 			OpenMenu(*Player, false);

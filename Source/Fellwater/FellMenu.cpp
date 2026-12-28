@@ -430,11 +430,6 @@ void SFellMenu::Activate(EAction Action)
 		break;
 	case EAction::Defaults:
 		Draft = FFellSettings();
-		if (Walker->Settings->LocalFrameLimit)
-		{
-			Draft.LocalFrameLimit = Walker->Settings->LocalFrameLimit;
-			Draft.Rows[FFellSettings::FrameLimit] = Walker->Settings->Rows[FFellSettings::FrameLimit];
-		}
 		Draft.PreviewAudio(*Walker->Soundscape);
 		break;
 	case EAction::Controls:
@@ -586,7 +581,7 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 	else { Controls->AddSlot().AutoWidth()[ Arrow(-1) ]; }
 	Controls->AddSlot().AutoWidth().VAlign(VAlign_Center)
 	[
-		SNew(SBox).WidthOverride(bVolume ? 90 : 184)
+		SNew(SBox).WidthOverride(bVolume ? 90 : 216)
 		[
 			SNew(STextBlock).Font(Type(EFace::Book,20)).Justification(ETextJustify::Center).ColorAndOpacity(Light)
 			.Text_Lambda([this, Row] { return Draft.ValueText(Row); })
@@ -594,7 +589,7 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 	];
 	if (!bVolume) { Controls->AddSlot().AutoWidth()[ Arrow(1) ]; }
 
-	return SNew(SBox).HeightOverride(60)
+	return SNew(SBox).HeightOverride(53)
 	[
 		SNew(SButton).ButtonStyle(FellMenuStyle::FlatButton()).IsFocusable(false).ContentPadding(0)
 		.HAlign(HAlign_Fill).VAlign(VAlign_Fill)
@@ -620,7 +615,7 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 					.ColorAndOpacity_Lambda([this, Row] { return FSlateColor(Selected == Row ? Light : Bone); })
 				]
 				+ SHorizontalBox::Slot().AutoWidth()
-				[ SNew(SBox).WidthOverride(292)[ Controls ] ]
+				[ SNew(SBox).WidthOverride(324)[ Controls ] ]
 			]
 		]
 	];
@@ -667,7 +662,7 @@ void SFellMenu::ShowSettings(bool bReturning)
 			.BorderBackgroundColor(Ink.CopyWithNewOpacity(.91f)).Padding(54,44)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(24,0,29,36)
+				+ SVerticalBox::Slot().AutoHeight().Padding(24,0,29,25)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -681,13 +676,22 @@ void SFellMenu::ShowSettings(bool bReturning)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().Padding(0,0,30,0)
-					[ Group(LOCTEXT("Graphics","Graphics"), TEXT("Marks/Graphics"), F::Preset, F::RayShadows) ]
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[ Group(LOCTEXT("Graphics","Graphics"), TEXT("Marks/Graphics"), F::Preset, F::AntiAliasing) ]
+						+ SVerticalBox::Slot().Padding(36,8,12,0).VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Font(Type(EFace::Italic,18)).ColorAndOpacity(Silver)
+							.AutoWrapText(true).Text_Lambda([this] { return Draft.DisplayHint(Selected); })
+						]
+					]
 					+ SHorizontalBox::Slot().Padding(30,0,0,0)
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()
-						[ Group(LOCTEXT("Display","Display"), TEXT("Marks/Display"), F::RenderScale, F::VSync) ]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0,21,0,0)
+						[ Group(LOCTEXT("Display","Display"), TEXT("Marks/Display"), F::Upscaler, F::VSync) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)
 						[ Group(LOCTEXT("Audio","Audio"), TEXT("Marks/Audio"), F::Master, F::SoundEffects) ]
 					]
 				]

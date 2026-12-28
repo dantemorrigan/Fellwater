@@ -9,7 +9,7 @@ struct FFellSettings
 	enum EOption
 	{
 		Preset, Distance, Textures, Shadows, Effects, PostProcess, RayShadows,
-		RenderScale, AntiAliasing, FrameLimit, VSync,
+		RenderScale, AntiAliasing, Upscaler, UpscaleQuality, FrameGeneration, Reflex, FrameLimit, VSync,
 		Master, Ambience, SoundEffects, Count
 	};
 
@@ -25,12 +25,25 @@ struct FFellSettings
 	void Load();
 	void Save() const;
 	void ApplyVideo() const;
+	void SetPlaying(bool bPlaying) const;
 	void PreviewAudio(UFellSoundscape& Sound) const;
 	void Adjust(int32 Index, int32 Direction);
 	FText ValueText(int32 Index) const;
+	FText DisplayHint(int32 Index) const;
 	bool Enabled(int32 Index) const;
 
 	FOption Rows[Count];
-	int32 LocalFrameLimit = 0;
 	bool bRayCapable;
+
+private:
+	enum { Native, DLSS, FSR };
+	// Frame generation uses zero for off, one for FSR and 2–6 for DLSS multipliers.
+	bool Supports(int32 Index, int32 Value) const;
+	void DetectDisplay();
+	void ApplyDisplay() const;
+	int32 EffectiveReflex() const;
+	float DLSSScale[5] = {};
+	bool bFSR = false;
+	bool bReflex = false;
+	int32 MaxDLSSFrames = 0;
 };

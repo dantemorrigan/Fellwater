@@ -23,27 +23,6 @@ void AFellwaterWalker::LoadSettings()
 	Settings = MakeShared<FFellSettings>();
 	Settings->Load();
 	Settings->ApplyVideo();
-	if (bBlackwater)
-	{
-		bool bLimitFrameRate = true;
-#if !UE_BUILD_SHIPPING
-		bLimitFrameRate = !(GetWorld()->WorldType == EWorldType::Game
-			&& FParse::Param(FCommandLine::Get(), TEXT("BlackwaterReview"))
-			&& FParse::Param(FCommandLine::Get(), TEXT("BlackwaterUncapped")));
-#endif
-		if (bLimitFrameRate)
-		{
-			if (auto* Cap = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
-			{
-				// Respect a lower player limit even when loading the forest directly.
-				constexpr float ForestLimit = 60.f;
-				const float Current = Cap->GetFloat();
-				const float Limit = Current > 0.f ? FMath::Min(ForestLimit, Current) : ForestLimit;
-				Cap->Set(Limit, ECVF_SetByTemp, TEXT("Fellwater.Blackwater"));
-				Settings->LocalFrameLimit = FMath::RoundToInt(Cap->GetFloat());
-			}
-		}
-	}
 	if (IsExplorationOnly())
 	{
 		// Negative mip bias and a narrow history filter make the distant
@@ -67,6 +46,7 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
 	if (!Viewport || Menu) { return; }
 	LoadSettings();
+	Settings->SetPlaying(false);
 	bAtTitle = bTitle;
 	if (bTitle)
 	{
@@ -104,7 +84,8 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 			bReviewTravel = false;
 			StartMenuReview(*this, true);
 		}
-		else if (FParse::Param(FCommandLine::Get(), TEXT("MenuReview")) || FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview")))
+		else if (FParse::Param(FCommandLine::Get(), TEXT("MenuReview")) || FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("GraphicsReview")))
 		{
 			StartMenuReview(*this, false);
 		}
@@ -134,6 +115,7 @@ void AFellwaterWalker::CloseMenu(bool bTravelling)
 	else
 	{
 		Player->SetPause(false);
+		if (!bTravelling) { Settings->SetPlaying(true); }
 	}
 	Player->SetShowMouseCursor(false);
 	Player->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
@@ -154,15 +136,12 @@ bool AFellwaterWalker::SpawnOpponent()
 
 void AFellwaterWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (Settings) { Settings->SetPlaying(false); }
 	Warmup.Reset();
 	EncounterMesh.Reset();
 	if (Story)
 	{
 		IConsoleManager::Get().UnsetAllConsoleVariablesWithTag(TEXT("Fellwater.Mirror"), ECVF_SetByGameOverride);
-	}
-	if (bBlackwater)
-	{
-		IConsoleManager::Get().UnsetAllConsoleVariablesWithTag(TEXT("Fellwater.Blackwater"), ECVF_SetByTemp);
 	}
 	if (IsExplorationOnly())
 	{

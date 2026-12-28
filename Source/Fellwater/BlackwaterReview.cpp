@@ -21,7 +21,7 @@
 namespace
 {
 	// Steering targets in metres. The pawn must cover each leg under normal collision.
-	const FVector2D Route[] = {
+	const FVector2D BlackwaterRoute[] = {
 		{4,-.32}, {8,.18}, {12,.95}, {14,1.35},
 		{16,1.7}, {19,1.26}, {23,-.67}, {27,-2.25}, {28,-2.45},
 		{30,-2.56}, {34,-1.8}, {38,-1.53}, {42,-.5}, {45,1.02},
@@ -150,11 +150,11 @@ void FBlackwaterReview::Tick(AFellwaterWalker& Walker, APlayerController& Player
 	if (Walker.GetCharacterMovement()->IsFalling()) { ++AirFrames; }
 	const FVector2D Position = FVector2D(Walker.GetActorLocation()) / 100.;
 	const int32 End = EndPoints[Leg];
-	while (Point < End && Position.X >= Route[Point].X - .27) { ++Point; }
-	const bool bArrived = Position.X >= Route[End].X - .13;
+	while (Point < End && Position.X >= BlackwaterRoute[Point].X - .27) { ++Point; }
+	const bool bArrived = Position.X >= BlackwaterRoute[End].X - .13;
 	if (!bArrived && Elapsed < 12.)
 	{
-		const FVector2D Aim = (Route[Point] - Position).GetSafeNormal();
+		const FVector2D Aim = (BlackwaterRoute[Point] - Position).GetSafeNormal();
 		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Aim.Y, Aim.X)) + 30.*FMath::Sin(Elapsed * 1.19);
 		const double Pitch = 10.*FMath::Sin(Elapsed * 1.45) - 4.;
 		const FRotator Look = FMath::RInterpTo(Player.GetControlRotation(), FRotator(Pitch,Yaw,0.), Walker.GetWorld()->GetDeltaSeconds(), 5.f);

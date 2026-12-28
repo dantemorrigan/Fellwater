@@ -138,8 +138,9 @@ visible characters, combat, crosshair, buildings or modern props on this map.
 Use **1–4** or D-pad up, right, down and left to visit the entrance, hollow,
 windfall and ridge. Pause and movement controls work as usual.
 
-Blackwater Wood now caps play at **60 FPS**. A lower frame limit chosen in
-Settings still applies. Leaving the forest restores the global limit.
+Blackwater Wood follows **Settings → Frame limit** like every other map.
+Choose **Unlimited** and press **Apply** to remove the in-game FPS cap.
+VSync is independent and can still limit FPS to the display refresh rate.
 The map keeps the same render scale, ray-traced shadows and foliage settings.
 In the earlier uncapped Development run at native 2560 × 1440 on a 10 GB
 RTX 3080, the four walks averaged 55.62, 58.72, 61.82 and 72.93 FPS.
@@ -149,10 +150,10 @@ With the cache prepared on this PC, selecting Blackwater Wood from Free
 Exploration took 3.35 s to reach player control, compared with 15.58 s in
 the earlier 30 FPS run. This comparison includes the frame limit change
 and intervening scene edits. It excludes initial engine and cache startup.
-In the latest 1440p run, Bough, Hollow and Windfall averaged **58.26 FPS**
+In the 1440p run capped at 60 FPS, Bough, Hollow and Windfall averaged **58.26 FPS**
 combined. The slowest frame took 20.50 ms. The automated walker stopped
 at 58.10 m on Ridge, so the average excludes that leg. See
-`Saved/Profiling/Blackwater.csv` and [the remaining checks](ROADMAP.md#blackwater-wood).
+`Saved/Profiling/Blackwater60.csv` and [the remaining checks](ROADMAP.md#blackwater-wood).
 The fallen log at the bend now sits on the bank. In a separate 1600 × 900
 walk the player finished the climb within 9 cm of the original destination
 with collision enabled.
@@ -184,8 +185,7 @@ title, before timing the forest transition. The last run replaces
 `BlackwaterRidge` PNGs in `Saved/Screenshots`. The CSV includes frame
 times in milliseconds, a 1% low calculated from the slowest frames, the
 number of frames over 35 ms, airborne frames and whether the pawn reached
-each destination. Add `-BlackwaterUncapped` to this review to bypass the
-forest limit. The global video settings still apply.
+each destination. The review uses the same frame limit as normal play.
 
 ### Hearth Vale
 
@@ -253,8 +253,7 @@ low sunlight passes through the trees above the stream. Mist follows the
 water and the gap between the slopes. At Moonfall, silver light picks out
 wet roots, mossy rocks and the chapel steps. In Hearth, warm light spills
 from the windows onto the verges. Ivy hangs from five cottage roofs.
-These locations keep the frame limit chosen in Settings. Only Blackwater
-Wood has a separate 60 FPS ceiling.
+All four locations use the same frame limit, editable from the pause menu.
 
 Walk along the stream bank or look down at the edges of either night path.
 Loose shale gives way to damp soil and patches of low greenery. Small stones,
@@ -354,9 +353,9 @@ The output resolution, frame limit, VSync and audio remain independent.
 
 | Preset | Render scale | Sun shadows | Volumetric fog grid (pixel size × depth slices) |
 | --- | ---: | --- | --- |
-| Low | 70% | Up to 2 cascades | 24 × 32 |
-| Medium | 80% | Up to 3 cascades | 20 × 40 |
-| High | 90% | Up to 4 cascades | 16 × 48 |
+| Low | 70% | 2 cascades up to 1024 px | 24 × 32 |
+| Medium | 80% | 2 cascades up to 1280 px | 20 × 40 |
+| High | 90% | 2 cascades up to 1536 px | 16 × 48 |
 | Epic | 100% | Hardware ray tracing where available | 12 × 64 |
 
 Low retains ground cover, ambient occlusion, atmospheric clouds and dynamic
@@ -365,6 +364,17 @@ override the render scale (50–100%), anti-aliasing or individual groups.
 The menu shows **Custom** when these differ from the selected preset.
 Older saves retain their overrides. Reselect a preset to adopt its scale.
 At a frame cap, a lighter preset may reduce GPU time without increasing FPS.
+
+For a Development comparison, close the editor and run the following from
+the project root in PowerShell. The review applies all four presets in
+sequence at the forest entrance, takes a screenshot before each five-second
+sample, restores the original video settings and exits without saving edits.
+See `Saved/Logs/PresetReview.log` for FPS and p99 frame times and
+`Saved/Screenshots/BlackwaterPreset*.png` for the matching views.
+
+```powershell
+& 'E:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' "$PWD\Fellwater.uproject" /Game/Blackwater/Blackwater -game -windowed -ResX=2560 -ResY=1440 -ForceRes -BlackwaterReview -PresetReview -log=PresetReview.log
+```
 
 Master volume, ambience and sound effects have separate sliders.
 Moving the selection with the mouse, keyboard or D-pad makes a short
@@ -754,6 +764,10 @@ Keep the window focused or add `-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.
 for that run to prevent a silent capture when switching windows.
 
 ### Windows source build
+
+The optional NVIDIA and AMD plugins are local installations. For DLSS,
+Streamline and FSR support, install matching UE 5.9 vendor plugins under
+`Plugins/NVIDIA` and `Plugins/AMD`. These folders are excluded from Git.
 
 To rebuild from source on Windows, install Visual Studio 2022 Build Tools with
 the C++ toolchain and Windows SDK. In PowerShell, from this folder, set

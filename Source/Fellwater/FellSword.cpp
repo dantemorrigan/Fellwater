@@ -41,7 +41,7 @@ namespace
 	#include "FellCuts.inl"
 	#include "FellFinish.inl"
 
-	constexpr FKeyPose Running{0,35,20,-26,31,13,76,9};
+	constexpr FKeyPose RunningPose{0,35,20,-26,31,13,76,9};
 	constexpr FKeyPose DiagonalGuard{0,41,-30,-18,25,64,-27,-16};
 	constexpr FKeyPose LowCarry{0,14,24,-52,-22,12,78,28};
 	constexpr FKeyPose CloseGuard{0,22,19,-24,83,-4,78,5};
@@ -66,7 +66,7 @@ namespace
 	constexpr double TipZ = GuardZ + 107.0;
 	constexpr float BladeRadius = 3.05f;
 	constexpr double Mass = 2.15; // kg
-	constexpr double Inertia = .48; // kg m² about the centre of the two hands
+	constexpr double SwordInertia = .48; // kg m² about the centre of the two hands
 
 	FTransform Sample(const FStroke& Stroke, double Time, double& Turn)
 	{
@@ -422,7 +422,7 @@ bool UFellSword::Parry(const FVector& A, const FVector& B, const FVector& Incomi
 	CounterWindow = .48;
 	Kick = 1.5;
 	const FVector Lever = (OnBlade - Grip.GetLocation()) * .01;
-	Spin += FVector::CrossProduct(Lever, Incoming * 4.) / Inertia;
+	Spin += FVector::CrossProduct(Lever, Incoming * 4.) / SwordInertia;
 	return true;
 }
 
@@ -851,8 +851,8 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	{
 		const double Run = FMath::Clamp((Gait - 1) / .85, 0., 1.);
 		const double Cover = FMath::SmoothStep(0.,1.,Guard);
-		Local.BlendWith(Running.Pose(), Run);
-		Turn = FMath::Lerp(Turn, Running.Torso, Run);
+		Local.BlendWith(RunningPose.Pose(), Run);
+		Turn = FMath::Lerp(Turn, RunningPose.Torso, Run);
 		Local.BlendWith(DiagonalGuard.Pose(), Cover);
 		Turn = FMath::Lerp(Turn, DiagonalGuard.Torso, Cover);
 	}
@@ -933,8 +933,8 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	Travel += Accel.GetClampedToMaxSize(16500. / Mass) * Dt;
 	FQuat Error = Goal.GetRotation() * Grip.GetRotation().Inverse();
 	Error.EnforceShortestArcWith(FQuat::Identity);
-	const FVector Torque = (Error.ToRotationVector() * (Omega * Omega) - Spin * (1.72 * Omega)) * Inertia;
-	Spin += Torque.GetClampedToMaxSize(Heavy() ? 69. : 84.) * (Dt / Inertia);
+	const FVector Torque = (Error.ToRotationVector() * (Omega * Omega) - Spin * (1.72 * Omega)) * SwordInertia;
+	Spin += Torque.GetClampedToMaxSize(Heavy() ? 69. : 84.) * (Dt / SwordInertia);
 	Grip.AddToTranslation(Travel * Dt);
 	Grip.SetRotation((FQuat::MakeFromRotationVector(Spin * Dt) * Grip.GetRotation()).GetNormalized());
 	const FTransform Proposed = Grip;

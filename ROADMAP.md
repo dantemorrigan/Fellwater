@@ -81,8 +81,7 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
 - [x] Use Blackwater Wood as the reference for foliage, contact shadows,
   wet surfaces and moving mist. Retain daylight and the storm in Fellwater
-  and moonlight on the two night routes. Keep the three frame limits under
-  player control.
+  and moonlight on the two night routes. Use the player's global frame limit.
 - [x] Place 164 decorative instances by the beck, 149 around Moonfall and
   210 in Hearth, including 37 ivy trails on five cottages. Leave these
   details out of the initial collision pass. Add a Rainwash material for
@@ -125,8 +124,9 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   901 frames total, no frames over 35 ms, no airborne frames and all four
   end points reached. See `Saved/Profiling/Blackwater30.csv`,
   `Saved/Profiling/BlackwaterOpen.csv` and `Saved/Logs/BlackwaterFinal.log`.
-- [x] Raise the forest cap to 60 FPS, respect lower user limits and
-  restore the global limit on exit. Keep native resolution and DXR shadows.
+- [x] Remove the former 60 FPS forest override and the special review bypass.
+  All four maps honour Unlimited or the chosen numeric limit. The pause
+  menu can change it in the forest. Keep VSync independent.
   Save the Nanite usage flag on both wet root materials and set it on import.
 - [x] Measure the 60 FPS cap on the RTX 3080. The first pass reached all
   four targets in 1,784 timed frames. The menu-to-play transition took
@@ -139,7 +139,7 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 - [x] Clear the Ridge approach from (54, 1.35) to (59, −0.60) metres.
   The 1440p walker stopped at X = 58.10 m and timed out after 12 s.
   That leg stays excluded from the walking average in the report based
-  on `Saved/Profiling/Blackwater.csv`. Move the obstructing mossy log onto
+  on `Saved/Profiling/Blackwater60.csv`. Move the obstructing mossy log onto
   the bank and retain its collision. The targeted 1600 × 900 walk finished
   grounded at (58.92, −0.57) m, within 9 cm of the original destination.
   See `Saved/Logs/RidgeClearance.log` and `Saved/Logs/BrushWalk.log`.
@@ -538,6 +538,17 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   start for the automated duel only.
 - [x] Add four graphics presets, individual overrides, hardware shadow
   support detection, display controls and three volume sliders.
+- [x] Tune the four presets at the Blackwater entrance. Low retains
+  moving shadows, atmospheric fog, ground cover and ambient occlusion.
+  Share material quality and scene colour format across all four presets.
+  In the initial test four 2048 px cascades made High slower than Epic.
+  With two 1536 px cascades on High, the final uncapped RTX 3080 review
+  at 2560 × 1440 output measured Low 89.59, Medium 78.27, High 67.60 and
+  Epic 51.00 FPS. The five-second stationary samples exclude settings
+  transitions and capture time. See `Saved/Logs/PresetReview.log` and
+  `Saved/Screenshots/BlackwaterPreset*.png`.
+- [ ] Check moving foliage, distant shadow transitions and water on the
+  other maps, including 1080p on the proposed minimum hardware.
 - [x] Verify the earlier borderless menu at 2560 × 1440. The first pass exposed a
   focus change under the stationary pointer and a forced window larger
   than the DPI-scaled desktop. The second pass kept the full settings

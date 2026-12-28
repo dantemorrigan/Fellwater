@@ -19,7 +19,7 @@ namespace
 	constexpr double IgniteAfter = .18;
 	constexpr double ReleaseTime = .27;
 	constexpr double Recovery = .68;
-	constexpr float BurnSeconds = 5.f;
+	constexpr float PatchBurnSeconds = 5.f;
 }
 
 UFellFire::UFellFire()
@@ -315,7 +315,7 @@ void UFellFire::Impact(FShot& Shot, const FHitResult& Hit)
 		if (I < 22) { Emit(ELayer::Ash, Patch.Center, V*.55, FMath::FRandRange(.14f,.52f), FMath::FRandRange(.5f,1.7f)); }
 	}
 	UE_LOG(LogTemp, Display, TEXT("Fire: impact on %s at %s, burn %.1fs, scorch=%d"), *GetNameSafe(Hit.GetActor()),
-		*Patch.Center.ToCompactString(), BurnSeconds, int32(Patch.Coals.IsValid()));
+		*Patch.Center.ToCompactString(), PatchBurnSeconds, int32(Patch.Coals.IsValid()));
 }
 
 void UFellFire::Burn(float Dt)
@@ -330,7 +330,7 @@ void UFellFire::Burn(float Dt)
 		{
 			Patch.Center = Patch.Victim->BoneWorld(Patch.Bone, Patch.Local);
 		}
-		if (Patch.Age >= BurnSeconds || (Attached && !Patch.Victim.IsValid()))
+		if (Patch.Age >= PatchBurnSeconds || (Attached && !Patch.Victim.IsValid()))
 		{
 			if (Patch.Light.IsValid()) { Patch.Light->DestroyComponent(); }
 			if (Patch.Crackle.IsValid()) { Patch.Crackle->FadeOut(.18f,0.f); }

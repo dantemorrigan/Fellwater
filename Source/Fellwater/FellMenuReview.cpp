@@ -6,14 +6,18 @@
 #include "EngineUtils.h"
 #include "Fellwater.h"
 #include "FellLevel.h"
+#include "FellSettings.h"
 #include "FellWight.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "RenderingThread.h"
+#include "RHIGlobals.h"
 #include "Scalability.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
@@ -35,6 +39,33 @@ namespace
 		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
 		const FString Prefix = FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview")) ? TEXT("Interface") : TEXT("");
 		FScreenshotRequest::RequestScreenshot(Folder / (Prefix + Name), true, false, false, FIntRect(), true);
+	}
+
+	enum class EReviewMode { DLSS, FSR, Native };
+
+	void CheckGraphics(EReviewMode Mode, bool bPlaying)
+	{
+		const bool bDLSS = Mode == EReviewMode::DLSS;
+		const bool bFSR = Mode == EReviewMode::FSR;
+		auto Read = [](const TCHAR* Name)
+		{
+			const auto* Var = IConsoleManager::Get().FindConsoleVariable(Name);
+			return Var ? Var->GetFloat() : -1.f;
+		};
+		const float DLSS = Read(TEXT("r.NGX.DLSS.Enable"));
+		const float FSR = Read(TEXT("r.FidelityFX.FSR.Enabled"));
+		const float FG = Read(TEXT("r.FidelityFX.FI.Enabled"));
+		const float Reflex = Read(TEXT("t.Streamline.Reflex.Mode"));
+		const float Scale = Read(TEXT("r.ScreenPercentage"));
+		UE_LOG(LogTemp, Display, TEXT("GraphicsReview: DLSS %.0f FSR %.0f FSR FG %.0f Reflex %.0f scale %.2f%%"),
+			DLSS, FSR, FG, Reflex, Scale);
+		const float ExpectedScale = bDLSS ? 100.f / 1.5f : bFSR ? 100.f / 1.7f : 100.f;
+		if (DLSS != int(bDLSS) || FSR != int(bFSR) || FG != int(bPlaying) || Reflex != int(bDLSS || bFSR)
+			|| !FMath::IsNearlyEqual(Scale, ExpectedScale, 1.f))
+		{
+			UE_LOG(LogTemp, Error, TEXT("GraphicsReview: unexpected graphics state (expected DLSS %d FSR %d in play %d)"),
+				bDLSS, bFSR, bPlaying);
+		}
 	}
 }
 
@@ -61,6 +92,19 @@ void ReviewFreeLocation(UWorld& World)
 
 void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 {
+	const bool bGraphics = FParse::Param(FCommandLine::Get(), TEXT("GraphicsReview"));
+	if (bGraphics)
+	{
+		FString Ini;
+		const auto* Branch = GConfig->FindBranch(FName(*GGameUserSettingsIni), FString());
+		if (!FParse::Value(FCommandLine::Get(), TEXT("GameUserSettingsINI="), Ini)
+			|| FPaths::GetCleanFilename(Ini) != TEXT("GraphicsReview.ini") || !Branch || !FPaths::IsSamePath(Ini, Branch->IniPath))
+		{
+			UE_LOG(LogTemp, Error, TEXT("GraphicsReview requires an isolated GraphicsReview.ini"));
+			FPlatformMisc::RequestExit(false);
+			return;
+		}
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("FellAudioReview")) && FParse::Param(FCommandLine::Get(), TEXT("FootstepMix")))
 	{
 		Walker.OpenMenu(*Walker.GetController<APlayerController>(), false);
@@ -165,7 +209,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 	const double Begin = FPlatformTime::Seconds();
 	FTSTicker::GetCoreTicker().AddTicker(TEXT("MenuReview"), 0.f,
 		[Pawn = MakeWeakObjectPtr(&Walker), Begin, Next = Begin + 3., Sample = 0., Step = 0, Frames = 0,
-		 bReleaseTab = false, bMoonfall, Interface](float) mutable
+		 bReleaseTab = false, bMoonfall, Interface, bGraphics, FirstPresent = uint64(0)](float) mutable
 	{
 		const double Now = FPlatformTime::Seconds();
 		const auto Fail = [Step](const TCHAR* Reason)
@@ -188,6 +232,90 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 		if (Now < Next || FScreenshotRequest::IsScreenshotRequested()) { return true; }
 		UWorld* World = Pawn->GetWorld();
 		Next = Now + .45;
+		if (bGraphics)
+		{
+			const auto Right = [](int32 Row)
+			{
+				MenuKey(EKeys::Home);
+				for (int32 I = 0; I < Row; ++I) { MenuKey(EKeys::Down); }
+				MenuKey(EKeys::Right);
+			};
+			const auto Defaults = [] { MenuKey(EKeys::End); MenuKey(EKeys::Left); MenuKey(EKeys::Enter); };
+			const auto Apply = [] { MenuKey(EKeys::End); MenuKey(EKeys::Enter); };
+			constexpr EReviewMode Modes[] = { EReviewMode::DLSS, EReviewMode::FSR, EReviewMode::Native };
+			const int32 Pass = Step / 8;
+			const EReviewMode Mode = Modes[Pass];
+			switch (Step % 8)
+			{
+			case 0:
+				if (Pass && !World->IsPaused()) { return Fail(TEXT("graphics review did not pause")); }
+				if (Pass) { CheckGraphics(Modes[Pass - 1], false); }
+				MenuKey(EKeys::Home);
+				MenuKey(EKeys::Down);
+				MenuKey(EKeys::Down);
+				MenuKey(EKeys::Enter);
+				if (Mode != EReviewMode::FSR) { Defaults(); }
+				if (Mode == EReviewMode::Native) { Apply(); break; }
+				Right(FFellSettings::Upscaler);
+				if (Mode == EReviewMode::DLSS)
+				{
+					Right(FFellSettings::FrameGeneration);
+					Right(FFellSettings::Reflex);
+				}
+				else { Right(FFellSettings::UpscaleQuality); }
+				break;
+			case 1:
+				if (Mode == EReviewMode::Native)
+				{
+					CheckGraphics(Mode, false);
+					MenuKey(EKeys::End);
+					MenuKey(EKeys::Enter);
+					Next = Now + 4.;
+					break;
+				}
+				MenuShot(Mode == EReviewMode::DLSS ? TEXT("GraphicsDLSSMenu.png") : TEXT("GraphicsFSRMenu.png"));
+				break;
+			case 2:
+				if (Mode == EReviewMode::Native) { return Fail(TEXT("graphics review exit")); }
+				Apply();
+				break;
+			case 3:
+				if (Pass) { MenuKey(EKeys::Escape); break; }
+				MenuKey(EKeys::Home);
+				MenuKey(EKeys::Down);
+				MenuKey(EKeys::Enter);
+				MenuKey(EKeys::Enter);
+				break;
+			case 4:
+				if (Pawn->Warmup) { return true; }
+				if (World->IsPaused() || Pawn->IsHidden() || Pawn->Story) { return Fail(TEXT("expected valley play")); }
+				break;
+			case 5:
+				// In the AMD synchronous path each generated frame also calls DXGI Present.
+				FlushRenderingCommands();
+				FirstPresent = GRHIPresentCounter;
+				Sample = FPlatformTime::Seconds();
+				Frames = 0;
+				Next = Sample + 3.;
+				break;
+			case 6:
+			{
+				FlushRenderingCommands();
+				const double Seconds = FPlatformTime::Seconds() - Sample;
+				const uint64 Presents = GRHIPresentCounter - FirstPresent;
+				Sample = 0.;
+				CheckGraphics(Mode, true);
+				UE_LOG(LogTemp, Display, TEXT("GraphicsReview: %d ticks, %llu presents in %.2fs, %.2f engine FPS, %.2f presents/s"),
+					Frames, Presents, Seconds, Frames / Seconds, Presents / Seconds);
+				if (Presents < Frames * 1.5) { UE_LOG(LogTemp, Error, TEXT("GraphicsReview: missing extra presents")); }
+				MenuShot(Mode == EReviewMode::DLSS ? TEXT("GraphicsDLSSPlay.png") : TEXT("GraphicsFSRPlay.png"));
+				break;
+			}
+			case 7: Tab(true); break;
+			}
+			++Step;
+			return true;
+		}
 		switch (Step)
 		{
 		case 0:
