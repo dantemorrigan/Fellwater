@@ -13,7 +13,7 @@
 
 namespace
 {
-	constexpr const TCHAR* Section = TEXT("Fellwater.Menu");
+	constexpr const TCHAR* FellMenuSection = TEXT("Fellwater.Menu");
 	constexpr int32 ShadowsOff = 4;
 	constexpr int32 ScaleSteps[] = { 4, 6, 8, 10 }; // 70, 80, 90, 100 percent
 	constexpr int32 TemporalAA = 2;
@@ -27,13 +27,14 @@ namespace
 		return IsRayTracingEnabled() && Support && Support->GetInt() && Sun && Sun->GetInt();
 	}
 
-	void ApplyCVar(const TCHAR* Name, int32 Value)
+}
+
+void FFellSettings::ApplyCVar(const TCHAR* Name, int32 Value)
+{
+	// Project render defaults have higher priority than ordinary game settings.
+	if (auto* CVar = IConsoleManager::Get().FindConsoleVariable(Name))
 	{
-		// Project render defaults have higher priority than ordinary game settings.
-		if (auto* CVar = IConsoleManager::Get().FindConsoleVariable(Name))
-		{
-			if (CVar->GetInt() != Value) { CVar->Set(Value, ECVF_SetByGameOverride, FName(Section)); }
-		}
+		if (CVar->GetInt() != Value) { CVar->Set(Value, ECVF_SetByGameOverride, FName(FellMenuSection)); }
 	}
 }
 
@@ -68,13 +69,13 @@ void FFellSettings::Load()
 {
 	// In older saves index zero explicitly disabled shadows.
 	int32 LegacyShadow;
-	if (GConfig->GetInt(Section, TEXT("Shadows"), LegacyShadow, GGameUserSettingsIni))
+	if (GConfig->GetInt(FellMenuSection, TEXT("Shadows"), LegacyShadow, GGameUserSettingsIni))
 	{
 		Rows[Shadows].Value = LegacyShadow == 0 ? ShadowsOff : FMath::Clamp(LegacyShadow, 1, 3);
 	}
 	for (FOption& Row : Rows)
 	{
-		if (Row.Key && GConfig->GetInt(Section, Row.Key, Row.Value, GGameUserSettingsIni))
+		if (Row.Key && GConfig->GetInt(FellMenuSection, Row.Key, Row.Value, GGameUserSettingsIni))
 		{
 			Row.Value = FMath::Clamp(Row.Value, 0, Row.Max);
 		}
@@ -91,7 +92,7 @@ void FFellSettings::Save() const
 	SaveDisplay();
 	for (const FOption& Row : Rows)
 	{
-		if (Row.Key) { GConfig->SetInt(Section, Row.Key, Row.Value, GGameUserSettingsIni); }
+		if (Row.Key) { GConfig->SetInt(FellMenuSection, Row.Key, Row.Value, GGameUserSettingsIni); }
 	}
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
@@ -153,6 +154,11 @@ void FFellSettings::Adjust(int32 Index, int32 Direction)
 	if (Index >= Master)
 	{
 		Row.Value = FMath::Clamp(Row.Value + 5 * Direction, 0, 100);
+		return;
+	}
+	if (Index == Reflex && Rows[FrameGeneration].Value >= 2)
+	{
+		Row.Value = EffectiveReflex() == 1 ? 2 : 1;
 		return;
 	}
 	if (Index == VSync && !Supports(VSync, 1))
@@ -229,7 +235,7 @@ FText FFellSettings::ValueText(int32 Index) const
 	if (Index == FrameGeneration)
 	{
 		if (!Value) { return Off; }
-		return Value == 1 ? LOCTEXT("FSR2x", "FSR 2x") : FText::Format(LOCTEXT("DLSSMulti", "DLSS {0}x"), Value);
+		return Value == 1 ? LOCTEXT("FSR2x", "AMD FSR 2x") : FText::Format(LOCTEXT("DLSSMulti", "DLSS {0}x"), Value);
 	}
 	if (Index == Reflex)
 	{

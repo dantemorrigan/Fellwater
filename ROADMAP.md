@@ -1,18 +1,104 @@
 # Fellwater
 
-The goal is a playable first-person UE 5.9 valley with a swordsman as the
-player character, based on three supplied reference views, and a duel
-against the masked wight from the supplied character illustration.
-The second location is Moonfall Chapel, a moonlit forest ascent with
-an empty trail and a walkable stone building, accessible from the title.
+Fellwater is a first-person UE 5.9 demo. The original valley and masked
+wight are based on the supplied landscape views and character illustration.
+The next story revision connects all four maps. Keep each map available
+separately through **Free Exploration**.
 The frame-rate target is approximately 60 FPS at 2560 × 1440
 on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
+
+## Revised story route
+
+Planned for 29 December 2026. Build the drive and pull-over first. Use
+Blackwater Wood as the working location for Green Forest. The playable
+0.8.0 route still runs from the meadow to the encounter in Moonfall.
+
+- [ ] **The drive.** Open in the driver's seat of the present-day
+  protagonist's old orange sedan, already moving along an empty highway
+  in the fog. Allow about **90 seconds** from the first moving frame to
+  a full stop on the shoulder, including braking. Let the player steer
+  a little in both directions. Gradually limit outward steering near
+  the road edges so even sustained input
+  cannot take the sedan off the highway. Allow the pull-over onto the
+  shoulder by the forest trail. Use vehicle physics throughout the drive
+  and stop. Match wheel rotation to speed and let the suspension follow
+  the road surface. From the seat, feel the slight lean through the turn,
+  the nose dip under braking and the body settle at rest.
+- [ ] **Engine off and exit.** Author the driver's movements in detail
+  in Blender and keep the editable actions. Match the hands to the moving
+  steering wheel. Once the car stops, the driver releases the wheel with
+  one hand, reaches for the ignition and turns the key. Time the engine
+  cutting out and the last vibration through the wheel to that gesture.
+  Animate the reach for the door handle, the door opening and the shift
+  of weight as the driver steps out. Leave the orange sedan parked on the
+  shoulder, visible when the player looks back from the trailhead.
+- [ ] **Green Forest approach.** A narrow path leads into the forest.
+  Give the player time to take in the green canopy before a flock of
+  crows suddenly takes flight and startles them. Clouds gather
+  overhead until the trail goes dark. Show the flashlight prompt. On input,
+  the protagonist draws the light from their belt and aims it down the path.
+- [ ] **The handoff.** The familiar wight steps out of the undergrowth
+  into the beam. As it approaches slowly, the player hears their own
+  pounding heartbeat and short, ragged breaths. Animate a slight recoil
+  in Blender. The protagonist shifts their weight back, carrying the
+  shoulders and flashlight with them so the flinch reads in first person.
+  The wight holds out the black cube with stars inside. It never attacks.
+  Taking the cube sends the protagonist to Fellwater Valley, where they
+  wake as the knight.
+- [ ] **Fellwater Valley.** Preserve the meadow awakening, storm and
+  lightning strike by the stream. The knight takes the cube from the
+  crater and turns the bright star towards them for one second to reach
+  Moonfall.
+- [ ] **Moonfall Chapel.** Keep the twilight forest, sword pickup, torch
+  puzzle and encounter inside. When the wight dies, finish the cutscene
+  and return control to the knight. Let the player walk back outside.
+  Once they cross the threshold, clouds gather again and the cube appears
+  in the knight's hands. Wait for the player to activate it before travelling
+  to Hearth Vale.
+- [ ] **Hearth Vale and Blackspire.** Let the player explore the village
+  at night and follow the winding road uphill to the castle. The player
+  starts opening the enormous doors. At the first movement of the doors,
+  play a distinct sound and cut instantly to full black. End the demo
+  there, before the player can see inside.
+
+**Playthrough check.** From **Start Demo**, follow the route once without
+level shortcuts. Time the drive from the opening frame to the full stop
+at the trailhead (about 90 seconds). Steer both ways and hold towards the
+road edge. Check that the car responds, stays on the road and pulls over
+smoothly. The driver should switch off the engine only after stopping
+and before stepping out.
+Check the timing of the heartbeat, breath and recoil as the wight appears
+and make sure the cube stays within reach. Check the change of hands and
+equipment on arrival in the meadow, the playable exit from Moonfall and
+the final sound against the cut to black. The only ending must occur at
+Blackspire.
 
 ## Private development
 
 - Keep the UE project and editable assets on private `main` with Git LFS.
 - [ ] Package the Windows demo after the remaining features are complete.
   Verify launch without Unreal Editor and access to all four maps.
+
+## Upscaling and latency
+
+- [x] Build the NVIDIA DLSS 4.5 preview plugin and the local port of AMD
+  FSR 4.1.2 (frame generation 4.0.2) for UE 5.9.0. Keep SDK installs local
+  and include a reproducible UE 5.8 to 5.9 AMD patch with the project.
+- [x] Add independent upscaling, quality, frame generation and Reflex options
+  to the title and pause menus. Check GPU capabilities, suspend generation
+  outside gameplay and restore the player's manual AA and scale on exit
+  from upscaling.
+- [x] Check the valley in standalone Development at 1600 × 900 on RTX 3080.
+  DLSS Quality (66.70%) and Reflex On with FSR generation gave 268 ticks
+  and 536 presents. Switching to FSR Balanced (58.82%) gave 260 ticks and
+  520 presents. Both windows lasted about 3.03 seconds. AMD reported 3.1.6
+  for upscaling and interpolation. Pausing disabled interpolation and
+  Defaults restored 100% with all optional features off. See
+  `Saved/Logs/GraphicsReview.log` and `Saved/Screenshots/Graphics*.png`.
+- [ ] Check DLSS frame generation and the automatic Reflex minimum on a
+  compatible RTX 40/50 GPU. Check the ML paths on a supported Radeon and
+  inspect motion around foliage, the sword and HUD at 1440p. Use release
+  plugins validated for the target engine before shipping.
 
 ## Free exploration, display and turn performance
 
@@ -158,6 +244,10 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 - [x] Remove the former 60 FPS forest override and the special review bypass.
   All four maps honour Unlimited or the chosen numeric limit. The pause
   menu can change it in the forest. Keep VSync independent.
+- [x] Verify Unlimited through Free Exploration at 1600 × 900, 100% scale.
+  Blackwater reported t.MaxFPS = 0 and VSync off. All four legs finished
+  at 101.49–136.95 FPS with no frames over 35 ms. See
+  `Saved/Logs/FreeFrameLimit.log` and `Saved/Profiling/Blackwater.csv`.
   Save the Nanite usage flag on both wet root materials and set it on import.
 - [x] Measure the 60 FPS cap on the RTX 3080. The first pass reached all
   four targets in 1,784 timed frames. The menu-to-play transition took
@@ -203,6 +293,19 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   inspect the change to distant turf while climbing towards Blackspire.
 
 ## Hearth Vale exploration
+
+### Vespers Chapel
+
+- [x] Set the chapel between the crofts at the last bend in the village.
+  Join both approaches to the high road. Retain the four existing viewpoints.
+- [x] Model the pointed doorway, empty bellcote, open trusses, slipped slate
+  and broken windows. Place the font, damaged pews, votive stand and carved
+  altar around a clear central aisle. Add ivy, moss, leaf litter and drifting
+  dust in the window light.
+- [ ] Check the knight's scale, collisions and walk from the road to the altar
+  in standalone play.
+
+### Village and high road
 
 - [x] Add a separate title destination. Leave the village empty until the
   player chooses to spawn an opponent.

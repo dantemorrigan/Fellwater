@@ -22,12 +22,6 @@ namespace
 	constexpr const TCHAR* FSRActive = TEXT("r.FidelityFX.FSR.Enabled");
 	constexpr const TCHAR* Interpolation = TEXT("r.FidelityFX.FI.Enabled");
 
-	void SetDisplayVar(const TCHAR* Name, int32 Value)
-	{
-		auto* Var = IConsoleManager::Get().FindConsoleVariable(Name);
-		if (Var && Var->GetInt() != Value) { Var->Set(Value, ECVF_SetByGameOverride, TEXT("Fellwater.Menu")); }
-	}
-
 	FViewport* GameViewport()
 	{
 		return !GIsEditor && GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
@@ -181,7 +175,7 @@ void FFellSettings::ApplyDisplay() const
 	const int32 Method = Rows[Upscaler].Value;
 	const int32 Quality = Rows[UpscaleQuality].Value;
 	// FSR saves and restores screen percentage on its enable edge. Release it before setting DLSS or native scale.
-	if (bFSR && Method != FSR) { SetDisplayVar(FSRActive, 0); }
+	if (bFSR && Method != FSR) { ApplyCVar(FSRActive, 0); }
 #if FELL_WITH_NVIDIA
 	if (DLSSScale[1] > 0 && UDLSSLibrary::IsDLSSEnabled() != (Method == DLSS))
 	{
@@ -196,11 +190,11 @@ void FFellSettings::ApplyDisplay() const
 	}
 #endif
 	const int32 AA = Rows[AntiAliasing].Value;
-	SetDisplayVar(TEXT("r.AntiAliasingMethod"), Method != Native || AA == 3 ? 4 : AA);
+	ApplyCVar(TEXT("r.AntiAliasingMethod"), Method != Native || AA == 3 ? 4 : AA);
 	if (Method == FSR)
 	{
-		SetDisplayVar(TEXT("r.FidelityFX.FSR.QualityMode"), Quality);
-		SetDisplayVar(FSRActive, 1);
+		ApplyCVar(TEXT("r.FidelityFX.FSR.QualityMode"), Quality);
+		ApplyCVar(FSRActive, 1);
 	}
 	else if (auto* Scale = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
 	{
@@ -212,14 +206,14 @@ void FFellSettings::ApplyDisplay() const
 void FFellSettings::SetPlaying(bool bPlaying) const
 {
 	const int32 Mode = bPlaying ? Rows[FrameGeneration].Value : 0;
-	if (bFSR && Mode != 1) { SetDisplayVar(Interpolation, 0); }
+	if (bFSR && Mode != 1) { ApplyCVar(Interpolation, 0); }
 #if FELL_WITH_NVIDIA
 	if (MaxDLSSFrames && UStreamlineLibraryDLSSG::GetDLSSGMode() != GenerationModes[Mode])
 	{
 		UStreamlineLibraryDLSSG::SetDLSSGMode(GenerationModes[Mode]);
 	}
 #endif
-	if (Mode == 1 && Supports(FrameGeneration, Mode)) { SetDisplayVar(Interpolation, 1); }
+	if (Mode == 1 && Supports(FrameGeneration, Mode)) { ApplyCVar(Interpolation, 1); }
 }
 
 FText FFellSettings::DisplayHint(int32 Index) const

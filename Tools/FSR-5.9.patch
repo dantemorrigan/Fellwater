@@ -1,0 +1,270 @@
+This file is part of the FSR Upscaling Unreal Engine Plugin.
+
+Copyright (C) 2023-2025 Advanced Micro Devices, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files(the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and /or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions :
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+diff --git a/FSR.uplugin b/FSR.uplugin
+index 01ed67e..42ad0e9 100644
+--- a/FSR.uplugin
++++ b/FSR.uplugin
+@@ -13 +13 @@
+-	"EngineVersion": "5.8.0",
++	"EngineVersion": "5.9.0",
+@@ -15 +15 @@
+-	"Installed": true,
++	"Installed": false,
+@@ -72 +72 @@
+-}
+\ No newline at end of file
++}
+diff --git a/Source/FFXD3D12Backend/Private/FFXD3D12Backend.cpp b/Source/FFXD3D12Backend/Private/FFXD3D12Backend.cpp
+index 4ebd6f4..66cf7e5 100644
+--- a/Source/FFXD3D12Backend/Private/FFXD3D12Backend.cpp
++++ b/Source/FFXD3D12Backend/Private/FFXD3D12Backend.cpp
+@@ -1074 +1074 @@ public:
+-	bool SupportsRHI(ERHIInterfaceType RHIType) const
++	bool SupportsRHI(ERHIInterfaceType RHIType) const override
+@@ -1076 +1076,14 @@ public:
+-		return RHIType == ERHIInterfaceType::D3D12;
++		if (RHIType != ERHIInterfaceType::D3D12)
++		{
++			return false;
++		}
++		// UE takes the first provider. Streamline registers one only when it needs
++		// the swap chain. Resolve ownership at creation, independent of load order.
++		for (auto* Provider : IModularFeatures::Get().GetModularFeatureImplementations<IDXGISwapchainProvider>(IDXGISwapchainProvider::GetModularFeatureName()))
++		{
++			if (Provider != this && FCString::Strcmp(Provider->GetProviderName(), TEXT("FStreamlineD3D12DXGISwapchainProvider")) == 0)
++			{
++				return false;
++			}
++		}
++		return true;
+@@ -1621 +1634 @@ IFFXSharedBackend* FFXD3D12BackendModule::GetBackend()
+-#undef LOCTEXT_NAMESPACE
+\ No newline at end of file
++#undef LOCTEXT_NAMESPACE
+diff --git a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolation.cpp b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolation.cpp
+index 5271c57..c71f0c3 100644
+--- a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolation.cpp
++++ b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolation.cpp
+@@ -28,0 +29 @@
++#include "Misc/DefinePrivateMemberPtr.h"
+@@ -51,0 +53,9 @@
++// Slate state needed when drawing the UI a second time for the generated frame.
++UE_DEFINE_PRIVATE_MEMBER_PTR(TSharedPtr<FSlateRenderer>, GFFXSlateRenderer, FSlateApplicationBase, Renderer);
++UE_DEFINE_PRIVATE_MEMBER_PTR(double, GFFXLastTickTime, FSlateApplication, LastTickTime);
++
++static TAutoConsoleVariable<int32> CVarFFXFIPresenterReady(
++	TEXT("r.FidelityFX.FI.PresenterReady"), -1,
++	TEXT("-1 before the first draw, 1 if the game viewport uses the FSR presenter, 0 otherwise."),
++	ECVF_ReadOnly);
++
+@@ -223,0 +234 @@ IFFXFrameInterpolationCustomPresent* FFXFrameInterpolation::CreateCustomPresent(
++			UE::TScopeLock ScopeLock(ViewportRHIMutex);
+@@ -229,0 +241,12 @@ IFFXFrameInterpolationCustomPresent* FFXFrameInterpolation::CreateCustomPresent(
++FFXFrameInterpolationCustomPresent* FFXFrameInterpolation::FindPresenter(const FViewportRHIRef& Viewport)
++{
++	// Streamline may own this viewport, even while FSR upscaling is enabled.
++	if (!Viewport.IsValid() || !Viewport->GetCustomPresent())
++	{
++		return nullptr;
++	}
++	UE::TScopeLock ScopeLock(ViewportRHIMutex);
++	auto* Presenter = SwapChains.FindRef(Viewport->GetNativeSwapChain());
++	return Presenter == Viewport->GetCustomPresent() ? Presenter : nullptr;
++}
++
+@@ -240 +263 @@ bool FFXFrameInterpolation::GetAverageFrameTimes(float& AvgTimeMs, float& AvgFPS
+-	FFXFrameInterpolationCustomPresent* Presenter = ViewportRHI.IsValid() ? (FFXFrameInterpolationCustomPresent*)ViewportRHI->GetCustomPresent() : nullptr;
++	FFXFrameInterpolationCustomPresent* Presenter = FindPresenter(ViewportRHI);
+@@ -281,0 +305 @@ void FFXFrameInterpolation::OnBeginDrawHandler()
++			UE::TScopeLock ScopeLock(ViewportRHIMutex);
+@@ -287,0 +312,5 @@ void FFXFrameInterpolation::OnBeginDrawHandler()
++		const int32 Ready = FindPresenter(ViewportRHI) ? 1 : 0;
++		if (CVarFFXFIPresenterReady.GetValueOnGameThread() != Ready)
++		{
++			CVarFFXFIPresenterReady->Set(Ready, ECVF_SetByCode);
++		}
+@@ -298 +327 @@ void FFXFrameInterpolation::CalculateFPSTimings()
+-	FFXFrameInterpolationCustomPresent* Presenter = ViewportRHI.IsValid() ? (FFXFrameInterpolationCustomPresent*)ViewportRHI->GetCustomPresent() : nullptr;
++	FFXFrameInterpolationCustomPresent* Presenter = FindPresenter(ViewportRHI);
+@@ -323,4 +352 @@ void FFXFrameInterpolation::OnPostEngineInit()
+-			FSlateApplicationBase& BaseApp = static_cast<FSlateApplicationBase&>(App);
+-			FFXSlateApplication& Accessor = (FFXSlateApplication&)BaseApp;
+-			TSharedPtr<FSlateRenderer>* Ptr = Accessor.GetRendererRef();
+-			auto SharedRef = Ptr->ToSharedRef();
++			auto SharedRef = (App.*GFFXSlateRenderer).ToSharedRef();
+@@ -598,2 +624 @@ bool FFXFrameInterpolation::InterpolateView(FRDGBuilder& GraphBuilder, FFXFrameI
+-		FFXRDGBuilder& GraphBulderAccessor = (FFXRDGBuilder&)GraphBuilder;
+-		FRDGTextureRef UEDistortionTexture = GraphBulderAccessor.FindTexture(TEXT("Distortion"));
++		FRDGTextureRef UEDistortionTexture = FFXFindTexture(GraphBuilder, TEXT("Distortion"));
+@@ -826,0 +852,6 @@ bool FFXFrameInterpolation::InterpolateView(FRDGBuilder& GraphBuilder, FFXFrameI
++#if UE_BUILD_DEVELOPMENT
++						if (Code == FFX_API_RETURN_OK && !interpolateParams->reset)
++						{
++							Presenter->MarkGeneratedFrame();
++						}
++#endif
+@@ -888 +919 @@ void FFXFrameInterpolation::InterpolateFrame(FRDGBuilder& InGraphBuilder)
+-	FFXFrameInterpolationCustomPresent* Presenter = ViewportRHI.IsValid() ? (FFXFrameInterpolationCustomPresent*)ViewportRHI->GetCustomPresent() : nullptr;
++	FFXFrameInterpolationCustomPresent* Presenter = FindPresenter(ViewportRHI);
+@@ -1061 +1092 @@ void FFXFrameInterpolation::OnSlateWindowRendered(SWindow& SlateWindow, void* Vi
+-	FFXFrameInterpolationCustomPresent* PresentHandler = Viewport.IsValid() ? (FFXFrameInterpolationCustomPresent*)Viewport->GetCustomPresent() : nullptr;
++	FFXFrameInterpolationCustomPresent* PresentHandler = FindPresenter(Viewport);
+@@ -1096 +1127 @@ void FFXFrameInterpolation::OnSlateWindowRendered(SWindow& SlateWindow, void* Vi
+-						FFXFrameInterpolationCustomPresent* Presenter = (FFXFrameInterpolationCustomPresent*)Viewport->GetCustomPresent();
++						FFXFrameInterpolationCustomPresent* Presenter = FindPresenter(Viewport);
+@@ -1123 +1154 @@ void FFXFrameInterpolation::OnSlateWindowRendered(SWindow& SlateWindow, void* Vi
+-				double& SlateLastTickTimeRef = ((FFXSlateApplication&)App).LastTickTimeRef();
++				double& SlateLastTickTimeRef = App.*GFFXLastTickTime;
+@@ -1148 +1179 @@ void FFXFrameInterpolation::OnSlateWindowRendered(SWindow& SlateWindow, void* Vi
+-			[Viewport](FRHICommandListImmediate& RHICmdList)
++			[this, Viewport](FRHICommandListImmediate& RHICmdList)
+@@ -1150 +1181 @@ void FFXFrameInterpolation::OnSlateWindowRendered(SWindow& SlateWindow, void* Vi
+-				FFXFrameInterpolationCustomPresent* Presenter = (FFXFrameInterpolationCustomPresent*)Viewport->GetCustomPresent();
++				FFXFrameInterpolationCustomPresent* Presenter = FindPresenter(Viewport);
+@@ -1172 +1203 @@ void FFXFrameInterpolation::OnBackBufferReadyToPresentCallback(class SWindow& Sl
+-    FFXFrameInterpolationCustomPresent* Presenter = Viewport ? (FFXFrameInterpolationCustomPresent*)Viewport->GetCustomPresent() : nullptr;
++	FFXFrameInterpolationCustomPresent* Presenter = FindPresenter(Viewport);
+@@ -1304 +1335 @@ FViewportRHIRef FFXFrameInterpolation::GetRHIViewport(FViewport* SceneViewport)
+-}
+\ No newline at end of file
++}
+diff --git a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolation.h b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolation.h
+index fc0ebf5..d6a371e 100644
+--- a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolation.h
++++ b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolation.h
+@@ -92,0 +93 @@ private:
++	FFXFrameInterpolationCustomPresent* FindPresenter(const FViewportRHIRef& Viewport);
+diff --git a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationCustomPresent.cpp b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationCustomPresent.cpp
+index 2e92144..655055b 100644
+--- a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationCustomPresent.cpp
++++ b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationCustomPresent.cpp
+@@ -410,0 +411,8 @@ void FFXFrameInterpolationCustomPresent::PostPresent()
++#if UE_BUILD_DEVELOPMENT
++	if (!bReportedGeneratedFrame && bGeneratedFramePending && !bPresentRHI && GetMode() == EFFXFrameInterpolationPresentModeRHI)
++	{
++		bReportedGeneratedFrame = true;
++		UE_LOG(LogFFXFI, Log, TEXT("FSR generated frame presented (RHI)"));
++	}
++	bGeneratedFramePending = false;
++#endif
+diff --git a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationCustomPresent.h b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationCustomPresent.h
+index 6c28648..9c0a53c 100644
+--- a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationCustomPresent.h
++++ b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationCustomPresent.h
+@@ -110,0 +111,4 @@ class FFXFrameInterpolationCustomPresent : public IFFXFrameInterpolationCustomPr
++#if UE_BUILD_DEVELOPMENT
++	bool bGeneratedFramePending = false;
++	bool bReportedGeneratedFrame = false;
++#endif
+@@ -111,0 +116,3 @@ public:
++#if UE_BUILD_DEVELOPMENT
++	void MarkGeneratedFrame() { bGeneratedFramePending = true; }
++#endif
+diff --git a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationSlate.h b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationSlate.h
+index 04197b5..6ae3a21 100644
+--- a/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationSlate.h
++++ b/Source/FFXFrameInterpolation/Private/FFXFrameInterpolationSlate.h
+@@ -31 +30,0 @@
+-#include "FFXSlateApplication.h"
+@@ -181 +180 @@ private:
+-};
+\ No newline at end of file
++};
+diff --git a/Source/FFXFSRTemporalUpscaling/Private/FFXFSRTemporalUpscaler.cpp b/Source/FFXFSRTemporalUpscaling/Private/FFXFSRTemporalUpscaler.cpp
+index 5239cf6..5687c5a 100644
+--- a/Source/FFXFSRTemporalUpscaling/Private/FFXFSRTemporalUpscaler.cpp
++++ b/Source/FFXFSRTemporalUpscaling/Private/FFXFSRTemporalUpscaler.cpp
+@@ -1162,2 +1162 @@ void FFXFSRTemporalUpscaler::AddPasses(
+-					FFXRDGBuilder& GraphBulderAccessor = (FFXRDGBuilder&)GraphBuilder;
+-					FRDGTextureRef DBufferA = GraphBulderAccessor.FindTexture(TEXT("DBufferA"));
++					FRDGTextureRef DBufferA = FFXFindTexture(GraphBuilder, TEXT("DBufferA"));
+@@ -1186 +1185 @@ void FFXFSRTemporalUpscaler::AddPasses(
+-					SeparateTranslucency = GraphBulderAccessor.FindTexture(TEXT("Translucency.AfterDOF.Color"));
++					SeparateTranslucency = FFXFindTexture(GraphBuilder, TEXT("Translucency.AfterDOF.Color"));
+@@ -1318 +1317 @@ void FFXFSRTemporalUpscaler::AddPasses(
+-					CurrentLumenSpecular = GraphBulderAccessor.FindTexture(TEXT("Lumen.Reflections.SpecularIndirect"));
++					CurrentLumenSpecular = FFXFindTexture(GraphBuilder, TEXT("Lumen.Reflections.SpecularIndirect"));
+@@ -2455 +2454 @@ FSSDSignalTextures FFXFSRTemporalUpscaler::DenoiseScreenSpaceDiffuseIndirect(
+-}
+\ No newline at end of file
++}
+diff --git a/Source/FFXShared/FFXShared.Build.cs b/Source/FFXShared/FFXShared.Build.cs
+index 3599ad3..6198e3a 100644
+--- a/Source/FFXShared/FFXShared.Build.cs
++++ b/Source/FFXShared/FFXShared.Build.cs
+@@ -51,0 +52 @@ public class FFXShared : ModuleRules
++				"RenderCore",
+diff --git a/Source/FFXShared/Private/FFXSharedBackend.cpp b/Source/FFXShared/Private/FFXSharedBackend.cpp
+index ac2db9d..2d2aadd 100644
+--- a/Source/FFXShared/Private/FFXSharedBackend.cpp
++++ b/Source/FFXShared/Private/FFXSharedBackend.cpp
+@@ -22,0 +23,3 @@
++#include "FFXRDGBuilder.h"
++#include "Misc/DefinePrivateMemberPtr.h"
++#include "RenderGraphBuilder.h"
+@@ -30,0 +34,17 @@ FRDGBuilder* IFFXSharedBackend::GraphBuilder;
++// Bind to the actual 5.9 registry instead of reinterpreting a 5.8 class layout.
++UE_DEFINE_PRIVATE_MEMBER_PTR(FRDGTextureRegistry, GFFXTextures, FRDGBuilder, Textures);
++
++FRDGTextureRef FFXFindTexture(FRDGBuilder& GraphBuilder, const TCHAR* Name)
++{
++	auto& Textures = GraphBuilder.*GFFXTextures;
++	for (FRDGTextureHandle It = Textures.Begin(); It != Textures.End(); ++It)
++	{
++		FRDGTextureRef Texture = Textures.Get(It);
++		if (FCString::Strcmp(Texture->Name, Name) == 0)
++		{
++			return Texture;
++		}
++	}
++	return nullptr;
++}
++
+diff --git a/Source/FFXShared/Public/FFXRDGBuilder.h b/Source/FFXShared/Public/FFXRDGBuilder.h
+index b430188..f9e02ed 100644
+--- a/Source/FFXShared/Public/FFXRDGBuilder.h
++++ b/Source/FFXShared/Public/FFXRDGBuilder.h
+@@ -24 +24 @@
+-#include "FFXRDGBuilderBase.h"
++#include "RenderGraphFwd.h"
+@@ -26,18 +26 @@
+-class FFXRDGBuilder : public FFXRDGBuilderBase
+-{
+-public:
+-	FRDGTextureRef FindTexture(TCHAR const* Name)
+-	{
+-		for (FRDGTextureHandle It = Textures.Begin(); It != Textures.End(); ++It)
+-		{
+-			FRDGTextureRef Texture = Textures.Get(It);
+-			if (FCString::Strcmp(Texture->Name, Name) == 0)
+-			{
+-				return Texture;
+-			}
+-		}
+-		return nullptr;
+-	}
+-};
+-
+-static_assert(sizeof(FRDGBuilder) == sizeof(FFXRDGBuilder), "FFXRDGBuilder must match the layout of FRDGBuilder so we can access the Lumen reflection texture!");
+\ No newline at end of file
++FFXSHARED_API FRDGTextureRef FFXFindTexture(FRDGBuilder& GraphBuilder, const TCHAR* Name);

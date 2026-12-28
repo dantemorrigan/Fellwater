@@ -23,7 +23,8 @@ cd Fellwater
 git lfs pull
 ```
 
-Follow the [Windows build instructions](#windows-source-build) to compile
+For DLSS, Reflex and FSR, install the [optional rendering plugins](#optional-rendering-plugins)
+first. Follow the [Windows build instructions](#windows-source-build) to compile
 the editor modules before first use. The two launchers assume UE 5.9 is
 installed under `E:\UE5\UE_5.9`. Adjust their editor paths if needed.
 
@@ -48,6 +49,29 @@ the monitor's native size. The editor owns its own viewport during PIE.
 The frame limit is independent. If a DLSS frame generation mode requires
 VSync off, enabling VSync switches that mode off. AMD FSR 2x allows both
 settings to be selected together.
+
+### Upscaling, frame generation and Reflex
+
+Open **Settings → Display** from the title or pause menu in the Windows
+DX12 game. Choose the options below and press **Apply**. On a new profile
+all three features start off. Unavailable modes are skipped. Use the
+[local plugins](#optional-rendering-plugins) to enable them after cloning.
+
+| Option | Choices and behaviour |
+| --- | --- |
+| Upscaling | Off, NVIDIA DLSS or AMD FSR. One upscaler controls both render scale and anti-aliasing. Switching it off restores the manual choices under Graphics. |
+| Upscaling quality | DLAA or Native AA at full resolution, Quality, Balanced, Performance and Ultra Performance where supported. |
+| Frame generation | Off, AMD FSR 2x or supported DLSS multipliers from 2x to 6x. This choice is independent of upscaling. Generation pauses in menus and during map warm-up. VSync compatibility depends on the selected mode. |
+| NVIDIA Reflex | Off, On or On + Boost. DLSS frame generation keeps Reflex at least On. |
+
+Use **Play Fellwater.cmd** or standalone `-game`. Editor viewports and
+in-process PIE keep the built-in rendering path. On RTX 3080, try **NVIDIA
+DLSS → Quality**, **AMD FSR 2x** and **NVIDIA Reflex → On**. The AMD plugin
+uses its 3.1.6 analytical upscaler and frame generator on this GPU. Its ML features depend on
+supported AMD hardware. NVIDIA frame generation requires compatible hardware
+and driver support. The game exposes only the generator that owns presentation
+for this session. Streamline has priority when it claims the DX12 swap chain.
+AMD uses synchronous presentation and redraws the interface between frames.
 
 ### Preparing shaders and assets
 
@@ -208,6 +232,14 @@ cottage doorways measure about 201–226 cm from top step to lintel, above
 the knight's 180 cm capsule. The doors stay closed. The encounter menu
 lets you summon a wight on clear ground.
 
+**Vespers Chapel** stands on the left at the bend beyond the crossroads.
+From viewpoint **2**, follow the road for about 30 metres. Look left for
+the cross above the empty bellcote and the amber window below the eaves.
+The broken paving leads to the steps. A second path joins the high road
+on the far side of the bend. The remaining door is already open. Walk
+between the pews to the star in the floor and the raised altar. Look up
+through the damaged roof on the right to see where the ivy came in.
+
 Use **1–4** (D-pad up, right, down, left) to jump to the village overlook,
 crossroads, ascent and gate. Open `Content/Hearth/Hearth.umap` to edit the
 level. The editable building sources are `ArtSource/Hearth/Cottage.blend`
@@ -222,6 +254,17 @@ inner groves, switchback ground cover and moving smoke. Finally, with
 Hearth open, run `Tools/hearth_ridges.py` for the outer woods and the
 roadside planting in `Tools/hearth_verge.py`. This last pass replaces
 only its tagged groups and saves the level. No Python is needed at runtime.
+
+The village chapel is part of `Hearth.umap`. In the Outliner, expand
+`Vespers` to edit the building, planting, light, air and ground details.
+Its eight FBX sections share the west threshold as their origin.
+Edit [Vespers.blend](ArtSource/Hearth/Vespers.blend) in Blender 5.3 and
+run `Tools/vespers_blender.py` without arguments to export the collections.
+Reimport the changed meshes in Unreal. The masonry, furniture and paving
+tools use centimetres. [The site survey](Tools/vespers_site.py) uses metres.
+For an older Hearth level without the chapel, run `Tools/vespers.py` in
+the editor after the village weather and planting passes. Inspect and save
+the level. The installer stops if it finds an existing chapel.
 
 Twelve overlapping banks of blue-black smoke roll around the towers
 and spill down the approach. The material samples Unreal's built-in
@@ -281,6 +324,9 @@ slightly inside the disc. Its glow and the directional light brighten and
 dim together. The valley keeps its daylight and story storm.
 
 ### Story mode
+
+In 0.8.0, **Start Demo** runs from Fellwater Valley to Moonfall Chapel.
+The [four-map story route](ROADMAP.md#revised-story-route) is planned.
 
 Wake in the meadow and walk until the storm breaks. Follow the smoke at the
 stream. Walk down the lip of the crater and take the black mirror cube.
@@ -362,9 +408,10 @@ menu choices under `[Fellwater.Menu]` in `GameUserSettings.ini`.
 **Back** discards edits, including volume previews.
 **Defaults** stages the original values for the next Apply.
 
-Choose a quality preset and press **Apply**. Each preset sets TAA, render
+Choose a quality preset and press **Apply**. Each preset sets the baseline TAA, render
 scale, view distance, texture quality, shadows, effects and post processing.
-The output resolution, frame limit, VSync and audio remain independent.
+The output resolution, frame limit, VSync, upscaling and audio remain independent
+of the preset. DLSS and FSR take precedence over its baseline scale and TAA.
 
 | Preset | Render scale | Sun shadows | Volumetric fog grid (pixel size × depth slices) |
 | --- | ---: | --- | --- |
@@ -779,11 +826,30 @@ to `Saved/Profiling/FootstepMix.wav` and leaves the original valley mix intact.
 Keep the window focused or add `-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0`
 for that run to prevent a silent capture when switching windows.
 
-### Windows source build
+### Optional rendering plugins
 
-The optional NVIDIA and AMD plugins are local installations. For DLSS,
-Streamline and FSR support, install matching UE 5.9 vendor plugins under
-`Plugins/NVIDIA` and `Plugins/AMD`. These folders are excluded from Git.
+Install these **before** building, with Unreal closed. The checkout excludes
+vendor SDKs and generated binaries. The project can also build without the
+plugins. Use the exact versions below for this development configuration.
+
+* Download the [NVIDIA DLSS 4.5 UE 5.9 Preview 2 beta](https://developer.nvidia.com/rtx/dlss)
+  (plugin 8.9.1, Streamline 2.14.16). From the archive's `Plugins` folder,
+  copy `DLSS`, `StreamlineCore`, `StreamlineDLSSG`, `StreamlineNGXCommon`
+  and `StreamlineReflex` to `Plugins/NVIDIA/`. Keep source, shaders,
+  configuration, content, `Binaries/ThirdParty/Win64` and the SDK license.
+  Exclude each plugin's `Intermediate` and prebuilt `Binaries/Win64` folders.
+  UE 5.9.0 must recompile the modules. This beta is for development only.
+  The tested ZIP has SHA-256
+  `774182B2ABACB536DB1E46B3B272919BF77BD4DD65D2C2C2A1142A5BDAB41576`.
+* Download [AMD FSR 4.1.2 for Unreal](https://download.amd.com/gpuopen/UE-FSR-4_1_2.zip)
+  outside the repository. In PowerShell, from the project root, run
+  `.\Tools\InstallFSR.ps1 -Archive "$HOME\Downloads\UE-FSR-4_1_2.zip"`.
+  This verifies the selected files, keeps the Win64 DX12 runtime and
+  license notices, then applies the local UE 5.9 port to AMD's UE 5.8
+  sources with Git. It refuses to replace an existing `Plugins/AMD/FSR`.
+  See the [AMD integration guide](https://gpuopen.com/learn/ue-fsr/).
+
+### Windows source build
 
 To rebuild from source on Windows, install Visual Studio 2022 Build Tools with
 the C++ toolchain and Windows SDK. In PowerShell, from this folder, set
@@ -793,6 +859,16 @@ the C++ toolchain and Windows SDK. In PowerShell, from this folder, set
 $ue = 'E:\UE5\UE_5.9\Engine'
 & "$ue\Build\BatchFiles\Build.bat" FellwaterEditor Win64 Development "-Project=$PWD\Fellwater.uproject" -MaxParallelActions=4
 & "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game
+```
+
+For the RTX 3080 display check, close Unreal and use the following in place
+of the usual launch. It drives the settings menu, samples the valley
+with both upscalers, Reflex and FSR frame generation, restores defaults in
+the isolated test file and exits. The test expects the AMD presenter and
+both vendor plugins. It counts engine ticks and RHI presents separately.
+
+```powershell
+& "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=1600 -ResY=900 -ForceRes -GraphicsReview "-GameUserSettingsINI=$PWD\Saved\GraphicsReview.ini" -log=GraphicsReview.log
 ```
 
 To check the three window modes, VSync and camera turns on the RTX 3080,

@@ -5,6 +5,13 @@ Both assume the same scene quality, 100% render scale, Nanite, hardware
 ray-traced sun shadows, volumetric lighting and TAA. The minimum target
 uses a 1080p display. Neither target changes the game's settings.
 
+These targets count rendered frames with frame generation off. The optional
+[upscaling and Reflex settings](README.md#upscaling-frame-generation-and-reflex)
+require a standalone DX12 session with the corresponding local plugins.
+The tested RTX 3080 supports DLSS Super Resolution, Reflex and AMD FSR 3.1.6
+upscaling and frame generation through the AMD 4.1.2 plugin. It cannot run
+NVIDIA DLSS frame generation or the AMD ML models.
+
 | Component | Minimum target | Recommended target |
 | --- | --- | --- |
 | Display and frame rate | 1920 × 1080, about 30 FPS | 2560 × 1440, about 60 FPS |

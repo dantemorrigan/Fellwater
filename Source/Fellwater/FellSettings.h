@@ -38,6 +38,7 @@ struct FFellSettings
 
 private:
 	enum { Native, DLSS, FSR };
+	static void ApplyCVar(const TCHAR* Name, int32 Value);
 	// Frame generation uses zero for off, one for FSR and 2–6 for DLSS multipliers.
 	bool Supports(int32 Index, int32 Value) const;
 	void DetectDisplay();

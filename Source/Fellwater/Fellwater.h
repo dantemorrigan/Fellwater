@@ -124,6 +124,8 @@ private:
 	TSharedPtr<struct FContactReview> ContactReview;
 	friend struct FBlackwaterReview;
 	TSharedPtr<struct FBlackwaterReview> BlackwaterReview;
+	friend struct FVespersReview;
+	TSharedPtr<struct FVespersReview> VespersReview;
 #endif
 	TSharedPtr<struct FHearthReview> HearthReview;
 	friend struct FHearthReview;

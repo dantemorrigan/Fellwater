@@ -29,6 +29,7 @@
 #if !UE_BUILD_SHIPPING
 #include "BlackwaterReview.h"
 #include "ContactReview.h"
+#include "VespersReview.h"
 #endif
 #include "ValeMist.h"
 #include "WightFootworkReview.h"
@@ -218,6 +219,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 				HearthReview = MakeShared<FHearthReview>(bShadowReview);
 			}
 			if (bBlackwater && ReviewFlag(TEXT("BlackwaterReview"))) { BlackwaterReview = MakeShared<FBlackwaterReview>(); }
+			if (bHearth && ReviewFlag(TEXT("VespersReview"))) { VespersReview = MakeShared<FVespersReview>(); }
 #endif
 		}
 		else if (bMoonfall)
@@ -365,6 +367,10 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	else if (BlackwaterReview)
 	{
 		BlackwaterReview->Tick(*this, *Player);
+	}
+	else if (VespersReview)
+	{
+		VespersReview->Tick(*this, *Player);
 	}
 	else if (EnvironmentReview)
 	{
