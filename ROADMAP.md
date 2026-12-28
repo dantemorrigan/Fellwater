@@ -287,6 +287,8 @@ Blackspire.
   in the original planting pass. Preserve the storm crater and the original daylight.
 - [x] Add sparse twinkling, occasional meteors and a slow change in the lunar
   disc, halo and directional light to both night locations.
+- [x] Give Moonfall and Hearth a shared meteor radiant, variable speeds and
+  occasional pairs. Let each part of the trail fade independently after the flare.
 - [x] Check all three maps in one 2560 × 1440 standalone session. Each
   walk covered 196 cm and ended grounded. The 2.5 s opening samples ran at
   69.5 FPS in the valley, 55.4 at the chapel and 60.2 in the village.
@@ -314,6 +316,10 @@ Blackspire.
   altar in standalone Development at 1600 × 900. The 64 × 180 cm capsule
   cleared a 210 × 365 cm entrance. The knight stayed grounded through
   the threshold and the 16 cm chancel step. See `Saved/Logs/VespersReview.log`.
+- [x] Replace the upper fog volumes with moving mist that fades against
+  nearby surfaces. On the final walk, the knight reached the altar in
+  13.16 seconds with no airborne frames. The engine averaged 122.1 FPS
+  over this route at 1600 × 900. See `Saved/Logs/VespersMistReview.log`.
 - [ ] Inspect the smaller return path and the side aisles by hand when
   reviewing the full village walk at 1440p.
 

@@ -168,30 +168,48 @@ float visibility = smoothstep(.045,.25,h)*(1.-.98*billows)*smoothstep(.072,.23,d
 float3 tint = lerp(float3(.72,.85,1.),float3(1.,.88,.70),seed.x*seed.x);
 sky += tint*star*visibility*step(.957,seed.z)*(.37+2.35*power*power);
 
-// One short, fading streak at a time. Vary the bearing and wait between passes.
-// Allow the terrain and sky mips to settle behind the loading screen first.
-float sinceFirst = Seconds-16.;
-float passIndex = floor(sinceFirst/43.);
-float age = sinceFirst-43.*passIndex-11.*frac(passIndex*.6743);
-[branch] if (age >= 0. && age < 1.25)
+// One radiant, irregular arrivals and occasional pairs. Keep the first
+// pass in the opening between the trees after streaming settles.
+float pixelAngle = length(fwidth(ray))*.58;
+float elapsedSky = Seconds-16.;
+float groupId = floor(elapsedSky/36.);
+float localTime = elapsedSky-36.*groupId-13.*frac(groupId*.618034);
+float gap = 2.4+4.7*frac(groupId*.41421);
+float companion = step(gap,localTime)*step(frac(groupId*.73205),.38);
+float age = localTime-companion*gap;
+[branch] if (elapsedSky >= 0. && age >= 0. && age < 1.65)
 {
-    float bearing = (Vale ? -.47 : -.012)+6.283185*frac(passIndex*.38197);
-    float pitch = .358+.42*frac(passIndex*.7489);
-    float3 horizontal = float3(cos(bearing),sin(bearing),0.);
-    float3 center = horizontal*cos(pitch)+float3(0,0,sin(pitch));
-    float3 right = float3(-horizontal.y,horizontal.x,0.);
-    float3 down = cross(right,center);
-    float3 track = right*.894427+down*.447214;
-    float along = dot(ray,track)-.29*(age-.62);
-    float across = dot(ray,cross(center,track));
-    float behind = saturate(-along/.118);
-    float taper = 1.-behind;
-    float width = (.00044+.00057*taper);
-    float wake = exp2(-across*across/(width*width))*taper*taper;
-    float head = exp2(-dot(float2(along,across),float2(along,across))*270000.);
-    float fade = smoothstep(0.,.28,age)*(1.-smoothstep(.74,1.25,age));
-    float streak = wake*(1.-smoothstep(0.,.0012,along))+2.55*head;
-    sky += float3(.69,.86,1.)*streak*fade*visibility*step(.90,dot(ray,center));
+    float eventId = 2.*groupId+companion;
+    float3 variation = frac(eventId*float3(.381966,.754878,.56984));
+    float bearing = (Vale ? -.47 : -.012)+2.35*(frac(variation.x+.5)-.5);
+    float pitch = .358+.47*variation.y;
+    float3 center = float3(cos(bearing)*cos(pitch),sin(bearing)*cos(pitch),sin(pitch));
+    float3 radiant = normalize(float3(.35,-.82,.78));
+    float3 planeNormal = normalize(cross(radiant,center));
+    float3 track = cross(planeNormal,center);
+    float forward = dot(ray,center);
+    float along = dot(ray,track)/max(.9,forward);
+    float across = dot(ray,planeNormal);
+    float speed = .43+.32*variation.z;
+    float duration = .89-.32*variation.y-.14*companion;
+
+    // Sample emission when the meteor crossed this point. The flare
+    // lingers briefly in the train after the leading edge burns out.
+    float passage = along/speed+.67*duration;
+    float lag = age-passage;
+    float life = min(age,passage)/duration;
+    float burn = smoothstep(0.,.47,life)*(1.-smoothstep(.72,1.,life));
+    float flare = (life-.67-.09*variation.x)/.067;
+    burn *= (.92+1.7*exp2(-flare*flare))*(1.-.57*variation.z-.25*companion);
+    float tail = max(0.,lag);
+    float front = min(0.,lag)*speed;
+    float d2 = across*across+front*front;
+    // Conserve line energy as the subpixel trail crosses the sample grid.
+    float sigma = sqrt(.00038*.00038+.18*pixelAngle*pixelAngle);
+    float core = (.00038/sigma)*exp2(-d2/(sigma*sigma)-tail*16.);
+    float haze = .062*exp2(-d2/.000013-tail*8.);
+    float3 colour = lerp(float3(1.,.97,.88),float3(.53,.74,1.),saturate(tail*12.));
+    sky += colour*(core+haze)*burn*3.8*visibility*step(.90,forward);
 }
 return Brightness * lerp(sky,globe,mask*.97);
 """

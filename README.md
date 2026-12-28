@@ -328,7 +328,9 @@ grit and patches of loam are projected onto the ground. These projections
 have no collision. The terrain and solid props determine the footing.
 
 At Moonfall and Hearth, clouds obscure stars and a few stars vary in brightness.
-A short meteor crosses the sky from time to time. The lunar surface turns
+Look up over the chapel or village about 16 seconds after entering the map.
+Meteors flare briefly and leave thin, fading trails. A fainter second meteor
+sometimes follows a few seconds later. The lunar surface turns
 slightly inside the disc. Its glow and the directional light brighten and
 dim together. The valley keeps its daylight and story storm.
 
