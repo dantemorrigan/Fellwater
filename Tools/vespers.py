@@ -258,7 +258,7 @@ def bellcote_mist():
     comp.set_material(0,canopy_mist())
     comp.set_cast_shadow(False)
     comp.set_visible_in_ray_tracing(False)
-    comp.set_editor_property('ld_max_draw_distance',8200.)
+    comp.set_cull_distance(8200.)
 
 
 def atmosphere():

@@ -125,7 +125,15 @@ Blackspire.
 | Hearth | 64.7–98.5 | 18.82 ms | 52 / 1003 | 112.6–149.0 |
 | Blackwater | 81.7–89.1 | 14.36 ms | 0 / 1035 | 131.5–140.5 |
 
-- [ ] Profile GPU passes at Hearth Ascent and Moonfall Porch and Copse.
+- [x] Profile GPU passes near the slowest directions with `-TurnReview
+  -NightGPU`. The first capture used native resolution after Unreal reset
+  an unversioned settings file. The 1440p Epic DLSS Quality capture in
+  `Saved/Logs/NightQuality.log` used hardware-only Nanite rasterization.
+  Porch spent 4.34 ms on a single ray-traced shadow pass. Ascent spent
+  7.07 ms on triangle rasterization. Copse improved to 5 late frames,
+  but Porch and Ascent rose to 30 and 58. Retain the default mixed path.
+- [ ] Inspect overlapping shadow casters around Porch and the Nanite
+  clusters visible from Ascent before changing any artwork.
   Sustain 60 rendered FPS through turns and continuous walks at the
   same settings. The slowest turn frame took 18.83 ms with generation off.
   Frame generation raised presentation rate but cost rendering time.
@@ -302,8 +310,12 @@ Blackspire.
   and broken windows. Place the font, damaged pews, votive stand and carved
   altar around a clear central aisle. Add ivy, moss, leaf litter and drifting
   dust in the window light.
-- [ ] Check the knight's scale, collisions and walk from the road to the altar
-  in standalone play.
+- [x] Walk from the road up the six rises and between the pews to the
+  altar in standalone Development at 1600 × 900. The 64 × 180 cm capsule
+  cleared a 210 × 365 cm entrance. The knight stayed grounded through
+  the threshold and the 16 cm chancel step. See `Saved/Logs/VespersReview.log`.
+- [ ] Inspect the smaller return path and the side aisles by hand when
+  reviewing the full village walk at 1440p.
 
 ### Village and high road
 

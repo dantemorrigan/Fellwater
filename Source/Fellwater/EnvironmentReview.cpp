@@ -110,9 +110,27 @@ void FEnvironmentReview::TickTurns(AFellwaterWalker& Walker, APlayerController& 
 		const auto* Var = IConsoleManager::Get().FindConsoleVariable(Name);
 		return Var ? Var->GetFloat() : -1.f;
 	};
-	if (Sweep < 8)
+	const bool bNightGPU = FParse::Param(FCommandLine::Get(), TEXT("NightGPU"));
+	if (bNightGPU && Walker.bHearth && Sweep == 0) { Sweep = 4; }
+	if (bNightGPU && Walker.bMoonfall && Sweep == 0) { Sweep = 2; }
+	if (Sweep < (bNightGPU && Walker.bHearth ? 6 : 8))
 	{
 		const FName View = Walker.ViewTag(Sweep / 2);
+		if (Stage == EStage::Profile)
+		{
+			if (Elapsed < .8) { return; }
+			Player.ConsoleCommand(TEXT("ProfileGPU"));
+			Stage = EStage::WaitProfile;
+			Start = Now;
+			return;
+		}
+		if (Stage == EStage::WaitProfile)
+		{
+			if (Elapsed < 1.) { return; }
+			Sweep += Walker.bMoonfall && Sweep == 2 ? 4 : 2;
+			Stage = EStage::View;
+			return;
+		}
 		if (Stage == EStage::View)
 		{
 			if (!Walker.GoToView(View)) { FPlatformMisc::RequestExit(false); return; }
@@ -131,6 +149,7 @@ void FEnvironmentReview::TickTurns(AFellwaterWalker& Walker, APlayerController& 
 				Read(TEXT("r.NGX.DLSS.Enable")), Read(TEXT("r.ScreenPercentage")), Read(TEXT("r.FidelityFX.FI.Enabled")),
 				Read(TEXT("r.VSync")), Read(TEXT("t.MaxFPS")), Read(TEXT("r.RayTracing.Shadows")));
 			FirstPresent = GRHIPresentCounter;
+			PeakGpuMs = 0.;
 			MinFOV = MaxFOV = Player.PlayerCameraManager->GetFOVAngle();
 			FirstPipeline = PipelineStateCache::GetPSORuntimeCreationStats().TotalPSOCreations;
 			Start = Previous = Now;
@@ -139,6 +158,11 @@ void FEnvironmentReview::TickTurns(AFellwaterWalker& Walker, APlayerController& 
 		}
 		FrameMs.Add((Now - Previous) * 1000.);
 		GpuMs.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		if (bNightGPU && GpuMs.Last() > PeakGpuMs)
+		{
+			PeakGpuMs = GpuMs.Last();
+			PeakView = Player.GetControlRotation();
+		}
 		GameMs.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
 		const float FOV = Player.PlayerCameraManager->GetFOVAngle();
 		MinFOV = FMath::Min(MinFOV, FOV);
@@ -160,6 +184,13 @@ void FEnvironmentReview::TickTurns(AFellwaterWalker& Walker, APlayerController& 
 		FrameMs.Reset();
 		GpuMs.Reset();
 		GameMs.Reset();
+		if (bNightGPU)
+		{
+			Player.SetControlRotation(PeakView);
+			Stage = EStage::Profile;
+			Start = Now;
+			return;
+		}
 		++Sweep;
 		Stage = EStage::View;
 		return;
@@ -233,7 +264,7 @@ void FEnvironmentReview::TickTurns(AFellwaterWalker& Walker, APlayerController& 
 		}
 		return;
 	}
-	if (Walker.bBlackwater)
+	if (Walker.bBlackwater || (bNightGPU && Walker.bHearth))
 	{
 		if (bDisplay)
 		{

@@ -266,6 +266,15 @@ For an older Hearth level without the chapel, run `Tools/vespers.py` in
 the editor after the village weather and planting passes. Inspect and save
 the level. The installer stops if it finds an existing chapel.
 
+For a scale and collision check, launch the Development Editor executable
+with the project path followed by
+`/Game/Hearth/Hearth -game -windowed -ResX=1600 -ResY=900 -ForceRes -VespersReview`.
+This starts on the road, walks the knight to the altar and exits. The log
+records capsule dimensions, arch clearance and airborne frames. The six
+`Vespers*.png` views in `Saved/Screenshots` include the approach, doorway,
+nave and altar. The playable door opening is 2.10 m wide and approximately
+3.65 m high at its apex. The cross rises 13.03 m above the threshold.
+
 Twelve overlapping banks of blue-black smoke roll around the towers
 and spill down the approach. The material samples Unreal's built-in
 `T_VolumeNoiseShape128` at two scales and takes smaller steps along
@@ -887,6 +896,14 @@ game frames per second, `presents` includes generated frames and `late`
 counts game frames taking longer than 16.67 ms. Loading and screenshots
 are outside these samples. The check also draws the sword in Blackwater
 and walks up to Croft 04 in Hearth.
+
+For a shorter GPU profile, use the same executable with
+`/Game/Moonfall/Moonfall -game -windowed -ResX=2560 -ResY=1440 -ForceRes -TurnReview -NightGPU -log=NightGPU.log`
+after applying Epic and DLSS Quality in the menu. Omit `-DisplayReview`.
+The camera visits Porch, Copse and Hearth Ascent with frame generation
+off. After each turn it returns near the slowest sampled direction and
+runs Unreal's `ProfileGPU`. Look for `TurnReview:` in the log to verify
+the resolution, preset, DLSS state and frame limit before comparing runs.
 
 For timing, append `-FellProfile -NoVSync -NoScreenMessages` to the game
 command. Close the editor first on a 16 GB machine. Each view has a warm-up

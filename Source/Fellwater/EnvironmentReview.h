@@ -13,10 +13,12 @@ struct FEnvironmentReview
 	uint32 FirstPipeline = 0;
 	double Previous = 0.;
 	float MinFOV = 0.f, MaxFOV = 0.f;
+	double PeakGpuMs = 0.;
+	FRotator PeakView = FRotator::ZeroRotator;
 	FRotator Facing = FRotator::ZeroRotator;
 	TArray<double> FrameMs, GpuMs, GameMs;
 
-	enum class EStage { View, Sky, Walk, Ground, Detail, Travel, Settle, Turn };
+	enum class EStage { View, Sky, Walk, Ground, Detail, Travel, Settle, Turn, Profile, WaitProfile };
 	EStage Stage = EStage::View;
 	double Start = 0.;
 	int32 Frames = 0;
