@@ -10,6 +10,24 @@ hardware ray-traced sun shadows, Sky Atmosphere, volumetric clouds and a Single
 Layer Water material. The stream uses flowing normal maps, refraction and
 screen-space reflections. Its bed and banks are part of the terrain collision.
 
+## Windows playtest
+
+Download all numbered **Fellwater-0.8.0-Win64.7z** parts from the
+[private playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.8.0-playtest.1)
+into one folder. Open the **.001** file in 7-Zip and extract the whole
+archive. Allow about 7 GB for both the downloads and extracted files.
+Launch **Windows/Fellwater.exe** and wait for **Preparing Graphics**.
+If Windows reports a missing Visual C++ runtime, use the bundled
+`Windows/Engine/Extras/Redist/en-us/vc_redist.x64.exe`.
+The source archives on GitHub
+are for developers. The playtest runs without an Unreal installation.
+
+Choose **Start Demo** for the story or **Free Exploration** for any of
+the four maps. Try **Settings** before and during play. DLSS, Reflex,
+FSR and frame generation depend on GPU, driver and Windows support.
+Please report the map, GPU, driver, resolution, graphics settings and
+steps to reproduce any issue. Keep this build within the test group.
+
 ## Get the project
 
 The private `main` branch contains the UE 5.9 project and editable art.
@@ -1445,4 +1463,4 @@ No character, animation or weapon files from either game are included.
 
 Use the local assets under the terms of the original acquisitions. Keep the
 project private and check the applicable licences before redistributing
-any source assets. The project has no packaged build.
+any source assets. The private Windows package contains cooked game content.

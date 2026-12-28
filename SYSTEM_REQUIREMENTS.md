@@ -26,7 +26,13 @@ Nanite and hardware DXR support. A keyboard and mouse or an XInput gamepad
 can control the game. The GPU models are performance estimates. The VRAM
 figures identify those models and do not define a hard launch threshold.
 
-## What the current build needs
+## Windows playtest
+
+The [packaged demo](README.md#windows-playtest) includes the game runtime
+and graphics plugins. Use Windows x64 and a DX12 GPU with current drivers.
+The performance figures below come from development sessions.
+
+## Running from source
 
 Install Unreal Engine 5.9 and its Windows prerequisites separately. The
 [Play launcher](Play%20Fellwater.cmd) uses the prebuilt Win64 editor modules.
@@ -39,7 +45,7 @@ running either launcher. Extra memory helps during compilation and map changes.
 The project directory measured about 14.3 GiB with local development files,
 including 6.5 GiB of content. The disk budgets allow for cache growth and
 temporary files. Unreal's shared Zen cache may be on a different drive.
-Engine installation space is additional. A packaged game's size is unknown.
+Engine installation space is additional.
 
 ## Evidence and remaining checks
 

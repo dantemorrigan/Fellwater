@@ -944,4 +944,12 @@ of the wall. Check the release timing of RT, the weight of the RB return
 cut and the visibility of both feet while looking down. Compare a head-on
 execution at about a metre with an approach from the side. An out-of-reach
 attempt should leave both characters free of automatic alignment.
-External publication remains out of scope.
+## Windows playtest · 0.8.0
+
+The private GitHub playtest covers the existing meadow-to-chapel story,
+four exploration maps and graphics settings. The Win64 Shipping build
+reached the meadow with DLSS Quality, FSR 2x frame generation and Reflex On
+selected. The pause menu retained those choices. Ask testers to finish the
+story, revisit the settings after restarting and report hardware-specific
+issues with upscaling and frame generation. Public distribution remains
+out of scope pending the asset rights checks in the README.
