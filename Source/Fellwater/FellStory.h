@@ -1,0 +1,56 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "FellSword.h"
+
+class FFellStorm;
+class FFellCubeAudio;
+class FFellChapel;
+class FFellFinale;
+class AFellCombatHUD;
+
+class FFellStory
+{
+public:
+	explicit FFellStory(AFellwaterWalker& Owner);
+	FSwordInput Tick(APlayerController& Pad, float Dt);
+	void Camera(FMinimalViewInfo& View) const;
+	void GuidePickup(FTransform& Grip) const;
+	void AlignBody(FTransform& Base) const;
+	void Pose(const FTransform& Base, FTransform& Right, FTransform& Left);
+	bool Draw(AFellCombatHUD& Hud, int32 Width, int32 Height) const;
+	bool Ended() const { return End >= 0; }
+
+private:
+	void Valley(APlayerController& Pad, float Dt, bool Use);
+	void Moonfall(APlayerController& Pad, float Dt, bool Use, FSwordInput& Input);
+	bool Near(FVector Point, double Reach) const;
+	void Focus(FVector Point, double Alpha);
+	void Stop();
+	void Review(APlayerController& Pad, float Dt);
+	FKey Release;
+	TSet<FName> Frames;
+	TSharedPtr<struct FFellMeadowReview> MeadowReview;
+
+	AFellwaterWalker& Knight;
+	TSharedPtr<FFellStorm> Storm;
+	TSharedPtr<FFellCubeAudio> CubeAudio;
+	TWeakObjectPtr<UStaticMeshComponent> Veil;
+	TWeakObjectPtr<class UMaterialInstanceDynamic> EdgeMist, Gloom;
+	void UpdateMist();
+	TSharedPtr<FFellChapel> House;
+	TSharedPtr<FFellFinale> Finale;
+	FText Hint;
+	FRotator Spin = FRotator(-15,115,0);
+	FRotator Entry;
+	FVector Start;
+	float Age = 0, Weather = -1, Inspect = -1, Burn = -1;
+	float StarHold = 0;
+	float Steel = -1, Flame = -1, End = -1;
+	bool bDoorOpened = false, bWasPushing = false;
+	double Execution = -1;
+	bool bDoorShot = false;
+	bool bScene = false, bTravel = false, bReview = false;
+	int32 Step = 0;
+	float Wait = 0;
+};

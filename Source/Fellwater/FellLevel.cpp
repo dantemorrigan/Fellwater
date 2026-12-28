@@ -1,0 +1,30 @@
+#include "FellLevel.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+
+bool FellLevel::IsMoonfall(const UWorld* World)
+{
+	// Strip the editor instance prefix so Play In Editor uses the same entry as standalone.
+	return UGameplayStatics::GetCurrentLevelName(World, true) == TEXT("Moonfall");
+}
+
+bool FellLevel::IsHearth(const UWorld* World)
+{
+	return UGameplayStatics::GetCurrentLevelName(World, true) == TEXT("Hearth");
+}
+
+bool FellLevel::IsBlackwater(const UWorld* World)
+{
+	return UGameplayStatics::GetCurrentLevelName(World, true) == TEXT("Blackwater");
+}
+
+bool FellLevel::IsTerrain(const UStaticMeshComponent* Mesh)
+{
+	if (!Mesh || !Mesh->GetStaticMesh()) { return false; }
+	const FName Name = Mesh->GetStaticMesh()->GetFName();
+	return Name == TEXT("SM_Dale") || Name == TEXT("SM_DaleCrater") || Name == TEXT("SM_Moonfall")
+		|| Name == TEXT("SM_HearthVale") || Name == TEXT("SM_Blackwater");
+}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="120" viewBox="0 0 720 120">
+  <defs>
+    <linearGradient id="smoke">
+      <stop offset="0" stop-color="#090c0d" stop-opacity="0"/>
+      <stop offset=".18" stop-color="#090c0d" stop-opacity=".96"/>
+      <stop offset=".5" stop-color="#090c0d" stop-opacity=".95"/>
+      <stop offset=".82" stop-color="#090c0d" stop-opacity=".96"/>
+      <stop offset="1" stop-color="#090c0d" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gold">
+      <stop offset="0" stop-color="#d9af79" stop-opacity="0"/>
+      <stop offset=".31" stop-color="#d9af79" stop-opacity=".7"/>
+      <stop offset=".5" stop-color="#f9e3b3"/>
+      <stop offset=".69" stop-color="#d9af79" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#d9af79" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#smoke)" d="M2 25 L111 20 L323 20 L547 19 L711 25 L645 33 L720 38 L653 44 L708 47 L671 54
+    L717 63 L665 70 L703 76 L633 80 L713 96 L609 101 L357 99 L183 101 L3 96 L79 88 L6 78 L57 70 L16 60
+    L72 52 L0 43 L81 36 Z"/>
+  <path fill="url(#gold)" d="M31 23 Q367 14 689 23 L358 21 Z M31 97 Q367 106 689 97 L364 99 Z
+    M146 13 L260 15 L212 16 Z M574 13 L460 15 L508 16 Z M138 107 L288 105 L214 108 Z M582 107 L432 105 L506 108 Z"/>
+</svg>

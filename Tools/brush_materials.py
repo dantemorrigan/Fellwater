@@ -1,0 +1,165 @@
+"""Add player contact to the existing Fellwater materials in Unreal Editor."""
+from pathlib import Path
+
+import unreal as u
+from breeze import WIND, TREE, PINES, FROST, _load, _save, assets, graph
+
+# Frostscape already reads two collections (wind and seasons), Unreal's limit.
+# Append to the wind collection without disturbing any existing parameter IDs.
+PARAMS = ('Boots', 'Stride', 'Trail', 'Motion')
+LABEL = 'Fellwater | Brush contact'
+OUTPUT = 'Fellwater | Wind and contact'
+SHADER = Path(__file__).with_name('brush_contact.hlsl')
+PLANTS = '/Game/Materials/Masters/M_FoliageCustomWind'
+FROST_MASTER = FROST + '/Materials/MasterMaterials/'
+MW_MASTER = '/Game/MWLandscapeAutoMaterial/Materials/MASTER/MTL_MWAM_CoverFoliage_MASTER'
+SPRUCE = PINES + '/MasterMaterials/MA_Summer'
+
+# Use local height for anchoring and world height for the amount of flattening.
+# Upside-down ivy has positive local height and a negative instance Z scale.
+HERBS = """
+float anchor = smoothstep(0.2, 15.0, ModelPoint.z);
+float rise = max(0.0, offset.z + 1.5);
+float flex = anchor * (0.64 + 0.36*smoothstep(12.0,58.0,ModelPoint.z));
+float push = min(34.0, 4.0 + 0.85*rise);
+float down = min(0.75*rise, 30.0)*pressure;
+bend = float3(away*push + travel*4.5, 19.0*shoulder - down - min(rise*0.1,6.0)) * flex;
+"""
+CANOPY = """
+float reach = length(ModelPoint.xy);
+float anchor = ANCHOR;
+float lift = 24.0*shoulder - 13.0*pressure - 3.5;
+bend = float3(away*29.0 + travel*5.5, lift) * anchor;
+"""
+# Trunk material includes the first forks. Keep the central wood aligned
+# with the fitted collision, while tips yield more than inner branches.
+OAK = CANOPY.replace('ANCHOR', 'smoothstep(22.0, 100.0, reach)')
+PINE = CANOPY.replace('ANCHOR', 'smoothstep(16.0, 62.0, reach)*smoothstep(0.0, 24.0, ModelPoint.z)')
+TWIG = """
+float contact = 1.0 - smoothstep(6.0,30.0,offset.z);
+float relief = clamp(offset.z + 1.0, 0.0, 6.0);
+bend = float3(away*(11.0-8.0*contact) + travel*2.0, shoulder*8.0 - relief*0.68*pressure);
+"""
+MOSS = """
+float tips = smoothstep(0.0, 12.0, ModelPoint.z);
+bend = float3(away*2.5, -min(4.0,max(0.0,offset.z)*0.5)*pressure + shoulder*2.0)*tips;
+"""
+
+
+def wind_collection():
+    wind = _load(WIND)
+    existing = list(wind.get_editor_property('vector_parameters'))
+    names = {str(p.get_editor_property('parameter_name')) for p in existing}
+    for name in PARAMS:
+        if 'Brush'+name not in names:
+            v = u.CollectionVectorParameter()
+            v.set_editor_property('parameter_name', 'Brush'+name)
+            existing.append(v)
+    if len(existing) > len(names):
+        wind.set_editor_property('vector_parameters', existing)
+        _save(wind)
+    return wind
+
+
+def contact_node(mat, wind, code, x, y):
+    def node(cls, dx, dy, **props):
+        expr = graph.create_material_expression(mat, cls, x+dx, y+dy)
+        for key,value in props.items():
+            expr.set_editor_property(key,value)
+        return expr
+
+    inputs = {
+        'PointWS': node(u.MaterialExpressionWorldPosition, -530, 0,
+                        world_position_shader_offset=u.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS),
+        'ModelPoint': node(u.MaterialExpressionPreSkinnedPosition, -530, 164)
+    }
+    for i,name in enumerate(PARAMS):
+        inputs[name] = node(u.MaterialExpressionCollectionParameter, -530, 310+146*i,
+                            collection=wind, parameter_name='Brush'+name)
+    pins = []
+    for key in inputs:
+        pin = u.CustomInput()
+        pin.set_editor_property('input_name', key)
+        pins.append(pin)
+    response = node(u.MaterialExpressionCustom, -204, 0, inputs=pins, code=code,
+                    description=LABEL, output_type=u.CustomMaterialOutputType.CMOT_FLOAT3)
+    for pin, source in inputs.items():
+        link(source, '', response, pin)
+    return response
+
+
+def link(src, output, dst, pin):
+    if not graph.connect_material_expressions(src, output, dst, pin):
+        raise RuntimeError(f'Cannot wire {src.get_name()}.{output} to {dst.get_name()}.{pin}')
+
+
+def install(mat, wind, body, radius):
+    code = SHADER.read_text().replace('RESPONSE', body).replace('RADIUS', str(float(radius)))
+    wpo = u.MaterialProperty.MP_WORLD_POSITION_OFFSET
+    attributes = mat.get_editor_property('use_material_attributes')
+    if attributes:
+        # Both Frostscape masters assign wind in the first override of this node.
+        target = u.find_object(mat, 'MaterialExpressionSetMaterialAttributes_0')
+        inputs = graph.get_inputs_for_material_expression(mat,target)
+        old = inputs[1]
+        output = graph.get_input_node_output_names_for_material_expression(target)[1]
+        pin = graph.get_material_expression_input_names(target)[1]
+    else:
+        old = graph.get_material_property_input_node(mat,wpo)
+        output = graph.get_material_property_input_node_output_name(mat,wpo) if old else ''
+    if old and old.get_editor_property('desc') == OUTPUT:
+        node = graph.get_inputs_for_material_expression(mat,old)[1]
+        if node.get_editor_property('description') != LABEL:
+            raise RuntimeError('Unexpected contact input in '+mat.get_name())
+        if node.get_editor_property('code') == code:
+            return
+        node.set_editor_property('code',code)
+    else:
+        x = old.get_editor_property('material_expression_editor_x') + 380 if old else -400
+        y = old.get_editor_property('material_expression_editor_y') if old else 1420
+        brush = contact_node(mat,wind,code,x-240,y+390)
+        combined = graph.create_material_expression(mat,u.MaterialExpressionAdd,x,y)
+        combined.set_editor_property('desc',OUTPUT)
+        if old:
+            link(old,output,combined,'A')
+        else:
+            combined.set_editor_property('const_a',0.)
+        link(brush,'',combined,'B')
+        if attributes:
+            link(combined,'',target,pin)
+        elif not graph.connect_material_property(combined,'',wpo):
+            raise RuntimeError('Could not update '+mat.get_name())
+    if mat.get_editor_property('max_world_position_offset_displacement') < 48.:
+        mat.set_editor_property('max_world_position_offset_displacement',48.)
+    graph.recompile_material(mat)
+    _save(mat)
+
+
+def ground_detail(wind, name, master, body, instances):
+    # The original parents also shade rigid cliffs, logs and stonework.
+    path = '/Game/Dale/Contact/M_'+name
+    mat = _load(path) if assets.does_asset_exist(path) else assets.duplicate_asset('/Game/Materials/Masters/'+master,path)
+    install(mat,wind,body,63.)
+    for suffix in instances:
+        mi = _load('/Game/Megascans/'+suffix)
+        if mi.get_editor_property('parent') != mat:
+            graph.set_material_instance_parent(mi,mat)
+            graph.update_material_instance(mi)
+            _save(mi)
+
+
+def apply():
+    wind = wind_collection()
+    for path in [TREE+'Branches', TREE+'Leaves', TREE+'Trunk','/Game/Hearth/M_OakCanopy']:
+        install(_load(path),wind,OAK,104.)
+    install(_load(SPRUCE),wind,PINE,95.)
+    for path in [FROST_MASTER+'M_Foliage', FROST_MASTER+'M_Snow', PLANTS, MW_MASTER]:
+        install(_load(path),wind,HERBS,78.)
+    ground_detail(wind,'WoodlandTwigs','M_StandardMaster',TWIG,
+                  ['3D_Assets/Branch/MI_Branch','3D_Plants/DeadBranches/MI_DeadBranches'])
+    ground_detail(wind,'SoftMoss','M_BlendMaster',MOSS,
+                  ['3D_Assets/IcelandicMossClusters/MI_IcelandicMossClusters'])
+
+
+if __name__ == '__main__':
+    apply()

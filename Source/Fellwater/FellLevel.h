@@ -1,0 +1,19 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UStaticMeshComponent;
+class UWorld;
+
+namespace FellLevel
+{
+	inline constexpr const TCHAR* Valley = TEXT("/Game/Dale/Fellwater");
+	inline constexpr const TCHAR* Chapel = TEXT("/Game/Moonfall/Moonfall");
+	inline constexpr const TCHAR* Hearth = TEXT("/Game/Hearth/Hearth");
+	inline constexpr const TCHAR* Blackwater = TEXT("/Game/Blackwater/Blackwater");
+
+	bool IsHearth(const UWorld* World);
+	bool IsBlackwater(const UWorld* World);
+	bool IsMoonfall(const UWorld* World);
+	bool IsTerrain(const UStaticMeshComponent* Mesh);
+}

@@ -1,0 +1,783 @@
+# Fellwater
+
+The goal is a playable first-person UE 5.9 valley with a swordsman as the
+player character, based on three supplied reference views, and a duel
+against the masked wight from the supplied character illustration.
+The second location is Moonfall Chapel, a moonlit forest ascent with
+an empty trail and a walkable stone building, accessible from the title.
+The frame-rate target is approximately 60 FPS at 2560 × 1440
+on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
+
+## Private development
+
+- Keep the UE project and editable assets on private `main` with Git LFS.
+- [ ] Package the Windows demo after the remaining features are complete.
+  Verify launch without Unreal Editor and access to all four maps.
+
+## Plant contact and solid scenery
+
+- [x] Inspect the four saved maps, fit 39 convex hulls to 12 scenery scans
+  and follow the measured trunks of five tree meshes with 12 capsule sections.
+  Keep the chapel and village openings on the existing building collision.
+- [x] Enable blocking for wood, stone and roots in play. Separate loose
+  stones at least 30 cm across from the small gravel in shared batches.
+- [x] Add local plant deformation to the wind materials, including grass
+  streamed around the player. Use the path of the boots, shoulder height
+  and motion to compress, part and lift the nearby foliage.
+- [x] Place a young oak over the hawthorn near the brook and longer ivy
+  beneath the first fallen fir. Add contact rustles and short-lived leaves
+  or needles emitted from the affected cluster.
+- [x] Check four maps in Development at 1600 × 900. All 43,568 tested
+  solid instances blocked the player, the material checks covered 553,280
+  plant instances and all 16 viewpoint starts were clear. Of 714 sampled
+  sweeps, 478 hit the target (291 walkable) and 236 were masked by
+  intervening geometry or an initial overlap. No unobstructed sweep missed.
+  Moonfall, Hearth and Blackwater walks finished grounded. Brushing ivy
+  released three leaves. See `Saved/Logs/BrushPlay.log`.
+- [x] Allow the valley review to start on a walkable embankment after
+  the original ground check rejected it. On the follow-up walk the shrubs
+  and oak shed 13 leaves, the trunk stopped the player without overlap
+  and the boulder supported the landing. See `Saved/Logs/BrushWalk.log`.
+- [ ] Walk the off-trail slopes and inspect contact at steep rock seams,
+  above the brook after the storm and under low branches while running.
+  Check leaf sampling on cooked meshes when packaging is available.
+
+## Loading and PC requirements
+
+- [x] Fill the local WindowsEditor cache for the four maps and assets
+  referenced by path. The first pass processed 606 project packages and
+  compiled 4,025 shaders with three workers. The commandlet took 7 min 42 s
+  with no reported warnings or errors. The second pass after material edits
+  processed 609 packages and compiled 2,477 shaders in 5 min 42 s, also
+  with no warnings or errors. See `Saved/Logs/PrepareGameCache.log`.
+- [x] Show project package and shader batch progress in the launcher.
+  Use the existing gold star, ripples and lettering for the in-game overlay.
+  Display the remaining queue when available and animate uncounted stages.
+  The second cache pass reported three shader batches, 261 queue changes
+  and a successful four-map check before the window showed **Ready to play**.
+- [x] Draw the three other route cameras under the loading overlay, then
+  wait for streaming, shader jobs and pipeline creation to settle at spawn.
+  Restore the normal upload budget and streaming schedule before movement.
+  Prepare the wight mesh and effects on the two free-play duel maps.
+- [x] Document [minimum and recommended PC targets](SYSTEM_REQUIREMENTS.md)
+  for 1080p at 30 FPS and 1440p at 60 FPS, keeping the graphics preset intact.
+- [ ] Check both proposed systems on all four maps, including the wooded
+  Hearth ascent, storm and chapel fight. Record frame times, peak RAM and
+  VRAM, first launch and repeat loading. Only the RTX 3080 PC has local data.
+- [ ] Measure the installed size and repeat the hardware check when a
+  packaged Windows build is available.
+
+## Controls guide
+
+- [x] Connect highlighted inputs to their actions with gold leader lines.
+  Group movement keys, viewpoints and pause inputs on shared branches.
+- [x] Add Keyboard and Gamepad diagrams to Settings at the title and in pause.
+  Keep pending settings when the player returns from the guide.
+- [x] Verify the keyboard diagram and return to Settings in game at 1600 × 900.
+- [x] Verify the Gamepad diagram and centered shoulder labels at 1600 × 900
+  using simulated D-pad input. Tabs require a click or navigation input.
+
+## Valley, chapel and village lighting
+
+- [x] Use Blackwater Wood as the reference for foliage, contact shadows,
+  wet surfaces and moving mist. Retain daylight and the storm in Fellwater
+  and moonlight on the two night routes. Keep the three frame limits under
+  player control.
+- [x] Place 164 decorative instances by the beck, 149 around Moonfall and
+  210 in Hearth, including 37 ivy trails on five cottages. Leave these
+  details out of the initial collision pass. Add a Rainwash material for
+  each route. The later plant contact pass covers the solid scenery.
+- [x] Save the maps in Unreal Editor. Verify the three opening views,
+  ground detail and walking in one 2560 × 1440 Development session.
+  Fellwater, Moonfall and Hearth showed 11, 15 and 35 drifting fog banks.
+  Walks covered 194, 197 and 194 cm respectively and finished grounded.
+  Opening samples ran at 57.8, 52.1 and 55.1 FPS over about 2.5 seconds
+  each. See `Saved/Logs/WeatherPlay.log`. The samples precede the distant
+  window and foliage adjustments in Hearth.
+- [x] Move the spruce away from Croft 09, keep the near window bars and
+  remove their 896 triangles from the distant LOD. Adjust glass emission by
+  distance and angle. Apply a local distance fade to leaf colour and
+  transmitted light on 4,623 oak instances. Update all three menu previews.
+- [x] Compare three 1440p captures of the overlook one second apart. All
+  four windows on Croft 09 remain lit in each capture. The final village,
+  ascent and gate samples measured 54.2, 47.0 and 55.2 FPS. Both 241 cm
+  walks finished grounded. See `Saved/Logs/GlassPlay.log`.
+- [ ] Check the glass while moving past the mesh LOD transition and during
+  a slow camera pan. Three still frames only sample the fixed viewpoint.
+- [ ] Assess the change from sunlight to storm during story play, inspect
+  the chapel from the porch and check the full climb for frame pacing.
+  Short opening samples do not establish sustained 60 FPS.
+
+## Blackwater Wood
+
+- [x] Create the fourth map for Free Exploration. Keep the walking camera,
+  with no visible character, encounter, crosshair or present-day objects.
+- [x] Set four viewpoints along the wet trail. Place two fallen trees, moss,
+  hanging ivy, roots, ferns, gravel and leaf litter. Add moving cloud cover,
+  canopy wind, leaf drift, 15 local fog banks and a cool dusk grade.
+- [x] Build the Development Editor module with a four-part walking benchmark.
+  Target 60 FPS at 2560 × 1440 on the RTX 3080 with native shading quality.
+- [x] Complete the 59 m route in four walks with camera turns at native
+  2560 × 1440 with DXR shadows. Without a cap, section averages ranged from
+  55.62 to 72.93 FPS and the lowest section 1% low was 45.73 FPS.
+- [x] Record the original 30 FPS baseline through the Free Exploration
+  menu. All four sections averaged 30.00 FPS, with
+  901 frames total, no frames over 35 ms, no airborne frames and all four
+  end points reached. See `Saved/Profiling/Blackwater30.csv`,
+  `Saved/Profiling/BlackwaterOpen.csv` and `Saved/Logs/BlackwaterFinal.log`.
+- [x] Raise the forest cap to 60 FPS, respect lower user limits and
+  restore the global limit on exit. Keep native resolution and DXR shadows.
+  Save the Nanite usage flag on both wet root materials and set it on import.
+- [x] Measure the 60 FPS cap on the RTX 3080. The first pass reached all
+  four targets in 1,784 timed frames. The menu-to-play transition took
+  3.22 s. See `Saved/Logs/BlackwaterWarm.log`. After the material edits
+  the same transition took 3.35 s, including 2.68 s of warm-up. No root
+  material warnings recurred. Unreal created 394 graphics/compute pipelines
+  during forest warm-up and zero more during the review. No timed frame
+  exceeded 35 ms. The texture pool stayed at 4,096 MiB and the temporary
+  upload budget returned to 50 MiB.
+- [x] Clear the Ridge approach from (54, 1.35) to (59, −0.60) metres.
+  The 1440p walker stopped at X = 58.10 m and timed out after 12 s.
+  That leg stays excluded from the walking average in the report based
+  on `Saved/Profiling/Blackwater.csv`. Move the obstructing mossy log onto
+  the bank and retain its collision. The targeted 1600 × 900 walk finished
+  grounded at (58.92, −0.57) m, within 9 cm of the original destination.
+  See `Saved/Logs/RidgeClearance.log` and `Saved/Logs/BrushWalk.log`.
+- [ ] Review the damp shadows, silhouettes against the fog, the transition
+  from the windfall to the high trail and the depth of the distant ridge
+  by eye. Check off-trail collisions and longer sessions separately. A
+  visual comparison with Alan Wake 2 remains subjective.
+
+## Trails and night lighting
+
+- [x] Add local soil, leaf and stone layers to all three terrain meshes.
+  Bring in three Poly Haven scans with tile padding for Real-ESRGAN x4plus.
+  Keep the original DirectX normals and mask data.
+- [x] Save 25 ground decals in the valley, 20 at Moonfall and 36 in Hearth.
+  Fit 2,125 small stones and 696 tufts and herbs to the banks and verges
+  in the original planting pass. Preserve the storm crater and the original daylight.
+- [x] Add sparse twinkling, occasional meteors and a slow change in the lunar
+  disc, halo and directional light to both night locations.
+- [x] Check all three maps in one 2560 × 1440 standalone session. Each
+  walk covered 196 cm and ended grounded. The 2.5 s opening samples ran at
+  69.5 FPS in the valley, 55.4 at the chapel and 60.2 in the village.
+  See `Saved/Logs/EnvironmentReview.log`.
+- [x] Fade ground projections on steep rock faces and give the first meteor
+  time to clear startup loading. The night follow-up captured it over both
+  maps at 16.6 seconds. Directional intensity varied from 4.04 to 4.25 lux
+  in the chapel sample and 4.29 to 4.50 in Hearth. Opening samples ran at
+  56.1 and 60.5 FPS. See `Saved/Logs/NightPass.log` and the two
+  `*Firmament.png` views in `Saved/Screenshots`.
+- [ ] Review frame pacing from the chapel trailhead to the porch and
+  inspect the change to distant turf while climbing towards Blackspire.
+
+## Hearth Vale exploration
+
+- [x] Add a separate title destination with no inhabitants or encounters.
+- [x] Place the village, upper road and castle exterior on one terrain mesh.
+- [x] Keep the building sources editable and reuse the enhanced surface library.
+- [x] Adjust moonlight, windows and rock ledges after the first in-game review.
+- [x] Check movement and ground contact at the village and on the ascent
+  at 2560 × 1440. Both short walks passed.
+- [x] Extend planting onto the slopes, add wind to distant turf and animate
+  32 local mist banks. Check the village, ascent and gate at 1440p.
+- [x] Reduce distant shimmer and compare two fixed village views one second apart.
+- [x] Replace the old keep with the 831,668-triangle Blackspire exterior,
+  carved openings, a wrought gate and separate stone and trim materials.
+- [x] Place woodland belts along the switchbacks with persistent crown meshes.
+- [x] Add 498 young oaks and 153 mossy rocks inside the bends. Keep the
+  original ground colour and limit distant tuft shading to the inner hill.
+- [x] Add moving black-blue smoke with depth clipping at the fortress and
+  on the approach. Check both slopes for bright green patches in play.
+- [x] Shape 12 overlapping billows with softer edges and thinner smoke
+  across the upper towers. Check the view from the village, ascent and gate.
+  Before the outer woods, short samples at 2560 × 1440 measured 64, 52 and 57 FPS.
+- [x] Extend mixed woodland across the side ridges and outer saddles. Bring
+  scrub and young trees up to the margins of the high road. The distant
+  treeline held across two fixed village captures one second apart. Short
+  walks at the village and ascent stayed grounded. Standalone samples at
+  2560 × 1440 measured 62 FPS at the village, 48 on the climb and 57 at the gate.
+- [ ] Recover the remaining frame time on the wooded approach while retaining
+  distant coverage. Inspect the ground between the bends during movement.
+- [ ] Check individual arch edges and shaded buttresses at walking distance.
+  The FBX importer reported some near-zero tangents and binormals.
+- [ ] Review the vegetation transitions during camera turns and vary the
+  repeated croft silhouettes.
+- [ ] Walk the full route to the gate and review frame pacing at 1440p.
+
+## Articulated hands
+
+- [x] Fit the leather lining to a human hand and keep the overlapping
+  plates rigid. Share the gauntlet across the story and combat scenes.
+- [x] Add four metacarpals, constrained finger controls, five IK targets
+  in the Blender workshop and two corrective shapes. Save 20 reusable
+  poses with previews in `ArtSource/Knight/Cast.blend`.
+- [x] Fit each finger to the two sword grip radii, cube edges and moving
+  door plane. New objects need an authored pose and contact surface.
+- [x] Use the supplied recordings to time the overhand lift, torch return
+  and door press. Move the held cube and wrist together while breathing.
+  Let the open fingers relax independently after release.
+- [x] Run `-HandReview` at 1600 × 900 through pickup, gaze activation,
+  sword, fire transfer and initial door movement. Before the final thumb
+  trim, the pickup sampled a 0.13 mm gap before GPU morphs. The wrist
+  moved 0.00 mm relative to the held cube and the free palm travelled
+  1.81 cm vertically. See `Saved/Logs/HandReview.log`.
+- [x] Shorten the thumb tip and its plate by 3 mm. Move the IK target
+  and both contact samples with the leather. The FBX importer reports a
+  bind pose warning but loads all 21 bones and both corrective shapes.
+- [x] Check the trimmed glove in Moonfall with the sword sheathed.
+  Raising, charging, lowering and walking passed. The wrist travelled
+  4.00 cm sideways and 3.48 cm vertically while walking. See
+  `Saved/Logs/ThumbClearance.log` and `Saved/Screenshots/ThumbHiltWalk.png`.
+- [x] Refit the fifteen finger plates in Blender, seat eleven brass rivets
+  and turn the three thumb segments onto the back of the glove. Check
+  the open palm, box grip and door press in the pose workshop.
+- [x] Run the refitted gauntlet through cube pickup, sword, fire transfer
+  and door pressure at 1600 × 900. The sampled pickup gap was 0.37 mm.
+  See `Saved/Logs/FingerPlateReview.log` and `Saved/Screenshots/PlateDoorPress.png`.
+- [x] Rebuild the three thumb plates with overlapping edges and a rounded
+  cap. Smooth the leather at the joint and inspect the box grip, open
+  hand and door press in Blender.
+- [x] Narrow the exposed thumb and cap by up to 19%, shorten the tip
+  by another 5 mm and adjust the contact samples and workshop IK target.
+  Key a lower, relaxed thumb after frame 382 in the cube pickup action.
+  See `Saved/Screenshots/SlimThumbPose.png`.
+- [x] Keep the reviewed thumb proportions. The final hand review reached
+  the door after pickup, gaze activation, sword and fire transfer. The
+  sampled pickup gap remained 0.37 mm. See `Saved/Logs/SlimThumbReview.log`.
+- [ ] Review the new thumb at the cube bevel and the hilt on a physical
+  controller. Check the wrist when changing direction quickly.
+
+## Story demo 0.8.0
+
+- [x] Connect both maps through the meadow awakening, storm, star inspection
+  and transition to Moonfall. Keep free exploration on the title menu.
+- [x] Gate the chapel encounter on obtaining the sword and lighting the torch.
+  Use the paired execution for the scripted ending.
+- [x] Add controller prompts, XInput motor cues and the title return action.
+- [x] Author the replaceable wall brand and mirror in Blender and integrate
+  the atmospheric effects in the real-time renderer.
+- [x] Keep the hands below frame during both awakenings. Add black mist,
+  pressure-driven door movement and sword stow before the end card.
+- [x] Gate presentation of the opening view on render and streaming readiness.
+- [x] Replace the strike marker with a shaped stream bed and water surface,
+  update collision and tie local rain spray and ripples to drop contacts.
+- [x] Stage both wake-ups, fit the two hands to a shared sword grip,
+  start the execution earlier and add 8K colour detail to the wight.
+- [x] Restyle title and pause menus, settings, loading, story and combat
+  prompts and the end card with scalable type and distinct key labels.
+- [x] Constrain the pickup and first reverse draw to the porch side of
+  the wall. Extend the paired finisher through a resisted thrust, sustained
+  contact and extraction with timed blood, audio and motor responses.
+- [x] Run the development story route at 1280 × 720. Check the new
+  straight-on pickup with a guard-to-tip visibility trace in Moonfall.
+  The finisher released its camera after 6.19 s and the sword was sheathed
+  before the end card. The review uses scripted positions and button events.
+- [x] Seat the cube on the glove, then levitate it at a fixed inspection
+  distance. Align the index finger with the star and time the light, sound
+  and controller cues to the touch and transition.
+- [x] Share the chapel door's finger and thumb poses with the mirrored
+  support glove. Key the wrist roll, palm contact and release in Cast.blend.
+  Sweep a blue glow up the bevels and let a short burst of stars follow
+  the cube. Tie the hand light and audio swell to lift-off.
+- [x] Check the pickup, first hover, star alignment and fingertip contact in
+  the standalone valley. The first 1600 × 900 capture exposed an overlap
+  between the prompt and fingers and weak reflected light on the glove.
+- [x] Check the brighter reflection on the palm and the clearance of both
+  prompts in a second 1600 × 900 run. The 2.72 s lift sample averaged
+  80.6 FPS including captures. See `Saved/Logs/CubeLiftFinal.log` and
+  `Saved/Screenshots/CubeRise.png`. The development route uses
+  `/Game/Dale/Fellwater?Story -game -StoryReview -CubeReview` and exits
+  after the touch, before level travel.
+- [x] Match the recorded overhand pickup in Cast.blend. Close the thumb
+  and fingers on opposite faces of a 10 cm mirror, turn both around the
+  same pivot and stand before releasing it. Keep the existing controls.
+  Move first contact to 0.84 s and begin player rotation at 4.60 s.
+- [x] Align the pad of the right index finger to the physical star face.
+  The first 1600 × 900 pass measured 0.95 mm of glove overlap on pickup
+  and a vertex on the fingertip pad within 0.01 mm of the star centre.
+  See `Saved/Logs/ReferencePickup.log`.
+- [x] Refine the open left palm after release. Raise the thumb base
+  toward the index, shorten the thumb and stagger the four fingertips.
+  Preserve the reviewed pickup through frame 382. The second standalone
+  pass reproduced both contact measurements. The lift averaged 102.4 FPS
+  over 386 frames at 1600 × 900 including captures. See
+  `Saved/Logs/OpenPalmFinal.log` and `Saved/Screenshots/CubeHover.png`.
+- [x] Review the open glove and cuff during hover. The earlier right-hand
+  star touch was superseded by one second of gaze activation.
+- [ ] Judge the lift on a physical controller and check the small blue
+  reflection along the lower bevel while rotating the star into view.
+- [x] Grade the impact lip and adjust the pool and rain heights. Add planted
+  turning steps, two-way pressure-only hinges, animated loading, native-size
+  HUD type and a circular reticle.
+- [x] Reduce grass overlaps, distant wind and redundant hill updates.
+- [x] At 2560 × 1440, turn in place, walk from 230 cm to the crater without
+  jumping, take the cube, traverse the doorway under pressure and return
+  from the end card. See `Saved/Logs/GloveRoute.log`. A short down-facing
+  grass comparison measured 94.62 to 96.21 FPS at rest and 98.67 to
+  101.21 FPS walking 4.4 m. These are local samples with concurrent editor
+  activity. The reported severe slowdown was not reproduced here.
+- [x] Key the left wrist and thumb to the torch reference. Let the wick
+  catch at 1.95 s, then clear the flame and return palm up. With the sword
+  stowed, reach for the right-hinged door and press fingertips first.
+- [x] Move the casting thumb base 2.4 cm toward the knuckles as the
+  sword grip opens. Fit the return pose in Cast.blend to the supplied
+  hand footage and keep its finger arc and thumb position in Moonfall.
+  Compared the 3.61 s return at 1280 × 720 in play. The right hand
+  keeps its existing door press pose.
+- [x] Review the Moonfall entrance in play at 1280 × 720. The first pass
+  reached 86 degrees and the back room. The follow-up captured the revised
+  handoff, fingertip contact and palm pressure before manual exit.
+- [ ] Check reverse door pressure from the interior in a single game instance.
+  Profile dense grass where a large frame-time spike is reproducible.
+- [ ] Check the pickup from both sides of the porch and judge the sound mix
+  in the dark room. Confirm the grip and blood effects at normal speed.
+- [ ] Test stick precision, vibration strength and timing with a physical
+  Xbox Series controller. Review the full route at the target resolution.
+
+## Valley foundation
+
+- [x] Build the game and editor modules, place four playable viewpoints.
+- [x] Author the terrain, riverbed, stream surface and daylight.
+- [x] Dress the pasture, stream, ridge and distant slopes. Inspect the editor views.
+- [x] Add head motion, surface footsteps, positional water audio and gamepad bindings.
+- [x] Verify standalone movement, jumping, landing and wall collision. All eight
+  sound waves loaded, both ambient loops and alternating grass steps started.
+- [x] Compare TSR 80% and native TAA. Keep native TAA for the measured machine.
+  The original four viewpoints returned 69.49–75.33 average FPS at native 1440p.
+
+## Environment polish
+
+- [x] Dress the upper and reverse slopes, woodland edges and outer banks.
+  Audit every 10 m square in stream coordinates. All 10,000 cells contain
+  at least six authored instances in the saved level.
+- [x] Add close grass on the walkable hills, verify that it loads above the valley.
+- [x] Animate foliage in the breeze and add falling leaves and local insect groups.
+  Verify rendered instance movement for all three types.
+- [x] Balance the afternoon light, cloud shadows, shafts and bloom.
+- [x] Test five native 1440p views including the new Summit stop, then verify
+  walking, running, landing, collision and camera settling in the same run.
+
+## Valley sound
+
+- [x] Prepare 18 Sound recordings as 45 editable waves, including six
+  ambient loops and varied movement effects. Keep weapon effects with
+  the sword component so they follow blade contact and animation.
+- [x] Locate leaves and bird calls in tree crowns, insects near flowers,
+  water along the channel and ripples near obstacles. Vary wind with
+  exposure and add breath recovery, clothing and boot impacts.
+- [x] Record and listen to the standalone walk in UE 5.9. All 45 waves
+  loaded and all six loops played. The 31.42 s stereo capture at 48 kHz
+  covered the bank, wading, a sprint and landing, summit and glade.
+  The peak was 0.186 on a scale of 0 to 1. This route skips combat.
+- [x] Import nine armour variations, six earth contacts, four leaf steps
+  and five menu cues. Blend the plates with gait intensity. Use the
+  surveyed roads and ground decals for footsteps and keep Blackwater
+  free of armour. Route navigation and button sounds through the effects
+  volume, including during pause.
+- [x] Record the pause menu, Settings and valley route in standalone play.
+  The first recording was silent when the window lost focus. With background
+  audio enabled for the capture only, 69/69 waves loaded and the 25.07 s
+  stereo mix peaked at 0.178 at 48 kHz. The route covered turf, leaves,
+  earth, stone, gravel, wading, sprinting and landing. See
+  `Saved/Logs/FoleyCapture.log` and `Saved/Profiling/FootstepMix.wav`.
+- [ ] Compare the balance on headphones. Check title hover and sliders by
+  hand, then listen at the edge of the night trails and on the village road.
+
+## Sword audio
+
+- [x] Preserve the ten supplied MP3s and edit twelve mono effects for UE.
+  Trim the swishes out of contact sounds. Separate the withdrawal from
+  the second flesh recording and cut a wood release from splinters and steel.
+- [x] Time the scabbard sounds to blade travel. Alternate regular swings
+  and soft-tissue hits. Use the contact material for trees, rocks, terrain,
+  armour and parries. Keep the original heavy swing and wight voices.
+- [x] Listen to the master output with valley ambience. The first pass
+  ended before the execution. After lifting the stone decay, moving the
+  clash ring earlier and loading these short clips as inline PCM, the
+  rapid chain pass triggered all twelve edits. It included an interrupted
+  stow, a parry, eight damaging hits and an execution. The 39.08 s stereo
+  recording at 48 kHz peaked at 0.301 (−10.4 dBFS) with no clipped samples.
+  See `Saved/Profiling/SwordMix.wav` and `Saved/Logs/SwordMixReview.log`.
+- [ ] Compare the mix on the intended speakers or headphones, including
+  the wet and shingle terrain variants away from the recorded route.
+
+## First-person knight
+
+- [x] Relax the sheathed stance. The ankle targets move under the hips
+  and the elbow bend moves behind the wrists. Check the pose in Hearth Vale
+  with the sword stowed, drawn and stowed again. The initial 1440p pass
+  showed the left elbow 9.7 cm outside the shoulder, down from 16.9 cm.
+  The scabbard still appeared detached in that pass.
+- [x] Fit a separate leather belt to the plate. Add brass D-rings and
+  connect the two hangers to the animated pelvis after foot placement.
+  Bring the scabbard mouth 4 cm closer to the left hip at rest.
+- [x] Inspect the belt from the side and from above in the 1600 × 900
+  Hearth Vale game. Both hangers met the brass rings. Check the shadow
+  before and after drawing and stowing the sword. Both stops were grounded.
+  The left elbow sat 7.7 and 7.2 cm outside the shoulder, the right 4.8
+  and 5.0 cm. See `Saved/Logs/SwordBeltPlay.log` and the `HearthHangers.png`,
+  `HearthBelt.png` and `HearthStowed.png` captures under `Saved/Screenshots`.
+- [ ] Inspect the left glove and new belt during an uphill sprint and a
+  spell cast. The standing review covers the draw and the return to rest.
+- [x] Fit the Gothic plate body to the first-person view. Connect the legs
+  to actual travel and terrain height, and solve the arms to the grip.
+- [x] Model the two-handed sword and closed gauntlet in Blender. Add
+  reflective steel, blackened plate, brass and leather to the game.
+- [x] Refine the longsword in Blender with a 30.7 cm cross, fluted fittings,
+  a leather wrap and a brass maker's mark. Preserve the 107 cm blade,
+  hand anchors and animation tracks. Export 28,960 triangles and two
+  UV channels. Enlarge a 2048 × 512 steel strip to 8192 × 2048 with
+  Real-ESRGAN x4plus.
+- [x] Import the sword and refresh both the clean steel and film materials.
+  Unreal reported 28,846 render triangles, two UV channels and eight slots
+  in `Saved/Logs/LongswordMesh.log`. In the 2560 × 1440 valley review all
+  five cuts registered. The centre block stopped damage, the low and rear
+  probes got through, and the forehand struck the wall once. Stow and draw
+  were sampled in motion. The five-second idle sample averaged 69.59 FPS.
+  See `Saved/Logs/LongswordReview.log` and `Saved/Screenshots/LongswordGuard.png`.
+- [ ] Inspect the brass mark and the film on the new fuller during a moonlit
+  duel. The valley review started with all three clean film surfaces.
+- [x] Add draw, stow, guard, a three-cut regular chain and a two-cut heavy
+  chain on both input layouts. Keep the view free of combat UI.
+- [x] Check the five cuts in open space, guard, stow, stride, draw and
+  blade contact with the wall in the development game. The controller
+  inputs in this check were injected through Unreal. The stationary
+  sample at the wall reached 68.37 FPS at 2560 × 1440 over five seconds.
+- [x] Fit fluted vambraces and rolled cuffs to both forearms. Add a 4K body
+  colour atlas and a separate wear mask to the blackened steel. The 24-bone
+  rig passed the same sword review with all five cuts and one wall contact.
+  The new five-second stationary sample measured 68.44 FPS at 2560 × 1440.
+- [x] Compare the existing sword pose, guard and riposte references with
+  first-person footage from Kingdom Come: Deliverance I and II.
+- [x] Move the hands forward in the right stance, turn the edge and tuck the
+  right elbow under the high left guard. Match the five cut actions to the
+  two glove sockets and preview the guard in Blender.
+- [x] Lower the ready grip by 10 cm and bring the point into view. Match
+  the entry and recovery keys in Blender. Carry the grip by the right hip
+  at steep downward angles and keep the attack arcs independent of this pose.
+- [x] Replace the high guard with a diagonal blade across the centre and
+  both wrists low on the left. Check incoming point damage against the
+  moving blade. In the standalone test the centre hit did zero damage,
+  while hits below the blade and from behind each did one point.
+- [x] Move the low grip in front of the right hip and guide the left elbow
+  around the breastplate. Keep both hands on the hilt while inspecting the
+  ground. Compare the Blender pose with the arm joints in the 1440p game
+  at the bank, including a draw at 88 degrees down and a step forward.
+  The final standing view shows both boots. The forearm stayed in front of
+  the cuirass in the inspected poses, with the blade on the right.
+
+## Surface detail
+
+- [x] Rebuild the 100 surface maps identified in `Tools/surfaces.csv`.
+  Check package dimensions against the manifest. The 53 maps at 8192 px
+  include the colour and normal maps of the broadleaf trunk. The 47 maps
+  at 4096 px include its leaves, leaf cutout mask and smaller branches.
+- [x] Add a close tree view and resident mip readings to the optional
+  standalone review. Retain the original package paths and wind data.
+- [x] Check all five cuts, draw, stow, guard and one wall contact in the
+  updated game. At the glade tree the game reported 8192 px resident for
+  bark colour and normals and 4096 px for branch and leaf colour. The
+  five-second stationary wall sample measured 62.92 FPS at 2560 × 1440.
+- [x] Clear ten per-texture limits on bank stones, crags, wall and gravel.
+  Verify the three shared river stone maps at 4096 px resident, up from
+  a 512 px limit. Inspect the two bank views at 52° and 71° down with
+  the sword drawn. The centre stays clear in both. The same 1440p run
+  covered all five cuts, one wall contact, draw, stow and guard. The
+  five-second stationary wall sample measured 64.35 FPS.
+
+## Wight encounter · 0.4.0
+
+- [x] Model the fluted armour, mask, segmented neck, talons and blade in
+  Blender. Bind the split knee, jaw and rolling eyes. Import 27 bones,
+  14 surface slots, two upscaled 4K maps and the hinged left glove.
+- [x] Author Idle, Walk, Run, Alert, Block, Slash, Chop, Stab, Flinch,
+  Stagger, Death and Finish as editable Blender actions. Sample at 60 Hz.
+- [x] Add one patrol, perception, pursuit, sweeping attacks, guard,
+  stagger, defeat and restart. Add spatial breathing, snarl and scream,
+  metal sparks, blood spray, attached spatters and ground stains.
+- [x] Keep both actors at their current positions throughout the execution.
+  Use a reach and clearance check on entry. The first build moved the
+  target to 105 cm. That adjustment has been removed. The reference
+  animation holds both ankle pivots within 1.7 mm until the cut (frames
+  0–28). This measures the Blender curves, not terrain contact in play.
+- [x] Complete the standalone duel at 2560 × 1440. The first review
+  missed the parry and needed one direct damage event after four strikes.
+  After correcting the thrust and removing that fallback, the second
+  review parried the opening thrust and landed seven sword hits. The
+  execution began at 100.5 cm. Maximum position change for each actor
+  during the execution was 0.000 cm at log precision. Both the release
+  and final resting pose were captured. The run averaged 60.99 FPS
+  over 1,460 frames in 23.94 s, including 12 screenshot requests.
+  See `Saved/Logs/WightReview.log` and `Saved/Screenshots/Wight*.png`.
+
+## Title and encounter menus
+
+- [x] Give **Start Demo** initial focus and move all three destinations
+  to **Free Exploration** with previews. Return to the selected menu
+  item after leaving the location list or settings.
+- [x] Replace the title lettering, illustrate the egret emblem and 17
+  action and category marks, and apply Alegreya to the menus, settings,
+  controller legends, prompts, loading screen and end card. Grade the
+  live glade separately from gameplay and retain blur during pause.
+- [x] Complete the 2560 × 1440 standalone `-InterfaceReview` route. Back
+  restored focus, settings edits were cancelled, and the game started
+  at the valley wall without a story or an opponent. Spawn and removal
+  passed. Moonfall and Hearth each opened independently. Start Demo went
+  through the cube, sword, torch and door to the end card and back to the
+  title. See `Saved/Logs/InterfaceReview.log`. Inputs and some story
+  positions were scripted.
+- [x] Use explicit SVG gradient coordinates for the selection wash.
+  Confirm the red stroke, value arrows and spacing in the 1440p menu
+  captures after the change (`Saved/Logs/InterfaceMenuFinal.log`).
+- [ ] Check the quill hotspot, slider dragging, and physical D-pad focus
+  at the TV. Inspect the first settings transition on other resolutions.
+  Slate expanded its vector cache once during the final menu check.
+- [x] Add a separate pausing **Encounter** menu for spawning one wight
+  on clear ground, replacing it or removing it. Keep the original patrol
+  start for the automated duel only.
+- [x] Add four graphics presets, individual overrides, hardware shadow
+  support detection, display controls and three volume sliders.
+- [x] Verify the earlier borderless menu at 2560 × 1440. The first pass exposed a
+  focus change under the stationary pointer and a forced window larger
+  than the DPI-scaled desktop. The second pass kept the full settings
+  panel in view. High applied shadow quality 2 and ray-traced shadows 0.
+  The isolated settings file retained sound effects at 95%. Start Game
+  left the meadow empty, Tab paused, Spawn Enemy placed a live wight
+  5.5 metres ahead, Remove Enemy cleared it and Exit Game closed the game.
+  See `Saved/Logs/MenuReview.log` and `Saved/Screenshots/Menu*.png`.
+- [ ] Check mouse and controller feel, speaker balance and alternate
+  aspect ratios. Try blocked spawn locations in the woods and on steep banks.
+
+## Blade contact and wight movement · 0.5.0
+
+- [x] Rework twelve Blender actions and expand the wight to 37 bones.
+  Add finger, cloth and tear controls, vascular eye backs, slower eye roll,
+  directional reactions and knee flexion. Sample the sword against leg
+  capsules at 60 Hz. The smallest clearances were 32.34 cm in idle,
+  16.87 cm walking, 17.52 cm running and 1.92 cm in the death action.
+- [x] Use a driven blade collider, passive resistance, skinned triangle
+  contacts, energy-dependent marks, wood extraction and flesh withdrawal.
+  Add a white aim point, contextual input prompts, a timed riposte and
+  one queued press through impact. Rework both hands on steep cuts and
+  lower the scabbard draw path to clear the camera.
+- [x] In the 1440p contact and chain review, lodge and pull the sword
+  free, strike soil and rock, sheath and redraw, then approach the oak.
+  The close-guard segment was clear in the sampled pose. Two regular
+  chains reached the descending cut. The first hit left thigh armour,
+  exposed right thigh and chest plate in sequence. The duel recorded
+  eight damaging contacts, a parry and an execution at 100.5 cm.
+  Both roots moved 0.000 cm and enemy yaw changed 0.000 degrees at log
+  precision. The contact section averaged 69.13 FPS and the duel 57.18
+  FPS with 20 duel captures. See `Saved/Logs/ChainReview.log`.
+- [x] Confirm two retained bark cuts after extraction and inspect their
+  side views. The 90.9 J and 150.4 J contacts created projection volumes
+  with footprints of 15.3 × 3.7 cm and 17.2 × 4.1 cm respectively.
+  See `Saved/Logs/ScarReview.log` and `Saved/Screenshots/ScarSide.png`.
+
+## Overcast valley and physical falls · 0.6.0
+
+- [x] Retune the saved valley's sky, sun, fog and exposure. Add contact
+  shadows, the knight's helmet shadow and six downstream ripple sources.
+  Check the player silhouette, two walking contacts and a stronger landing
+  in the brook at native 1440p.
+- [x] Rework wrist alignment, glove placement and attack keys. Let the
+  camera turn while timber holds the blade. In `StormReview.log` the
+  yaw changed by 26.16° while the grip stayed at the same coordinates.
+- [x] Stage the knee drop before the hand reaches, slides and closes on
+  the mask. Follow the thrust with withdrawal and a shove. In the second
+  duel, execution began at 113 cm. Neither root translated and the wight
+  did not turn during the animation at log precision.
+- [x] Drive the ordinary death and final release with 23 Chaos bodies.
+  Correct excessive joint rotation using bind-pose limits and make the
+  torn cloth follow the thighs. On the reviewed patch the chest reached
+  ground after 0.76 s on stagger timeout and 0.87 s after the shove.
+  Inspect `StormBody.png` and `StormSide.png`. The duel averaged 70.14 FPS
+  at 2560 × 1440 including three captures, before the close-guard changes.
+  See `Saved/Logs/StormLandingReview.log`.
+- [x] Split scratches from damaging hits, remove bone-driven hilt motion
+  and check the tapered blade after the enemy animates. Tighten the guard
+  on approach. At 86 cm the second close-contact pass found no passive
+  sticking but recorded three overlapping frames out of 392 on the heavy
+  return. The subsequent fix lets the point pivot sideways if straight
+  withdrawal remains obstructed.
+- [x] Give thrust, slash and chop different commitment distances. Use a
+  facing retreat, shorten inward movement and widen the view for the duel.
+  Keep the 88–120 cm execution reach separate from normal fighting range.
+- [x] Compare five views in `Saved/Logs/RangeFinal.log`. The wight closed
+  from 5.50 m, thrust at 2.21 m, backed out to 2.48 m, then slashed
+  at 1.73 m. At 1.60 m the face remained visible with the crown of the
+  helmet touching the top edge at waist aim. Both enemy attacks and both
+  player counters dealt damage. The 677-frame run recorded no residual
+  blade overlaps in the monitored range below 2.25 m. The mean was
+  56.6 FPS at 2560 × 1440 including five screenshot captures.
+
+## Wight anatomy and movement
+
+- [x] Fit torn skin, exposed tendons, vessels and blood to the Blender
+  model. Import the 12 parts with 19 material slots and retain the 16 actions.
+- [x] Carry a continuous bend through the four neck joints and soften it
+  during the grasp. Drive 11 loose parts independently of the action clock.
+- [x] Complete the standalone 2560 × 1440 duel. The extra neck motion
+  displaced the head by up to 8.3 cm. The fabric reached 11.0–22.5°
+  across seven joints, the plates 4.2–8.5° and the medal 14.2°.
+  Guard, parry, five sword hits and execution passed with zero root drift.
+  See `Saved/Logs/WightAnatomy.log`. The most recent duel images are
+  `WightReaction.png`, `WightStagger.png` and `WightKneel.png` in `Saved/Screenshots`.
+- [x] Replace the nine timed sword decals with a contact-driven film.
+  The 1440p follow-up recorded clean steel before impact, first transfer
+  at 0.30 cm penetration and 5,735 wet texels on withdrawal. Guard, parry,
+  five hits, execution and camera release passed with zero root drift.
+  The run averaged 52.09 FPS including 21 captures. See
+  `Saved/Logs/WightBladeFilm.log` and the EyesMid, Pierce and Shove images.
+- [x] Reduce the airborne blood to fine streaks and droplets up to 3.5 mm
+  across at rest. Use a 4K Real-ESRGAN thickness mask for stains and
+  raise the dynamic blade film to 64 × 1024. Keep contact as the trigger.
+- [x] Carry regular cuts, heavy cuts and counters through flesh and armour.
+  Limit damage to one hit per swing, shorten the next wind-up and allow
+  either sequence to continue. Retain weapon parries and scenery contact.
+  Align wounds with the edge and shift the stance after limb damage.
+- [x] In the 1440p duel, the clean blade first picked up blood at 0.51 cm
+  of penetration and had 20,105 wet texels on exit. Guard, counter, three
+  cuts and execution completed with zero root drift. See
+  `Saved/Logs/WightCutThrough.log` and `ChainShove.png`.
+- [x] Exclude rags and belts from damage. In the follow-up the low cut
+  reached the thigh plate beneath the sash. Four contacts produced zero
+  recoil from the body. The three cuts continued 52°, 48° and 64° in
+  144–158 ms. Stone still interrupted the first arc. The run averaged
+  61.81 FPS with four captures. See `Saved/Logs/WightCutsOnly.log`.
+- [ ] Judge the rhythm of mixed and sustained heavy chains in open ground
+  on the controller. The recorded chain used regular cuts after a parry.
+- [ ] Check late fading and the look of the film in the moonlit chapel.
+- [ ] Review the sleeve and sash during tight turns and the wave at idle.
+  Check frame pacing without captures. The duel averaged 50.43 FPS with
+  21 screenshot requests. Cloth uses limited joints without self-collision.
+
+## Wight footwork and attacks
+
+- [x] Add two one-second lateral steps, a high feint into a low cut and
+  a descending cut with a rising return. Export 16 editable Blender actions
+  at 60 Hz. All twelve previous actions retained their original sample bytes.
+  Minimum blade clearance against the leg capsules in the four new clips
+  was 29.11 cm before terrain and impact corrections.
+- [x] Accelerate and brake along the ground, keep one footfall phase through
+  walk and run changes, and circle the knight on approach and withdrawal.
+  Keep attack roots stationary and allow a parry to interrupt the return.
+- [x] Complete the standalone `-WightFootwork` review in the valley. The
+  wight reached 365 cm/s, slowed into a lateral step and accelerated back
+  to 365 cm/s as the knight sprinted away. The side frames recorded +72.1
+  and −71.9 cm/s. The wight stopped at 2.57 m after the thrust. The low
+  cut hit once at 1.08 s for 28 damage. The two following contacts at
+  0.57 s and 1.31 s dealt 19 and 22. The run averaged 56.19 FPS over
+  1,086 frames at 2560 × 1440 including eight captures. See
+  `Saved/Logs/FootworkReview.log` and `Saved/Screenshots/Footwork*.png`.
+- [ ] Try parrying the descending cut and sidestepping its return in a
+  live duel. Inspect lateral foot contact on a slope with shorter grass.
+  The automated knight kept the blade sheathed for the movement review.
+
+## Moonfall Chapel
+
+- [x] Add Moonfall Chapel to the title, retain the valley start, and add a
+  pause-menu return to the title. Set the four new views and keep the sword
+  sheathed at the trailhead. Use the existing knight, encounter controls,
+  forest wind, canopy sounds and surface footsteps.
+- [x] Match the portrait composition with a 64° vertical view, a rising
+  path, old trees, a chimney, a double arch and a full moon. Extend the
+  woods across the widescreen frame. Leave the path free of figures.
+- [x] Save an editable hill, six chapel parts and local planting in Unreal.
+  Recut the portal, walls and chimney in Blender. Check the colour, normal
+  and roughness source maps at 8192 × 8192 in `MoonfallFinish.log`.
+- [x] Increase the height fog and add twelve local banks of mist. Adjust
+  the halo at the east bank, keep both sky textures resident, and remove
+  the extra shadow passes from four diffuse fill lights.
+- [x] Travel from the title and walk both arches in `MoonfallReview.log`.
+  The first build stopped at the far wall, with a 34.7 cm trace from the
+  capsule centre. The initial static view ran at 44 FPS before the changes
+  to the lighting and stonework.
+- [x] Verify the denser fog and new stonework in standalone play. The
+  title menu loaded the hill, the player passed both arches and the far
+  wall stopped movement 38.3 cm from the capsule centre. At 2560 × 1440
+  the stationary trailhead view averaged 53.29 FPS over 160 frames in
+  3.00 seconds without captures (`Saved/Logs/MoonfallFinal.log`).
+- [ ] Profile the climb against the 60 FPS target. Review the mist around
+  the eaves and stone highlights while moving with a controller.
+
+## Left-hand fire
+
+- [x] Key the 15 finger joints, wrist and fire socket in `Cast.blend`.
+  Fit the smaller thumb only during casting. Keep the sword on the
+  right or in its scabbard. Suppress sword attacks and guard until
+  both hands are available.
+- [x] Bind Q and LB for the stance and hold. Keep the charge after
+  release. Throw with left mouse or RT. Add two 4K fire flipbooks,
+  a moving light, six audio cues, projectile sweeps, a wake of sparks,
+  five seconds of burning, smoke, drifting flakes and cooling ash.
+- [x] Review in the 2560 × 1440 Moonfall game. In the first run, sparks
+  and light were visible but the first held core was missing. Separate
+  the palm meshes from the world batches, lift the core above the thumb
+  and reduce overexposure. Both 4096 × 4096 atlases were resident in the
+  second run. The wight took 40 direct damage and two ticks of 3 before
+  the health sample. The stationary torch averaged 74.15 FPS over 2.75 s.
+  The complete route averaged 56.27 FPS including eight screenshots.
+  See `Saved/Logs/FireFinal.log` and `Saved/Screenshots/Fire*.png`.
+- [x] Refine the four fingers in `Cast.blend`, lift the casting hand past
+  the sheathed hilt and sync wrist swing to footfalls. Reviewed the open
+  palm at two downward angles and full charge looking down in Moonfall
+  at 2560 × 1440. The hilt stayed clear of the palm in those views.
+  Walking wrist travel relative to the camera was 4.0 cm sideways and
+  3.2 cm vertically. See `Saved/Logs/CastClearance.log` and
+  `Saved/Screenshots/FireHilt*.png`.
+- [ ] Check a short charge, quick cancellation and throw timing by hand
+  with Q and LB. Compare the glove in valley daylight. The automated
+  night route supplied combat inputs inside Unreal.
+
+## Hollow character assets
+
+- [x] Build the Blender model, skin materials, rig and 16 editable actions
+  for a common enemy. Include a continuous reel and individual loops.
+- [x] Compare a keyed pose from every numbered scene with its NLA playback.
+- [x] Review the animation set in Blender. The first playback received
+  positive feedback.
+- [x] Import the approved character into `/Game/Dale/Hollow` with the
+  skeleton, physics asset, baked materials and 16 separate 60 fps clips.
+  Leave the playable maps and encounter logic unchanged.
+- [x] Compare the head, both knuckles and both toes at one source pose
+  per clip. The largest difference was 0.0007 cm. All 53 sync markers
+  were present. Play Idle, Gallop and Hammer Fist in an unsaved PIE level
+  (`Saved/Logs/HollowReview.log`).
+- [ ] If a playable encounter is requested, tune collision and attack
+  windows against the knight. The generated physics asset has not been
+  tested for combat or ragdoll use.
+
+## Future work
+
+- [ ] Check the new sideways clearance at less than a metre during an
+  opposing swing. The previous 86 cm heavy-return case needs a manual
+  review after two automated close-contact passes.
+- [ ] Check the feel of the grab near both reach limits and on sloping
+  ground. Inspect foot sliding, clipping between the sleeve and elbow,
+  and seams at the knee during turns. Check the ordinary death and
+  the restart after player defeat with the physical controller.
+- [ ] Check the cuff seam, elbow and chest edges close up and the temporal
+  trails at the fastest point of a cut.
+
+## Next review
+
+For combat, inspect glancing blows as the wight turns at arm's length.
+Check the final guard and recovery against a moving pauldron on a slope.
+Check gameplay frame time without screenshot capture against
+the 60 FPS target. Inspect shallow marks from glancing blows, multi-surface
+corners, fast camera turns and the cuff silhouette during heavy cuts.
+Check the feel of the follow-up window on a physical controller.
+
+Walk from the wall to the western fold and assess the grass transition on a
+continuous climb. Check the look of the light and the breeze at the glade.
+Check feel with a physical XInput controller, then review the water footsteps
+and ambience at the banks. The automatic traversal uses the same movement
+function as player input, with no physical stick or keyboard events.
+For the knight, compare the two input layouts in open space to the right
+of the wall. Check the release timing of RT, the weight of the RB return
+cut and the visibility of both feet while looking down. Compare a head-on
+execution at about a metre with an approach from the side. An out-of-reach
+attempt should leave both characters free of automatic alignment.
+External publication remains out of scope.

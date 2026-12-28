@@ -1,0 +1,12 @@
+/Binaries/
+/Saved/
+/Intermediate/
+/DerivedDataCache/
+.vs/
+*.sln
+*.suo
+__pycache__/
+*.pyc
+/ArtSource/Audio/*.dat
+/.codex-attachments/
+*.blend1

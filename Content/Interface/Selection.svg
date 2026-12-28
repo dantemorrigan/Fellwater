@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="84" viewBox="0 0 560 84">
+  <defs>
+    <linearGradient id="wash" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="560" y2="0">
+      <stop offset="0" stop-color="#7e2a17" stop-opacity="0"/>
+      <stop offset=".15" stop-color="#a64021" stop-opacity=".82"/>
+      <stop offset=".49" stop-color="#822712" stop-opacity=".62"/>
+      <stop offset=".92" stop-color="#9a371c" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#a2421d" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="560" y2="0">
+      <stop offset="0" stop-color="#ffcb86" stop-opacity="0"/>
+      <stop offset=".2" stop-color="#f6be7d" stop-opacity=".93"/>
+      <stop offset=".8" stop-color="#c88851" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#d89558" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#wash)" d="M9 14 L109 8 L78 6 L212 8 L307 5 L292 8 L413 10 L371 12
+    L528 11 L465 17 L532 18 L516 22 L553 21 L494 29 L527 31 L467 36
+    L559 40 L504 43 L550 51 L481 53 L519 56 L499 59 L543 63 L424 66
+    L509 69 L374 70 L389 72 L284 74 L149 73 L111 76 L22 71 L73 68
+    L12 64 L47 58 L6 53 L57 48 L12 41 L26 35 L11 25 L67 21 Z"/>
+  <path fill="url(#edge)" d="M5 11 Q139 8 245 9 L353 8 L333 9 L550 10 L191 11 Z
+    M4 72 L157 71 L248 72 L551 71 L397 74 L293 73 L144 74 Z"/>
+  <path fill="#f9c58b" opacity=".52" d="M43 14 L71 12 L97 13 Z M115 5 L153 5 L146 6 Z
+    M77 77 L131 76 L137 77 Z M209 77 L298 75 L260 77 Z M463 27 L499 24 L468 28 Z
+    M450 56 L489 57 L492 58 Z M44 68 L117 69 L68 70 Z"/>
+  <path fill="#fbce90" d="M7 42 Q26 41 40 37 L52 42 L40 47 Q28 43 7 42 Z
+    M37 32 L56 42 L37 52 L47 43 Z" fill-rule="evenodd"/>
+</svg>

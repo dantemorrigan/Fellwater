@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 82 82" width="82" height="82">
+  <title>Heron quill</title>
+  <!-- Slate locates the hotspot at the centre of the image. -->
+  <path stroke="#090909" stroke-width="3" stroke-linejoin="round" fill="#fff3d1"
+    d="M41 41 Q50 48 61 49 L76 49 L69 54 L79 54 Q74 60 61 60
+    L75 74 L72 77 L57 63 L54 78 Q50 58 41 41 Z"/>
+  <path fill="#7d512a" d="M44 44 L59 54 L71 53 L59 57 L71 70 Z M50 55 L56 60 L54 70 Z"/>
+  <path fill="#e3a258" d="M60 64 L75 74 L72 76 Z"/>
+</svg>

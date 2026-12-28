@@ -1,0 +1,38 @@
+{
+  "trees": [
+    "/Game/ThirdParty/PN_interactiveSpruceForest/Meshes/full/high/spruce_full_01",
+    "/Game/ThirdParty/PN_interactiveSpruceForest/Meshes/half/high/spruce_half_01"
+  ],
+  "shrubs": [
+    "/Game/Frostscape/Meshes/SM_Bush_A",
+    "/Game/Frostscape/Meshes/SM_Bush_C"
+  ],
+  "grass": [
+    "/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassA",
+    "/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassB",
+    "/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassC",
+    "/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassD"
+  ],
+  "herbs": [
+    "/Game/Megascans/3D_Plants/LeafyDandelions/SM_LeafyDandelions_00",
+    "/Game/Megascans/3D_Plants/LeafyDandelions/SM_LeafyDandelions_02",
+    "/Game/Megascans/3D_Plants/WhiteEverlasting/SM_WhiteEverlasting_010",
+    "/Game/Megascans/3D_Plants/WhiteEverlasting/SM_WhiteEverlasting_014",
+    "/Game/Megascans/3D_Plants/GroundCoverA/SM_GroundCover_03"
+  ],
+  "ferns": [
+    "/Game/Megascans/3D_Plants/FernB/SM_FernB_00",
+    "/Game/Megascans/3D_Plants/FernB/SM_FernB_03"
+  ],
+  "dry": [
+    "/Game/Megascans/3D_Plants/ThatchingGrass/SM_ThatchingGrass00_V2",
+    "/Game/Megascans/3D_Plants/ThatchingGrass/SM_ThatchingGrass00_V6",
+    "/Game/Megascans/3D_Plants/ThatchingGrass/SM_ThatchingGrass00_V10",
+    "/Game/Megascans/3D_Plants/DryPlantSetA/SM_DryPlantSet_V1",
+    "/Game/Megascans/3D_Plants/DryPlantSetA/SM_DryPlantSet_V6"
+  ],
+  "meadow": [
+    "/Game/Frostscape/Meshes/SM_Grass_A",
+    "/Game/Frostscape/Meshes/SM_Grass_B"
+  ]
+}

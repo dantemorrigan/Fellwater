@@ -1,1 +1,1306 @@
 # Fellwater
+
+Development build 0.8.0 has two connected story locations and two additional
+first-person exploration maps for Windows in
+Unreal Engine 5.9. Explore on foot in blackened plate with a two-handed
+longsword and left-hand fire magic. Look down to see the armour and
+footwork. The original valley is in
+`Content/Dale/Fellwater.umap`. The valley uses DirectX 12, SM6, Nanite meshes,
+hardware ray-traced sun shadows, Sky Atmosphere, volumetric clouds and a Single
+Layer Water material. The stream uses flowing normal maps, refraction and
+screen-space reflections. Its bed and banks are part of the terrain collision.
+
+## Get the project
+
+The private `main` branch contains the UE 5.9 project and editable art.
+There is no standalone download yet. With repository access and Git LFS
+installed, run the following in PowerShell.
+
+```powershell
+git lfs install
+git clone --branch main https://github.com/dantemorrigan/Fellwater.git
+cd Fellwater
+git lfs pull
+```
+
+Follow the [Windows build instructions](#windows-source-build) to compile
+the editor modules before first use. The two launchers assume UE 5.9 is
+installed under `E:\UE5\UE_5.9`. Adjust their editor paths if needed.
+
+## Open and play
+
+See [Windows system requirements](SYSTEM_REQUIREMENTS.md) for the provisional
+1080p / 30 FPS and 1440p / 60 FPS targets and the tested RTX 3080 configuration.
+
+Double-click **Play Fellwater.cmd** on the development PC to play in
+borderless fullscreen at the desktop size. The launcher uses UE 5.9 and prebuilt
+Development Editor modules. To edit the map, open `Fellwater.uproject`
+in Unreal Editor 5.9 and press Play.
+
+### Preparing shaders and assets
+
+On a new PC or after changing UE versions, importing assets, editing materials
+or clearing the local cache, close Unreal and run **Prepare Fellwater Cache.cmd**.
+Wait for **Ready to play**, close the window and start **Play Fellwater.cmd**.
+Preparation continues if the progress window is closed early. Check
+`Saved/Logs/PrepareGameCache.log` if preparation fails.
+
+This optional pass fills Unreal's local Derived Data Cache for the WindowsEditor
+target used by `-game`. It covers project packages including the four maps and
+assets referenced by path from C++. The gold bar counts packages, then shows
+the current batch of shader or asset jobs. A new batch starts its own count.
+A moving star marks stages where the engine has no reliable total.
+
+**Play Fellwater.cmd** reuses the cache and shows the startup window until
+Unreal initializes. It skips SDK discovery for this prebuilt session only.
+Both launchers build `Binaries/Win64/FellwaterCache.exe` if missing. Run
+`Tools/BuildCacheWindow.cmd` after editing `Tools/CacheWindow.cs`. This uses
+the Windows .NET Framework C# compiler and WPF. Update the engine path in
+both launchers if UE 5.9 is installed elsewhere.
+
+The in-game overlay shows the active step and the remaining work when
+available. Percentages refer to the largest queue observed for that batch.
+Newly discovered work can change the estimate. On entering a location
+the game briefly draws the other three route cameras, then settles at the
+starting view. The player stays in place. Texture requests run more often
+with extra temporary upload space during loading. The normal streaming
+schedule resumes before play. Free exploration in the valley and chapel
+also prepares the wight mesh and impact effects before the first summon.
+
+The local cache holds compiled shader data and processed assets. Graphics
+pipelines still depend on the GPU, driver and render pass. The Development
+Editor build uses live draws to warm them. The overlay waits for compilation,
+streaming, a quiet interval and submission to the render hardware interface.
+An unchanged compilation queue has a 25-second timeout, with a five-minute
+safety limit for a cold start. Check the game log for `Warmup timeout`.
+Unseen effects and movement into new areas can still trigger work during play.
+
+### Fellwater menu and prompts
+
+**Start Demo** is selected when the title opens. It starts the story in
+the meadow and leads to Moonfall Chapel. **Free Exploration** opens a
+separate location menu. Highlight a destination to see an in-game view
+before starting there without the story sequence.
+
+| Free exploration | Starting point | Encounter menu |
+| --- | --- | --- |
+| Fellwater Valley | The stone wall beside the stream | Yes |
+| Moonfall Chapel | The forest trailhead | Yes |
+| Hearth Vale | The village overlook | No |
+| Blackwater Wood | Under the first fallen fir | No |
+
+Use **Back**, Esc, right click or controller B to return to the title from
+the location list. **Settings** is available at the title and during play.
+Choose **Main Menu** while paused to leave the current run. **Exit Game**
+closes the game.
+
+Open **Settings → Controls** from the title or pause menu to see the
+keyboard and mouse or an Xbox-style gamepad. Red and gold mark the active
+inputs. Follow each gold line from its diamond to the action. Keys that
+share an action join the same line. Click a tab, use A/D or the arrow keys, or press left/right on the
+D-pad. Esc, right click or B returns to Settings with pending edits intact.
+The diagrams explain the fixed bindings. They do not remap inputs.
+
+Two egrets frame the falling star above the hand-lettered title. A red
+brushstroke and a gold pointer mark the selected action. Menus use
+Alegreya small caps, with italic descriptions and bolder key legends.
+Story and combat prompts use the same lettering and distinguish keyboard
+keys from controller buttons. The round sight has a small star at its centre.
+
+### Walking through vegetation
+
+In **Fellwater Valley**, press **4** for the glade. Cross the stream and
+walk through the hawthorn beneath the low oak beside the larger tree.
+In **Blackwater Wood**, follow the right side of the path through the ferns
+and under the hanging ivy on the first windfall.
+
+On all four maps the grass flattens underfoot, shrubs part around the
+walker and overhead foliage lifts and settles back. The materials follow
+the last 0.67 seconds of travel. Wind still moves the plants independently.
+Brushing leaf clusters can produce a rustle and dislodge leaves or needles
+that drift down and settle briefly on nearby surfaces. This is local vertex
+deformation and temporary litter. Thin branches and shrubs yield freely,
+with no permanent damage or independent rigid bodies for each twig.
+
+Mature trunks have fitted collision sections. Boulders, stone outcrops,
+stumps, logs and roots support or obstruct the walker according to their
+shape and slope. Loose stones at least 30 cm across in their longest
+scaled dimension have collision. Smaller gravel remains part of the
+ground dressing. The original chapel and village meshes retain their
+doorways, floors and stairs.
+
+### Blackwater Wood
+
+Choose **Free Exploration** → **Blackwater Wood** for an unarmed, unobstructed
+first-person walk at dusk. Follow the wet trail under the hanging vines,
+through the hollow, then uphill beneath a second fallen fir. There are no
+visible characters, combat, crosshair, buildings or modern props on this map.
+Use **1–4** or D-pad up, right, down and left to visit the entrance, hollow,
+windfall and ridge. Pause and movement controls work as usual.
+
+Blackwater Wood now caps play at **60 FPS**. A lower frame limit chosen in
+Settings still applies. Leaving the forest restores the global limit.
+The map keeps the same render scale, ray-traced shadows and foliage settings.
+In the earlier uncapped Development run at native 2560 × 1440 on a 10 GB
+RTX 3080, the four walks averaged 55.62, 58.72, 61.82 and 72.93 FPS.
+The busiest sections can still fall below 60. See `Saved/Profiling/BlackwaterOpen.csv`.
+
+With the cache prepared on this PC, selecting Blackwater Wood from Free
+Exploration took 3.35 s to reach player control, compared with 15.58 s in
+the earlier 30 FPS run. This comparison includes the frame limit change
+and intervening scene edits. It excludes initial engine and cache startup.
+In the latest 1440p run, Bough, Hollow and Windfall averaged **58.26 FPS**
+combined. The slowest frame took 20.50 ms. The automated walker stopped
+at 58.10 m on Ridge, so the average excludes that leg. See
+`Saved/Profiling/Blackwater.csv` and [the remaining checks](ROADMAP.md#blackwater-wood).
+The fallen log at the bend now sits on the bank. In a separate 1600 × 900
+walk the player finished the climb within 9 cm of the original destination
+with collision enabled.
+
+The forest uses a separate rain-cloud sky, 15 drifting mist volumes, moving
+crowns, falling leaves, terrain shadows and a mixture of root, gravel, moss
+and leaf scans. The material varies surface roughness and the strength of
+the normal map across wet patches. These are shallow surface effects.
+The grove and the banks use mesh instances placed in the saved level.
+
+Edit `Content/Blackwater/Blackwater.umap` directly. The terrain asset is
+`Content/Dale/SM_Blackwater.uasset`. For a fresh import run
+`python Tools/blackwater_survey.py` and then run `Tools/blackwater.py` in
+Unreal Editor. The editor script creates or rebuilds its named actor groups
+and local materials, reusing the terrain asset if it exists. Back up manual
+changes before rebuilding. Planting and sky sources live in
+`Tools/blackwater_woods.py` and `Tools/blackwater_materials.py`.
+Python is only used for authoring.
+
+For the walking benchmark, close the editor and append `-BlackwaterReview`
+to the standalone Development game command below. From the title it selects
+the forest through Free Exploration. After loading, it steers the player
+through four sections of the trail with camera turns, records screenshots
+outside the timed intervals and exits. It repositions at each viewpoint.
+The review captures the loading overlay as `BlackwaterLoading.png` at the
+title, before timing the forest transition. The last run replaces
+`Saved/Profiling/Blackwater.csv` and the
+`BlackwaterBough`, `BlackwaterHollow`, `BlackwaterWindfall` and
+`BlackwaterRidge` PNGs in `Saved/Screenshots`. The CSV includes frame
+times in milliseconds, a 1% low calculated from the slowest frames, the
+number of frames over 35 ms, airborne frames and whether the pawn reached
+each destination. Add `-BlackwaterUncapped` to this review to bypass the
+forest limit. The global video settings still apply.
+
+### Hearth Vale
+
+Choose **Free Exploration** → **Hearth Vale** to start above the empty village.
+Follow the winding road or cross the pasture on foot. The climb ends at
+the closed gate of Blackspire. Houses and castle are exteriors. There are
+no inhabitants, wildlife or summonable enemies here.
+
+Use **1–4** (D-pad up, right, down, left) to jump to the village overlook,
+crossroads, ascent and gate. Open `Content/Hearth/Hearth.umap` to edit the
+level. The editable building sources are `ArtSource/Hearth/Cottage.blend`
+(including the fence) and `Blackspire.blend`. The 12 crofts share one house model.
+The survey in `Tools/hearth_survey.py` feeds the initial Unreal import in
+`Tools/hearth.py`. Run `Tools/hearth_weather.py` in the editor after that
+initial import to replace the original grass strip and add the mist banks.
+This rebuilds the planting and mist folders it owns. Then run
+`Tools/blackspire.py` in the editor to install the Nanite fortress, gate
+lighting and hillside woods. Run `Tools/hearth_veil.py` to install the
+inner groves, switchback ground cover and moving smoke. Finally, with
+Hearth open, run `Tools/hearth_ridges.py` for the outer woods and the
+roadside planting in `Tools/hearth_verge.py`. This last pass replaces
+only its tagged groups and saves the level. No Python is needed at runtime.
+
+Twelve overlapping banks of blue-black smoke roll around the towers
+and spill down the approach. The material samples Unreal's built-in
+`T_VolumeNoiseShape128` at two scales and takes smaller steps along
+the moonlit edges. Smoke thins above the gate to reveal the upper towers.
+**Thickness** (0.014) and **Speed** (1.0) in `M_BlackspireVeil` control
+the overall density and motion. The smoke stops at visible surfaces
+and has no collision. Young oaks and mossy rocks fill the inner bends.
+The distant ground material shades the existing turf between bends
+without adding a separate green tint to the valley.
+
+Mixed oak and spruce woods follow the ridges on both sides of the valley.
+Their crowns have no distance cutoff. From the last cottages to the gate,
+low ferns and thorns grow close to the track, with taller saplings set
+back from the walking line. Low greenery bends while mature trunks block movement.
+Wind moves the nearby grass and crowns. Beyond the detailed grass draw
+distance (157 m before scalability adjustments), the hillside material
+carries broader moving patches of colour. Shrubs and trees remain separate
+meshes. In play, 35 local mist banks drift and vary in density. The level
+uses a neutral mip bias and a wider temporal AA filter to reduce shimmer.
+Leaving Hearth Vale restores the previous filter settings.
+
+The cottage mesh keeps the full window frames at close range. Below a
+screen size of 0.24 the second mesh LOD omits the thin internal bars.
+`M_Wick` lowers the brightness of distant glass, particularly at grazing
+angles. The spruce at the last bend stands clear of the lit gable.
+`M_OakCanopy` reduces leaf colour and transmitted light gradually from
+35 to 95 metres. The adjustment is local to the village map.
+
+The village uses Chapel stone and timber. Blackspire adds cut stonework,
+iron scrolls and layered pointed arches. Its two stone finishes combine
+a generated ashlar colour map with the Chapel rock scans. Chipped joints
+use shading derived from the colour map alongside individual bevelled
+blocks at the gate. See [stone source and prompt](ArtSource/Hearth/Ashlar.md).
+Terrain, rocks and foliage use the project's existing enhanced surfaces.
+The local lunar map uses Real-ESRGAN x4plus on Moonfall's 2K LROC source.
+The cloud panorama retains its original 8192 × 4096 pixels.
+
+### Ground detail and night skies
+
+The three routes use different lighting and surface finishes. In Fellwater,
+low sunlight passes through the trees above the stream. Mist follows the
+water and the gap between the slopes. At Moonfall, silver light picks out
+wet roots, mossy rocks and the chapel steps. In Hearth, warm light spills
+from the windows onto the verges. Ivy hangs from five cottage roofs.
+These locations keep the frame limit chosen in Settings. Only Blackwater
+Wood has a separate 60 FPS ceiling.
+
+Walk along the stream bank or look down at the edges of either night path.
+Loose shale gives way to damp soil and patches of low greenery. Small stones,
+grass and herbs break up the silhouette along the tracks. Fallen leaves,
+grit and patches of loam are projected onto the ground. These projections
+have no collision. The terrain and solid props determine the footing.
+
+At Moonfall and Hearth, clouds obscure stars and a few stars vary in brightness.
+A short meteor crosses the sky from time to time. The lunar surface turns
+slightly inside the disc. Its glow and the directional light brighten and
+dim together. The valley keeps its daylight and story storm.
+
+### Story mode
+
+Wake in the meadow and walk until the storm breaks. Follow the smoke at the
+stream. Walk down the lip of the crater and take the black mirror cube.
+The knight reaches over the 10 cm cube, closes his left thumb against
+the near face and curls his fingers over the far edge. He turns his
+wrist palm up as he stands. The glove and cube sway together until release.
+Blue light runs up the bevels as the cube lifts. A few stars rise from the
+glove and fade as the cube settles into a hover. The open hand continues to
+move with the knight's breathing. Rotate the bright star toward the camera
+and keep it facing you for one second to activate it.
+After crossing to Moonfall, take the sword beside the door. Ignite the lone
+torch behind the building with a charged fireball. The knight turns his
+left wrist over the wick and lets the flame catch. As he draws his hand
+back, the palm turns up and the thumb relaxes toward the index finger.
+Return to the door. Walk against either side to push it. With his sword
+sheathed the knight raises his right hand, touches the wood with the
+fingertips and presses his palm flat. The door swings to the right as you
+enter. Push from the other side to reverse it. You can stop, back away
+or change direction. Pushing near the free edge gives more leverage.
+The camera stays under player control at the door.
+Both the sword and the lit torch are required. Enter the back room to trigger
+the scripted encounter. The knight sheathes his sword before the fade. The ending returns to the title on confirmation.
+Leaving early restarts the story from the meadow next time.
+
+| Story action | Keyboard / mouse | Xbox Series |
+| --- | --- | --- |
+| Pick up or light the torch | E | Y |
+| Rotate the cube | Move mouse | Right stick |
+| Charge the flame | Hold Q | Hold LB |
+| Push the unlocked door | Walk against it with WASD | Walk against it with the left stick |
+| Pause / resume | Esc or Tab | Menu or View |
+| Return from END OF DEMO | Enter or click | A |
+
+Turning in place alternates planted boots and short steps, with surface sounds.
+Xbox feedback uses the two main XInput motor channels for landings, thunder,
+the cube, steel, fire, the latch and impacts. No trigger motors are required.
+The camera uses a soft vignette, highlight bloom and fine grain weighted
+toward shadows. Storm effects and story props are created at runtime.
+Lightning switches the stream to a second terrain and water mesh with a
+scoured bed, displaced banks and matching collision. The original valley
+remains available in free exploration. Nearby raindrops trigger spray and
+expanding ripples at contact. Both wake-ups use timed weight shifts and a
+short blink with the hands out of view. The sword pickup seats the right
+hand first, then brings the left hand to the same grip during the lift.
+Each finger closes in sequence. Both wrists follow the hilt as it moves.
+Breathing shifts the grip and the raised casting hand. During a door push
+the fingertips brace against the moving plank as the elbow settles.
+The knight turns along the porch before stowing the sword. A clearance
+plane keeps the blade outside the facade throughout the pickup.
+The final attack starts during the wight’s approach. Storm and latch sounds reuse project recordings.
+
+### Moonfall Chapel (free exploration)
+
+Follow the winding path through the oaks, climb the stone threshold and
+walk through both arches into the nave. The trail is empty on arrival.
+The sword starts in its scabbard and the aim dot stays hidden until you
+draw, raise your casting hand or summon an opponent. The opening view
+uses a 64° vertical field of view to preserve the hill and moon on
+widescreen displays. The woods on either side and the chapel interior
+extend beyond the supplied portrait view. Fifteen local fog volumes drift
+along the hillside and under the trees.
+The night soundscape uses wind and nearby foliage, with footsteps changing
+between grass, shale and the chapel floor.
+
+### Encounters and controls
+
+In the valley or chapel in free exploration, open **Encounter** with **Tab** or **View**. The game pauses while you
+choose. **Spawn Enemy** places a single wight on clear ground 3.1–5.5 metres
+ahead. If the path is blocked, resume and turn toward an open area.
+**Respawn Enemy** replaces the current wight. **Remove Enemy** clears the
+encounter. Both actions restore player health. A failed placement leaves the
+existing encounter intact. Defeat and the starting point shortcut return you to
+free exploration. The menu is unavailable during an execution or defeat.
+
+Use the mouse or navigate with up and down, adjust with left and right
+and confirm with Enter. On a controller use the D-pad, A and B. In
+Settings, **Apply** saves the changes to the `[Fellwater.Menu]` section of
+`GameUserSettings.ini`. **Back** discards edits, including volume previews.
+**Defaults** stages the original values for the next Apply.
+
+Choose a quality preset and press **Apply**. Each preset sets TAA, render
+scale, view distance, texture quality, shadows, effects and post processing.
+The output resolution, frame limit, VSync and audio remain independent.
+
+| Preset | Render scale | Sun shadows | Volumetric fog grid (pixel size × depth slices) |
+| --- | ---: | --- | --- |
+| Low | 70% | Up to 2 cascades | 24 × 32 |
+| Medium | 80% | Up to 3 cascades | 20 × 40 |
+| High | 90% | Up to 4 cascades | 16 × 48 |
+| Epic | 100% | Hardware ray tracing where available | 12 × 64 |
+
+Low retains ground cover, ambient occlusion, atmospheric clouds and dynamic
+shadows. **Off** remains a separate manual shadow setting. You can still
+override the render scale (50–100%), anti-aliasing or individual groups.
+The menu shows **Custom** when these differ from the selected preset.
+Older saves retain their overrides. Reselect a preset to adopt its scale.
+At a frame cap, a lighter preset may reduce GPU time without increasing FPS.
+
+Master volume, ambience and sound effects have separate sliders.
+Moving the selection with the mouse, keyboard or D-pad makes a short
+parchment sound. A small metal clasp clicks on activation, on return
+and when you release a volume slider. These sounds follow **Sound effects**
+and remain audible while the game is paused.
+
+| Action | Keyboard / mouse | XInput controller |
+| --- | --- | --- |
+| Pause or open Encounter in free exploration | Tab or Esc | View or Menu |
+| Walk and look | WASD and mouse | Left and right sticks |
+| Run | Hold Left Shift | Press left stick to toggle |
+| Jump | Space | A |
+| Draw or put away the sword | R | X |
+| Raise or lower the casting hand | Tap Q | Tap LB |
+| Kindle or strengthen a fireball | Hold Q | Hold LB |
+| Throw a lit fireball | Left mouse | RT |
+| Regular cut, repeating three-cut sequence | Left mouse | RT |
+| Heavy cut, alternating high and rising cuts | Right mouse | RB |
+| Hold guard | F | LT |
+| Riposte within 0.48 s of a parry | Left mouse | RT |
+| Pull the blade out of wood | E or either attack | Y or either attack |
+| Execute a staggered wight | E | Y |
+| Return to wall or trailhead and clear encounter | 1 | D-pad up |
+| Valley — brook, ridge, woodland glade | 2, 3, 4 | D-pad right, down, left |
+| Moonfall — porch, nave, copse | 2, 3, 4 | D-pad right, down, left |
+| Blackwater — hollow, windfall, ridge | 2, 3, 4 | D-pad right, down, left |
+
+Viewpoint shortcuts and manual enemy spawning are disabled in the story.
+
+## Story assets
+
+Run `Tools/crater.py` in plain Python to prepare the survey grids, then
+in Unreal Python to create the two impact meshes. Existing assets are skipped.
+
+The wight’s Patina4K and Sinew4K packages keep their original names but
+now contain 8192 × 8192 colour textures. To rebuild the detail layers, run
+`Tools/PrepareWight.ps1 -UpscalerDirectory <Real-ESRGAN folder>` with
+the NCNN Vulkan executable and x4plus weights, then run
+`Tools/wight_detail.py` in Unreal. Keep the 4K originals in ArtSource/Wight.
+The runtime mip depends on distance and texture streaming.
+
+The cube uses four stereo cues edited from two original Sound effects.
+`Tools/cube_audio.py` prepares the source recordings in `ArtSource/Storm/Audio`
+and imports them as inline PCM in Unreal. Cloth, metal and water contacts use
+the existing project library. The effects volume controls the entire sequence.
+
+The editable wall torch is in `ArtSource/Moonfall/Chapel/Brand.blend`.
+Run `Tools/brand_blender.py` on that file without `--new` to export changes.
+Import with `Tools/brand.py` using the project's legacy UE FBX importer and
+a renderer for material compilation. The model uses the chapel surface scans
+and the licensed fire atlas documented in `ArtSource/Fire/README.md`.
+`Tools/storm.py` contains the material graphs for the cube, rain, lightning
+and scene distortion. The cube uses the bevel in
+`ArtSource/Moonfall/Chapel/Mirror.blend`. Import the FBX with
+`Tools/mirror.py`. `Tools/gloom.py` builds the dark interior mist and imports
+the storm graph module. Run `Tools/storm.py` with `-CubeOnly` for the
+mirror and lift particles alone. Running `Tools/gloom.py` with that flag
+also rebuilds the interior mist.
+
+## Left-hand fire
+
+Tap **Q** to free the left hand. A drawn sword shifts to the right
+hand. A sheathed sword stays on the belt. Cuts, guard, drawing and
+executions are locked until you tap **Q** again. Pull a lodged blade
+free before switching. A committed stroke or draw finishes first.
+
+Hold **Q** from either stance. After 0.18 seconds the spark catches,
+then grows over 1.35 seconds. Release to keep the current size and use
+its light while walking. Hold again to finish charging. Aim with the
+centre point and click **left mouse** to throw. The ball leaves the
+gauntlet 0.27 seconds into the cast. An empty hand stays raised, ready
+for another charge. Tapping **Q** with a lit ball puts it out.
+
+Looking down with the sword sheathed guides the casting hand over the
+guard and inside the pommel. The hand swings with each step and steadies
+as you release a throw. The fire follows the wrist.
+
+A full hit deals 40 damage plus up to nine ticks of 3 damage during
+the next five seconds. A smaller charge travels more slowly, gives off
+less light and deals less damage. Flames follow a struck wight. On scenery,
+the impact leaves a burning patch that hurts the wight in contact
+with it. Smoke and ash rise as the light dies away. Up to 32 scorch
+marks last two minutes each in the current level. Fire does not spread
+from one object to the next.
+
+## Swordplay
+
+In the valley the knight starts with the sword drawn. Press once per cut. Tap again as
+the blade accelerates to queue the next cut. Forehand, backhand and a
+descending finish form the regular sequence. A high cut and a rising
+return form the slower heavy sequence. You can switch attack types during
+a chain. A single follow-up can be queued through the end of any cut,
+including a riposte or finisher. The hands stay up and the next wind-up
+is shorter. Hold guard to cancel the queued cut.
+A successful parry opens a brief window for a short-edge counter.
+An attack input with the sword stowed starts the draw. The scabbard
+hangs from two leather straps on the left hip. Each strap connects a brass
+ring on the fitted belt to an eye on the scabbard. The belt moves with the
+pelvis as the knight steps and turns. The left hand tips the scabbard clear
+as the right hand draws the blade. Press R or X again to reverse the
+1.48-second motion.
+
+At rest the sword points forward on the right, with the tip in view.
+Looking down brings the low grip in front of the right hip. The left
+shoulder rolls forward, the elbow clears the breastplate and the head
+leans past the hands. Holding guard moves both hands to the lower left
+and angles the blade up across the centre. Each glove pivots around its own
+point on the hilt to bring the cuff closer to the line of the forearm.
+
+Look along the fuller in guard to see the small brass orb and cross on
+each face. The fuller runs out into a central ridge towards the point.
+The 30.7 cm cross has fluted tips and a small sun at its centre. A raised
+band divides the leather grip between the hands. The tang is peened over
+the end of the fluted pear pommel.
+
+The blade is 107 cm long from guard to point. The weapon follows a two-hand
+grip with a simulated 2.15 kg mass, limited torque and angular damping.
+Movement slows during a cut. The camera and torso follow the turn slightly.
+The white centre point helps with aim. Hits follow the moving steel.
+The blade uses a kinematic collider for loose physics bodies. During free
+movement a contact constraint shifts and turns the grip at obstacles.
+As the wight closes in, the knight draws the hilt back and raises the point.
+At rest and in guard, the hands clear the wight's moving armour. During a
+cut the edge sweeps the animated surface and scores one damaging contact
+per stroke. Loose rags and belts let the edge reach the surface beneath
+them. A brush up to 1.5 m/s can leave a scratch. Flesh and armour
+let the edge finish its arc at full momentum. Blood follows the edge out
+of a wound. An intercept by the wight's weapon can stop the strike.
+Scenery constrains the blade throughout the swing. A committed
+cut into a tree can lodge there until you use **Pull free**. You can turn
+your head while the hands stay braced against the lodged blade.
+The energy and angle of impact set the size of cuts in bark, soil and
+stone. Up to 96 scenery marks persist in the current world. Wounds and
+scratches follow the struck bone. The HUD hides in menus and executions.
+Once the guard is up, frontal point damage is deflected if the incoming
+path crosses the simulated blade. The distance from the grip to the
+contact determines the reaction. A hit below the blade can get through.
+Step right into the meadow for a clear swing. Close to the starting wall,
+the end of a forehand can hit stone before a second cut starts.
+
+### The wight
+
+Summon the masked swordsman from **Encounter**. It can spot you or
+hear you sprint. It builds speed on open ground and brakes into a
+sidestep, keeping its mask turned towards you. Watch which foot opens
+the stance to read the direction of the next step.
+Keep the incoming blade across your own to parry.
+Counter during its recoil. Step away from the point or cut beneath a high
+guard. A strike on plate throws sparks. Exposed tissue bleeds and a blow to
+the head deals extra damage. The leg can buckle, with the pelvis moving
+away from the struck side. Hard limb hits leave a lowered arm or a shift
+of weight off the injured leg after the initial flinch. The neck, arms, jaw, cloth and fingertips
+follow the movement with different delays. The knight has 100 health.
+
+A wave travels up the four neck joints while the wight is alive. Its mask
+tilts less than the neck and the wave subsides in the knight's grasp.
+The split hem, sash, torn sleeve and lining trail changes of direction.
+The shoulder plate, hip plate, lowest collar ring and medal have shorter,
+limited swings. These are spring-driven joints without cloth collision.
+
+The view widens from 78° to 108° over 0.4 seconds on entering a duel.
+The same field of view is used at every fighting distance. The camera
+stays under your control. Aim around the waist to see the whole stance
+at thrust range. In close guard the knight leans back up to 8 cm.
+At arm's length part of the opponent can still fall outside the frame.
+
+| Distance between centres | Behaviour |
+| --- | --- |
+| Beyond 3.32 m | The wight accelerates into pursuit. It slows on approach and leaves the chase below 3.15 m. |
+| Around 2.22 m | A thrust can start here. Step sideways once the wight commits. |
+| Around 1.88 m | **Feint.** The sword rises as if for a chop, pauses above the shoulder and sweeps low for 28 damage. Watch the knees and step out of reach as they bend. |
+| Around 1.81 m | **Double cut.** A descending cut for 19 damage rolls into a rising backhand for 22. Parry the first to interrupt both, or evade the return before countering. |
+| Around 1.74–1.92 m | The wight can also start a slash or overhead chop. Step in to counter as it recovers. |
+| Below 1.57 m | The knight shortens the forward step. The wight tries to back away when free, or cuts if cornered. |
+
+These distances guide the footwork. Actual damage requires blade contact.
+After an exchange the wight can step back towards 2.53 m while facing
+the player. It alternates the direction of its arc between exchanges.
+Retreat and circling remain available at full input strength for the player.
+
+When the wight reels and drops its guard, stop attacking. Face it with
+your sword drawn and step to about a metre away. Press **E** or **Y**
+when **Execute** appears. Its bar shows the time left in the 2.8-second
+stagger. The move requires a clear approach on nearly level
+ground, both characters facing each other and enough reach for the left
+hand. The allowed distance between their centres is 88–120 cm. Neither
+character slides into a preset position. A further cut or an expired
+window gives the ordinary death instead.
+
+In the 6.2-second execution, the wight drops to its knee before the knight
+reaches up. The gauntlet slides along the mask and the fingers close in
+sequence. The blade meets resistance, stays in contact for about 2.45 seconds
+and comes free on the second pull. The knight shoves the wight away.
+Story and free combat share the timing, impact sounds, blood effects,
+camera movement and controller pulses.
+The execution transfers blood to the player's sword when the point passes
+the moving entry point on the mask. The immersed length coats both flats.
+Drops run with gravity and blade acceleration and leave streaks on withdrawal.
+The steel shows through thinner areas. Airborne drops narrow as they stretch,
+round off in flight and fade close to the camera. Surface stains use a
+separate 4K thickness mask for dark pools and translucent edges.
+Both sides share one surface simulation. The marks fade between 18 and
+31 seconds after extraction. Ordinary cuts still use their own wound effects.
+The first-person view follows the performance until control returns.
+This sequence contains graphic violence. The right shin and boot separate
+at the cut. Chaos simulates the final fall, the dropped weapon and ordinary
+deaths. Other limbs cannot be severed. Patrol movement uses local ground,
+sight and clearance checks.
+Obstacles, steep banks and very close contact can break the approach.
+
+## Walking in the valley
+
+Movement resumes on the first step after changing viewpoints. Camera sway and
+footfalls follow travel distance. Running increases the amplitude, landing
+compresses the view and blocking movement lets it settle.
+
+With the sword sheathed, the knight stands upright with his feet under
+his hips. His hands hang beside his thighs, the left clear of the scabbard.
+The armour casts the same pose on the ground. Drawing the sword with **R**
+or **X** on Xbox shifts his weight into the fighting stance.
+
+A light breeze passes over the grass, shrubs, spruce and deciduous trees.
+Near the stone wall, look for blue butterflies over the flowers. Mayflies
+hover over the stream. At the fourth viewpoint, watch individual leaves
+turn as they drift down from the two crowns. The effects run during play.
+Low sunlight under a moving cloud layer combines soft directional shadows
+with sky fill, contact shadows and eleven drifting mist banks. The exposure
+is fixed. Choose Medium or higher for dynamic shadows.
+
+### Listening in the valley
+
+Turn at the brook to hear the channel and the smaller ripples around rocks
+from different directions. Tree crowns carry leaf rustle and occasional
+bird calls. Grasshoppers gather near the flower patches. Climb out of the
+sheltered valley and the wind rises above the meadow ambience.
+
+Boots sound different on turf, packed earth, fallen leaves, loose gravel,
+solid rock and shallow water. Each footfall varies in pitch and uses a
+different take from the previous one on that surface. On the Hearth Vale
+road, walk from the packed centre across the gravel wheel tracks into the
+grass. In Blackwater Wood the peat trail gives way to rustling leaves.
+
+The knight's plates shift softly at a walk. Ease the left stick forward
+for lighter steps. As you accelerate into a run, the armour gives a louder,
+denser rattle. The sound follows foot contact and falls silent when you
+stop. Blackwater Wood has no armour sounds. Listen for grass brushing
+your legs, the creak of a belt on takeoff and the heavier landing.
+Breathing builds during a sustained run and eases off after you stop.
+The valley has no music bed.
+
+### Sword sounds
+
+Draw and stow have separate sounds timed to the blade sliding in the
+scabbard. Reversing direction fades the current sound and picks up at
+the new blade depth. Regular cuts alternate between two short passes. Heavy attacks
+keep the longer swing. A miss plays only the air movement. A hit adds
+wood, stone, armour, flesh or crossing blades at contact. Pulling the
+blade free has its own sound. A low cut into the terrain uses the local
+turf, shingle or water sounds. Adjust **Sound effects** to change the
+level of combat and movement together.
+
+### Development checks
+
+Use `/Game/Dale/Fellwater?Story -game -HandReview` in a Development Editor
+build. The route takes the cube, waits through a full breath, rotates the
+star, travels to Moonfall, picks up the sword, transfers fire and pushes
+the door. It exits after the door starts opening. See `HandReview:` and
+`Cube: grip gap` in the log and the eleven gameplay captures under
+`Saved/Screenshots/Hand*.png`. The gap samples skinned vertices before
+GPU morphs. Frame times include screenshot capture.
+
+Use `/Game/Dale/Fellwater -game -EnvironmentReview` in a Development Editor
+build for one pass through the valley, Moonfall and Hearth. It samples the
+opening frame rate on each map, walks forward, checks ground contact and
+saves views under `Saved/Screenshots` before exiting. Search the log for
+`EnvironmentReview` and `Moonlight`.
+
+Use `/Game/Moonfall/Moonfall -game -FireReview` after the project argument
+in UnrealEditor to review the left hand, lighting, release, floor burn,
+ash and a direct hit. This Development check feeds combat input directly
+and exits after recording eight views under `Saved/Screenshots/Fire*.png`.
+Add `-CastClearance` to focus on the sheathed sword. This shorter route
+raises and charges the hand while looking down, lowers it and walks
+with it raised. It logs wrist travel and saves four `FireHilt*.png` views.
+
+Use `-MoonfallReview` on the default valley map in a standalone Development
+game. It selects Moonfall Chapel via Free Exploration, measures the stationary
+view without screenshot captures, walks up the hill, checks the end wall,
+then returns control at the trailhead. Look for `MoonfallReview` in the log
+and `MoonfallMenu.png`, `MoonfallTrail.png`, `MoonfallPorch.png`,
+`MoonfallNave.png` and `MoonfallReturn.png` under `Saved/Screenshots`.
+
+Use `-MenuReview` in a standalone Development game for one pass through
+the title, settings, free exploration, spawn, removal and exit. It captures
+`Menu*.png` under `Saved/Screenshots`. The default pass cancels its preset
+edit. Pass `-GameUserSettingsINI=<absolute path to a fresh MenuReview.ini>`
+to test applying High with isolated settings.
+
+Use `-InterfaceReview` by itself on the default map to extend the menu
+check through the valley, chapel and Hearth Vale, the story and the return to the title.
+It uses scripted controls and the story review's positioning shortcuts.
+Captures go to `Saved/Screenshots/Interface*.png`. The game exits at the end.
+Add `-MenuOnly` to stop after the title, settings, location list and return.
+
+Use `-SwordReview -ContactReview` for the tree strike, extraction, steep
+downward cuts and scabbard check. Add `-ChainReview` to approach the oak
+in guard and follow it with a duel using rapid input. This saves
+`Impact*.png` and `Chain*.png` in `Saved/Screenshots`.
+Use `-SwordReview -ScarReview` to place two cuts at different heights
+and energies on the same tree, then inspect the bark from both sides.
+
+Use `-SwordReview -StormReview -ChainReview` for the combined check.
+This turns the view during a tree bind, wades and jumps in the brook,
+then times out a stagger after two test damage events. A separate patrol
+in the same run uses sword input for the duel and execution. See
+`Storm*.png` in `Saved/Screenshots` and the `Wight Chaos` log entries.
+Adding `-BrookReview` replaces the tree test with a shadow view and
+limits the duel captures to the physical fall. Use `-SwordReview -BrookReview`
+alone to end after the water check.
+
+Use `-SwordReview -GlanceReview` for close contact only. The knight
+walks up to the wight, turns the resting blade across its chest and away,
+then attempts two light cuts and a heavy cut. The log records the grip
+relative to the previous view, residual blade overlaps and recoil. See
+`Glance*.png` in `Saved/Screenshots`.
+
+Use `-SwordReview -RangeReview` to observe the pursuit, thrust, retreat
+and feint before stepping in to counter. This saves `Range*.png` at a
+consistent aim height and logs distance, health and blade overlaps.
+
+Use `-WightFootwork` by itself in the valley for a short standalone duel.
+The knight puts the sword away, sprints back during the first approach
+and then stands still. The review logs local forward and lateral speeds,
+hit times, health and frame rate. See `Saved/Screenshots/Footwork*.png`
+and the `WightFootwork` entries in the game log. The run checks for one
+low hit and two separate hits from the double cut.
+
+Use `-WightReview` in a standalone Development game for one duel from
+the wall. The review drives guard, movement, sword input and the execution
+request. It writes `Wight*.png` to `Saved/Screenshots` and logs actual hits,
+parry, maximum actor displacement during the execution, and frame rate
+including captures. Add `-ChainReview` for a sequence of rapid inputs
+and `Chain*.png`. The log measures blade rotation and recoil roughly
+140 ms after each hit. Add `-CutsOnly` to stop at stagger and save just
+the `CutsHit*.png` and `CutsStagger.png` frames. Run this separately
+from the other reviews.
+
+Run `-SwordMixReview` by itself with sound enabled in a standalone
+Development game. It records tree contact and release, low cuts, stowing,
+drawing, an interrupted stow, a swing at the wall and a rapid chain
+against the wight in one pass. The game replaces
+`Saved/Profiling/SwordMix.wav` with the Unreal master output and exits.
+Add `-LogCmds="LogTemp Verbose"` to log each sword and wight sound,
+its gain and playback pitch. The normal walking mix is saved separately.
+
+Launch with `-SwordReview` for a single input and contact check. The review
+injects controller button events through the player controller, then a
+keyboard step and a mouse cut at the wall. It saves eight `Knight*.png`
+views in `Saved/Screenshots` and logs the cuts, guard, draw state, hit
+speed and a short stationary frame-rate sample. During guard it sends
+three test hits through the damage handler. The centre strike should
+be deflected and the low and rear strikes should pass. It exits after the pass
+unless `-KeepPlaying` is also present. A physical controller still needs
+hands-on testing, especially the trigger travel and stick response.
+Add `-SurfaceReview` to `-SwordReview` to visit the glade and riverbank.
+This records `GladeDetail.png`, `BarkDetail.png`, `BankStones.png` and
+`BankDetail.png`. The game logs the top resident mip widths for the
+trunk, branches, leaves and three shared river stone maps. At the bank,
+the player looks down 88 degrees, stows and draws the sword, then steps
+forward. Compare `BankGrip.png` and `BankStep.png` against `KnightArmed.png`.
+The log records the left shoulder, elbow and wrist relative to the player.
+
+In a standalone Development game, add `-FellAudioReview` to record a
+short walk from the meadow across the water, followed by a run, jump,
+hilltop and glade. This mode takes over movement, replaces
+`Saved/Profiling/FellMix.wav` with the Unreal master output and exits.
+Use it separately from the timing and sword reviews. The recorded sound
+comes from the game only. Bird calls and step variations change each run.
+The MP3 preview alongside the WAV is a separate export.
+
+Use `-FellAudioReview -FootstepMix` for the shorter menu and movement pass.
+It opens the pause menu and Settings, resumes, walks along the wall,
+crosses the brook and sprints on the ridge. It saves the master output
+to `Saved/Profiling/FootstepMix.wav` and leaves the original valley mix intact.
+Keep the window focused or add `-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0`
+for that run to prevent a silent capture when switching windows.
+
+### Windows source build
+
+To rebuild from source on Windows, install Visual Studio 2022 Build Tools with
+the C++ toolchain and Windows SDK. In PowerShell, from this folder, set
+`$ue` to your engine directory and run
+
+```powershell
+$ue = 'E:\UE5\UE_5.9\Engine'
+& "$ue\Build\BatchFiles\Build.bat" FellwaterEditor Win64 Development "-Project=$PWD\Fellwater.uproject" -MaxParallelActions=4
+& "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -fullscreen
+```
+
+For timing, append `-FellProfile -NoVSync -NoScreenMessages` to the game
+command. Close the editor first on a 16 GB machine. Each view has a warm-up
+followed by a ten-second sample. The game writes `Saved/Profiling/FellProfile.csv`
+and five PNG files in `Saved/Screenshots`. Summit is a profiling camera above
+the pasture and tests the extra grass layer. A movement sequence checks walking,
+running, landing and obstruction by the wall before exit. Repeating the command
+overwrites these outputs. The 1% low is the reciprocal of mean duration for
+the slowest one percent of frames. The measurements cover fixed viewpoints.
+
+## Environment performance before the knight
+
+The measurements below are from the Development Editor executable in standalone
+game mode on Windows with an i5-14600KF, RTX 3080 10 GB and 16 GB RAM.
+All columns use native 2560 × 1440, high-quality TAA, Nanite, DXR sun
+shadows, volumetric lighting and SSR. VSync and the frame cap were off.
+
+| View | 0.1.0 FPS | 0.2.0 first FPS | 0.2.0 final FPS | Final 1% low | GPU median (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wall | 69.49 | 67.50 | 67.45 | 63.33 | 14.43 |
+| Brook | 71.04 | 67.82 | 66.73 | 62.35 | 14.57 |
+| Ridge | 75.33 | 73.05 | 72.57 | 67.97 | 13.37 |
+| Glade | 71.26 | 66.57 | 65.61 | 59.05 | 14.81 |
+| Summit | — | 66.08 | 65.42 | 61.94 | 14.82 |
+
+The main GPU cost at the wall was ray-traced sun shadows. The final pass
+uses a 220 m ray-tracing culling radius and corrects the small meshes'
+colour response in direct light. Individual GPU captures at the wall put
+the ray-traced shadow pass at 3.00 ms and 2.42 ms respectively. The mean
+wall frame rates were nearly identical. Two short samples cannot isolate a
+small change from ordinary run-to-run variation.
+
+`Saved/Profiling/FellProfile.csv` contains the final frame times and
+`UplandsInitial.csv` the first pass. The original 0.1.0 test with TSR
+at 80% internal resolution is in `TSR80.csv`. The new Summit sample
+loaded 7,643 grass patches over 137 cells near the camera.
+
+## Scope and limitations
+
+The sword is driven by the hands. The scabbard and the paired execution
+use authored tracks. The gauntlet's slip and squeeze use timed finger
+motion and damped contact with the mask. The final fall uses constrained
+physics. Long grass can hide the neck and loose armour can overlap
+at extreme joint angles. Scenery contact depends on available collision meshes.
+Fast motion, deep corners and very close views can still reveal clipping.
+Outside attacks, the overlap check covers the tapered blade from just above
+the guard to the tip. It excludes the crossguard and pommel. During the execution
+the paired animation controls penetration.
+Surface damage uses decals and leaves the underlying geometry intact.
+Blade and plate reflections use direct lights, the skylight and screen-space
+reflections. Off-screen geometry does not appear in those reflections.
+The standing bank view shows both boots with the sword drawn. A stride
+can take the trailing boot out of view. Fast cuts can leave
+a short TAA trail, and a cuff edge can show when the wrists turn. The
+elbows and breastplate retain some uneven edges from the original mesh.
+
+The 1 km² valley has finite edges and no perimeter gameplay. Coverage counts
+the pivots of saved mesh instances per 10 m cell along the meandering stream.
+It does not measure visibility or uniform density. The wall and beck remain
+the most densely dressed locations. In play a second layer of short grass
+follows the player across the hills, excluding the immediate banks and very
+steep slopes. It is populated in small batches after teleporting. Short grass
+uses instances with conventional LODs and no individual ray-traced shadows.
+In both locations, runtime planting removes overlapping grass clumps,
+limits animated wind to the nearest 17.5 m and adjusts grass LOD distances.
+Some transitions and repeated vegetation can be visible when moving quickly.
+Water motion is optical. Steps and landings deflect the surface normals
+in expanding rings carried downstream. There is no fluid simulation or
+off-screen ray-traced reflection. No Lumen GI is enabled. Timing excludes
+loading and shader warm-up. Some HighResShot captures in the editor showed
+blue highlights at the waterline. They did not appear in the reviewed game
+captures. A complete walk across the level, physical controller input and
+the final speaker balance still need human review.
+
+## Editing
+
+After reimporting scenery, run `Tools/solid_props.py` in Unreal Editor to
+fit the rock and wood collisions. `Tools/brush_materials.py` installs the
+vertex response from `Tools/brush_contact.hlsl` alongside the wind graphs.
+The four player vectors share `MPC_GlobalWind` with the existing breeze.
+The contact debris in `FellLeafContact.cpp` samples leaf triangles once
+per mesh in the Development Editor build. A cooked build needs those mesh
+buffers accessible on the CPU or equivalent saved contact points.
+
+For a standalone Development check, append `-BrushReview` to the
+windowed game command. It travels through the four locations, checks
+player collision bodies and viewpoint clearance, samples capsule sweeps,
+walks through the planting and attempts a boulder landing. See
+`ContactReview`, `FellSolids` and `LogFellLeafContact` in the game log
+and the resulting PNGs in `Saved/Screenshots`. A masked sweep means
+the trace started inside geometry or another surface obscured the target.
+Use `-BrushReview -BrushWalkOnly` to isolate the valley walk, landing
+and final Blackwater climb without the map survey.
+
+The four-map survey found blocking bodies on all 43,568 solid instances
+checked and contact materials on the batches containing 553,280 plant
+instances. All 16 viewpoint starts were clear. The walking checks cover
+selected paths. See [the contact review](ROADMAP.md#plant-contact-and-solid-scenery)
+for the sampled sweeps, the valley approach and the remaining terrain checks.
+
+The level, terrain, water ribbon, vegetation instances, wall sections and
+materials are saved UE assets. No Python scripts run at play time.
+`Tools/topography.py` stores the surveyed profiles in metres. `Tools/dale.py`
+contains layout data and editor operations. These operations rebuild groups
+and can replace hand edits inside them. Work on a backup when regenerating.
+The editor-only `FellwaterTools` module imports the weighted grids and creates
+editable instanced mesh components. Edit the surface graphs in `/Game/Dale`.
+
+### Moonfall source
+
+Open `Content/Moonfall/Moonfall.umap` to edit the chapel, the individual
+framing trees, the grouped ground cover, lighting, fog pockets and four
+viewpoints. The surveyed terrain mesh is `/Game/Dale/SM_Moonfall`.
+The **Blue hour** folder contains the main directional light, the skylight,
+the portal light, diffuse fills and a layer of volumetric height fog. Twelve
+local fog volumes here and three in **Atmosphere/Breaks in the weather**
+follow the path, building and outer woods.
+The sky has its own moving cloud and lunar projection material. Adjust
+**Moon radius** and **Sky luminance** in `M_BlueHour`. The stone, earth
+and grass controls are in `M_MoonfallRainwash`, derived from `M_MoonfallFooting`.
+The hill is a finite clearing
+surrounded by steep woodland. There is no separate quest or NPC on the trail.
+
+The six parts in `ArtSource/Moonfall/Chapel/Chapel.blend` share a pivot
+at the outer threshold. Re-export with `Tools/chapel_blender.py` in Blender
+5.3, without `--new`, and reimport the affected FBX files in Unreal.
+`Tools/chapel.py` binds the surface scans to the vertex colours. Use
+`Interchange.FeatureFlags.Import.FBX=False` for the legacy FBX factory.
+The profile and path weights are in `Tools/moonfall_survey.py`.
+Run that file to generate the grid for an initial terrain import. Existing
+mesh packages are retained. The level operations in `Tools/moonfall.py`,
+`Tools/moonfall_wood.py` and `Tools/moonfall_materials.py` replace the
+corresponding actor groups or material graphs. Back up hand edits first.
+
+The chapel material uses fractured stone faces, surface normals at two
+scales and a roughness map. Adjust **Grain strength** on the masonry
+materials for the smaller pits. The stone packages keep their original
+4K and 2K names so existing references remain intact. To rebuild the 8K
+source mips from a fresh import, run `Tools/PrepareChapel.ps1 -UpscalerDirectory
+<path>` with [Real-ESRGAN NCNN Vulkan](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0)
+under PowerShell 7, then call `chapel.finish_stone(dale.ROOT/'Saved/MoonfallWork')`
+in Unreal Python with the Tools directory on the module path. This processes
+the full 4096 px colour input with x4plus and reduces its 16384 px output to
+8192 px before blending detail into the original 8K colour photograph.
+The tangent normals and roughness come directly from 8K scans. The processed
+textures are stored inside Unreal packages. Playing does not require an
+upscaler. Reimporting the smaller JPGs alone will reset the source mips.
+
+### Hollow character assets
+
+Open `Content/Dale/Hollow` in Unreal Editor 5.9. The folder contains
+`SK_Hollow`, its skeleton and generated physics asset, two skin materials,
+six texture maps and 16 Animation Sequences. Double-click
+`Animations/A_Hollow_Gallop` to preview the four-limb run. The
+`Timing` track carries the source contact and performance markers.
+The character is available in the Content Browser. It has no level
+placements, encounter menu entry or combat behaviour.
+
+Open [Hollow.blend](ArtSource/Hollow/Hollow.blend) in Blender 5.3.
+Press **Space** over the viewport to play or pause the 36-second
+`00  All motions` reel. Use **Shift + Left Arrow** to rewind. The scene
+selector at the top right also offers one loop per action. Choose
+`05  Gallop` to study the knuckle-supported run from the side with
+**Numpad 3**. Choose **Material Preview** to see the mottled skin.
+
+| Scenes | Actions |
+| --- | --- |
+| 01–03 | Idle, Listen, Threat |
+| 04–08 | Stalk, Gallop, Circle left, Circle right, Evade |
+| 09–12 | Right swipe, Rising rake, Hammer fist, Pounce |
+| 13–16 | Hit left, Hit right, Stagger, Death |
+
+The scenes share two meshes, materials, a 28-bone armature and the 16
+editable Actions used by the NLA reel. The locomotion cycles run in
+place at 60 fps. Select the rig in a numbered scene to edit its keys.
+The [portrait](ArtSource/Hollow/Hollow.png) shows the idle pose.
+The design follows the [supplied reference](ArtSource/Hollow/Reference.png).
+Hidden anatomy and motion are interpretations.
+
+The FBX files, baked textures and clip metadata in
+`ArtSource/Hollow/Unreal` are the reimport sources. To rebuild them,
+run `blender -b ArtSource/Hollow/Hollow.blend -P Tools/hollow_export.py`
+from the project root. Append `-- --clips-only` to skip the texture bake.
+For the first import, `Tools/hollow.py` uses the legacy FBX factory
+with `Interchange.FeatureFlags.Import.FBX=False`. Use **Reimport** on
+existing assets after edits. Check timing markers if a clip changes length.
+
+### Valley and character source
+
+- `Tools/overcast.py` sets the base daylight and cloud instance. Reapply
+  `Tools/weather_polish.py` after this step to restore the low sunlight. The stream
+  material stores up to six overlapping disturbances in custom primitive
+  data on SM_Beck. Adjust **Footfall strength** in M_Stream. The material
+  code is in `Tools/water.py` and `update_stream.apply()` updates the graph.
+- `Source/Fellwater/WightRagdoll.cpp` defines the masses, collision shapes
+  and joint limits relative to the bind pose. The skin follows Chaos
+  after each physics step. **Death** and the end of **Finish** in Blender
+  remain motion studies. The game hands the fall to physics at death or
+  3.54 seconds into **Finish**. The initial kneel and the grip are animated.
+- The hidden **SM_HelmShadow** in the knight's Blender file comes from
+  `Harness.glb`. Its pivot is the Head joint. The game uses the mesh to
+  cast the helmet shadow without drawing the visor over the camera.
+
+- Open `ArtSource/Wight/Wight.blend` in Blender 5.3. Unhide Armature and
+  choose a **Wight |** action in the Action Editor. Use frames 0–270 at
+  60 fps for **Finish** and enable the **Execution - first person**
+  collection for the paired glove, sword and right hand. The hidden
+  collection contains the nominal contact poses. The game solves the
+  shoulders and wrists against the opponent at the actual distance.
+  The 12 mesh parts share 48 bones. Preserve the 37 named animation tracks.
+  The 11 child bones for loose fabric and metal start in the bind pose.
+  `WightMotion.cpp` layers their movement and the neck wave over each
+  sampled pose in Unreal. Blender previews the underlying action.
+  **StrafeLeft** and **StrafeRight** loop over frames 0–60. Each covers
+  72 cm with right and left contacts at frames 0 and 30. Travel drives the
+  phase shared by walk, run and side steps. **Feint** spans frames 0–111
+  and **DoubleCut** spans 0–126. Keep the hit beats in `FellWight.cpp`
+  aligned with the blade passes at 1.08 s and 0.58/1.27 s respectively.
+- Edit the fitted belt, brass rings and buckle in `ArtSource/Knight/SwordBelt.blend`.
+  Export the selected mesh as `SM_SwordBelt.fbx` with the existing pivot.
+  The D-ring positions in `FFellScabbard::FitHangers` and `Tools/scabbard.py`
+  are measured from this pivot. Keep them aligned when moving the fittings.
+  `ArtSource/Knight/Scabbard.blend` contains the paired draw preview.
+  `FellDraw.inl` supplies keys for the preview and the game. Run
+  `Tools/scabbard.py`'s `author(export_meshes=False)` in Blender to rebuild
+  the preview library after changing those keys. Back up manual changes
+  first. Append the scene named `Longsword - draw and sheathe` from the
+  rebuilt library to open it in a new file. `Tools/wight_scars.py` enables
+  CPU access on the wight mesh and builds missing cut materials in Unreal.
+- Run Blender with the edited file and `--background --python Tools/wight_export.py`
+  from the project root to export the bind FBX and resample the Actions
+  into `Content/WightMotion/Actions.bin`. The UE pose component reads
+  those tracks on spawn. Use **Respawn Enemy** to load edited tracks.
+  `Tools/wight_motion.py` contains the body poses and the exporter.
+  `Tools/knight_finish.py` builds the legacy `SK_Reach` glove and paired preview
+  from `FellFinish.inl`. Use `Tools/wight.py` with the same commandlet flags
+  as `Tools/knight.py` below to create missing packages. The importer
+  assigns the wight material slots. Add `-RefitWight` to reimport the FBX,
+  rebuild the tissue and rag materials and retain CPU access for sword hits.
+  Reimport edited textures from the Content Browser.
+- Run `Tools/blade_blood.py` with the Unreal Python commandlet after the
+  knight materials exist to create the three player sword finishes.
+  `BladeFilm.cpp` supplies a 64 × 1024 transient texture in blade space.
+  The film uses eight samples per centimetre from the guard.
+- To rebuild the blood transfer mask, run `Tools/PrepareBlood.ps1
+  -UpscalerDirectory <Real-ESRGAN folder>`. ImageGen supplied the grayscale
+  `ArtSource/Wight/BloodTransfer.png`. Real-ESRGAN x4plus adds detail before
+  the script resizes the result to 4096 × 4096 for mip streaming. Reimport
+  `BloodTransfer4K` if the asset already exists. Run `Tools/wight_fx.py`
+  via the Unreal Python commandlet with `-RefreshBlood` to rebuild the two
+  blood shaders. This leaves the spark material alone.
+- `ArtSource/Knight/Fellwater.blend` opens on the sword and both grips.
+  The lower glove is a mirrored, linked copy. Each
+  fluted plate, rolled cuff and rivet is a separate mesh island within
+  `FellHarness`. Each follows its forearm bone. Unhide the body and armature
+  to edit the armour. The full source model is in `Harness.glb`. The original
+  static glove is the fallback. Both hands now use `SK_Gauntlet` from
+  `Cast.blend` with a mirrored lower grip. The five cuts on **Grip centre** use 100 fps.
+  The Diagonal guard action previews the live guard blend in FellSword.cpp.
+  `Source/Fellwater/FellCuts.inl` contains the corresponding control keys in
+  centimetres and degrees. Keep them in sync when changing the actions.
+  `FellSword.cpp` drives the blade and `FellHarness.cpp` solves arms and feet.
+- For `SM_Longsword.fbx`, export evaluated copies of the **Longsword**
+  collection in guard space. Strip the grip parent and the 14.1 cm Z offset
+  from the copies. Join with **Bilateral fuller** active, triangulate faces
+  with more than four corners and export with −Y forward and Z up. UV0
+  carries the tiled finish. UV1 (**Grain**) assigns a separate band to
+  each side of the blade. Keep the Edge, Steel and Fuller slots for the
+  dynamic film.
+- To regenerate the blade grain from Metal 009, run
+  `Tools/PrepareLongsword.ps1 -UpscalerDirectory <Real-ESRGAN folder>`.
+  Real-ESRGAN x4plus enlarges a 2048 × 512 strip to 8192 × 2048.
+  **Fine polish** blends 12.5% of the enhanced colour into the steel.
+  The normal and roughness maps retain their original direction. Run
+  `Tools/knight.py` with `-RebuildSword` and the commandlet flags below
+  to replace the mesh, grain map, blade finishes, iron and grip cord.
+  This also refreshes the three blood film graphs. Back up any manual
+  edits to these assets first.
+- The ready-to-use assets live under `/Game/Dale/Knight`. To recreate missing
+  packages, run `Tools/knight.py` with the Unreal Python commandlet,
+  `-AllowCommandletRendering` and
+  `-ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False`.
+  Existing materials are preserved by default. Reimport changed files in the
+  Content Browser. The optional `-RebuildPlate` flag replaces the graphs of
+  M_Harness and M_Charcoal, enables their trim materials for skeletal meshes
+  and reassigns the armour slots. Back up hand-edited graphs first.
+- Adjust Anthracite on M_Harness and Tint on M_Charcoal to tune the plate
+  colour. Exposed steel and Scratch roughness control the wear. On the body,
+  the original metallic mask keeps these marks off cloth and leather.
+- `Tools/highlands.py` holds the ridgeline and grove layout, the outlying
+  banks and the groundcover binding. In the editor, `highlands.audit()`
+  samples the actual placed instances into `Saved/Profiling/FellCoverage.csv`.
+- `Tools/ground.py` authors the pasture base. Adjust Exposed soil and
+  Scree relief on the active `M_DaleRainwash`. `Tools/breeze.py` binds the tree materials to
+  MPC_GlobalWind and sets per-family animation distances.
+- `ArtSource/Wildlife/Meadow.blend` holds the original folded leaf, butterfly
+  and mayfly meshes. The four FBX parts use centimetres and vertex colours.
+  For a new export, centre each part on its local pivot before exporting.
+  The FBX wing extends along negative Y after import into Unreal.
+  `Tools/wildlife.py` imports and places the actors. Select a group in
+  **Meadow life** to tune Count, Radius or Seed in the Details panel.
+
+## Surface resolution
+
+The additional scans in `ArtSource/Footing` use 4K colour maps, 4K DirectX
+normals and 2K surface or leaf masks. To prepare missing files, run
+`Tools/PrepareFooting.ps1 -UpscalerDirectory <Real-ESRGAN folder>` in
+PowerShell 7. It verifies the Poly Haven downloads, wraps the 2K diffuse
+tiles for x4plus inference and filters the result to 4K. Normal and mask
+maps retain the original scan data.
+
+The terrain overrides `M_DaleRainwash`, `M_MoonfallRainwash` and
+`M_HearthRainwash` in `Content/Footing` keep the original terrain graphs.
+Adjust **LeafCover**, **ShaleCover** and **Damp** on each material.
+The near layer fades between 16 and 49 metres. Wet patches darken the soil
+and soften the normal map where the surface holds water. They follow the
+stream bank, the woodland track and the wheel ruts respectively.
+
+To install in a clean copy, run `Tools/footing.py` in Unreal after the terrain
+and wind passes. It opens and saves the valley, chapel and Hearth maps, reuses existing Footing
+materials and replaces its own tagged drifts and verge groups. Reimport
+changed textures in the editor. Run `Tools/night_sky.py` to rebuild the two
+sky graphs. The runtime light modulation is in `FellMoonlight.cpp`.
+
+For the final lighting and planting pass, open each of the three levels in
+Unreal Editor, run `Tools/weather_polish.py`, inspect the viewport and save.
+The pass updates the level lights and post-process volume, assigns the
+Rainwash material and replaces its own tagged actors. Back up hand edits
+to these groups first. The individual placements are in `Tools/beck_banks.py`,
+`Tools/chapel_banks.py` and `Tools/village_banks.py`. The existing
+`FValeMist` code animates tagged movable fog volumes in play.
+
+In Hearth the same pass calls `hearth_canopy.install()` for the oak
+material and `hearth.glazing()` for the windows. The latter adds the
+window LOD to a single-LOD Cottage import. It checks the frame dimensions
+and triangle count against `Tools/hearth_blender.py` before saving.
+The full mesh remains LOD 0. Run `/Game/Hearth/Hearth -game -HearthReview`
+to compare the fixed view in `Hearth.png`, `HearthTemporalA.png` and
+`HearthTemporalB.png` under `Saved/Screenshots`. The review returns to the
+overlook after visiting the ascent and gate.
+
+Run `/Game/Hearth/Hearth -game -ShadowReview` in Development to check the
+knight's stance. The game steps back onto the road, looks down, draws the
+sword and sheathes it again. It saves `HearthShadow.png`, `HearthDrawn.png`
+and `HearthStowed.png` in `Saved/Screenshots`. The side view in
+`HearthHangers.png` shows both straps. The last frame, `HearthBelt.png`,
+shows the belt from the player's perspective before the review exits.
+
+The 100 maps listed in `Tools/surfaces.csv` are stored in their original
+packages. Asset names such as `tree_small_02_diff_1k` are stable references.
+The trunk now uses 8192 px colour and normal maps. Its branches, leaves
+and leaf cutout use 4096 px maps. Particle and wind data, pivot lookup
+tables and utility textures retain their original sampling grids.
+
+Ten stone, wall and gravel textures had lower per-asset size limits.
+The shared bank stones can now stream 4096 px colour, normal and roughness
+maps. Three larger rocks also have 4096 px packed maps. The wall and
+stony ground can use 8192 px colour and normal maps.
+
+The editor imports higher resolution Poly Haven tree scans and blends
+Real-ESRGAN detail into 32 colour maps. The model runs on 1K or 2K inputs.
+For existing 4K scans the model supplies a secondary layer over a Lanczos
+upscale of the original. Alpha comes from the source. Normal maps and
+packed channels use a separate non-neural path, with normalisation enabled
+on the normal maps. The streaming pool is 4096 MB. Distant objects use
+smaller mips and memory pressure can reduce the resident resolution.
+
+The ready-to-play assets need no external upscaler. To regenerate from
+the original packages in a separate working copy, run `Tools/surfaces.py`
+in the Unreal Python commandlet with `-ExportSurfaces`, then use PowerShell 7
+to run `Tools/PrepareSurfaces.ps1 -UpscalerDirectory <path>` with the Windows
+Real-ESRGAN NCNN Vulkan distribution. This downloads the original tree maps
+and writes temporary files under `Saved/Definition`. Run the same commandlet
+with `-ApplySurfaces` to replace the source mips. The editor module backs up
+the original packages under `Saved/OriginalSurfaces`. Maps at the target
+size skip resampling. The apply step also clears old size limits on stone
+maps even if the source already has the requested dimensions.
+Reimporting directly from the low-resolution art sources resets these maps.
+
+## Asset sources
+
+- [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01) and
+  [Rock Ground 02](https://polyhaven.com/a/rock_ground_02) by Rob Tuytel,
+  [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni.
+  All three scans are [CC0 from Poly Haven](https://polyhaven.com/license).
+
+- [Cast.blend](ArtSource/Knight/Cast.blend) opens in **Fellwater | Hand workshop**.
+  Its Pose Mode asset shelf has 20 reusable poses with previews. To pin a
+  finger, show overlays, enter Object Mode and select the corresponding
+  **IK | Index**, **IK | Thumb** or other target. Move it and raise its
+  **Contact** custom property from 0 to 1. The controls belong to the study
+  rig. Transfer final rotations to the production actions before export.
+  The **Anatomy** collection contains the original hand section from
+  [MakeHuman hm08](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/src/mpfb/data/3dobjs/base.obj)
+  by Data Collection AB, Joel Palmius and Jonas Hauquier, released under
+  [CC0 1.0](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.ASSETS.md).
+  The articulated leather lining adapts that topology to the existing plate
+  and cuff. Four metacarpals, fifteen finger joints and the `PalmCup` and
+  `ThumbFold` corrective shapes preserve volume without scaling fingers.
+  Each of the 15 finger plates follows its own joint. Eleven small brass
+  rivets sit on the backs of the plates, including three along the thumb.
+  The thumb has three overlapping curved plates. The rounded cap ends
+  inside the edge of the leather. The leather and metal taper together
+  from the thumb base. The thumb settles lower as the cube floats free.
+  If you change
+  the fingertip geometry, update the IK target in the workshop and the
+  matching pad and edge coordinates in `FellGripContact.cpp`.
+  **Fellwater | Left-handed casting** contains the fire socket and throw.
+  Frame 240 (`Torch return`) holds the
+  open-hand pose used after lighting the wick, outside the throw range.
+  The **Fellwater | Cube pickup** scene shares the same mesh and armature.
+  It links the bevelled mirror from `ArtSource/Moonfall/Chapel/Mirror.blend`.
+  Edit **Grip pivot** to change the lift and turn. **Cube hand** holds the
+  wrist offset and the individual finger curves. At 100 fps the glove
+  closes at frame 84, leaves the ground at 106 and releases the mirror
+  at 382. The pose at frame 460 uses thumb opposition and palm rotation.
+  Proportion references include the
+  [hand measurements in Hsiao et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC4681492/)
+  and the [Fitzwilliam Museum gauntlets](https://data.fitzmuseum.cam.ac.uk/id/object/18202).
+  `FellGripContact.cpp` adjusts the authored poses to two measured grip
+  radii, cube edges and the door plane. New props need a pose and a surface
+  description. `FellHandMotion.h` controls breathing and relaxed finger drift.
+  Run `Tools/cast_hand.py` from Blender in Object Mode to export
+  `ArtSource/Knight/SK_Gauntlet.fbx`, `FellCastHand.inl`,
+  `FellTorchPalm.inl` and `FellCubeHand.inl`. For mesh changes, run
+  `Tools/import_hand.py` with the same legacy FBX commandlet flags as
+  `Tools/knight.py` after installing the knight materials. Rebuild FellwaterEditor.
+- The two 4K flipbooks use real flame footage from
+  [Feuer.webm](https://commons.wikimedia.org/wiki/File:Feuer.webm)
+  by Brützlschnätz, cropped and tiled under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+  See [fire sources and import instructions](ArtSource/Fire/README.md)
+  for the texture licence, Megascans ash and six Sound effects.
+
+- Moonfall Chapel was modelled with the Blender API from the supplied
+  composition. The interior, wooded perimeter and views outside that frame
+  are original extensions. The level reuses the valley vegetation, sound
+  recordings and ground scans. [Rock 01](https://polyhaven.com/a/rock_01) by
+  Rob Tuytel supplies the chapel's stone colour, DirectX normal and roughness
+  maps. The sky shader uses the tonemapped panorama from
+  [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
+  for moving cloud density. Both are [Poly Haven CC0 assets](https://polyhaven.com/license).
+  The lunar colour map is from the [NASA Goddard Scientific Visualization
+  Studio CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), Ernie Wright,
+  LRO/LROC. See [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+
+The short-edge counter and attack timing are original poses. Motion
+references include [Kingdom Come's longsword combinations](https://www.youtube.com/watch?v=3Ym1lgFdx8U&t=13s)
+and [Torn Banner's combat discussion](https://chivalry2.com/2022/03/24/advanced-combat-twitch-stream-recap/).
+No character, animation or weapon files from either game are included.
+
+- [Alegreya and Alegreya SC](https://github.com/huertatipografica/Alegreya/tree/d5e2cdc60dfba9c9645a59a1c3b07243cc868013/fonts/ttf)
+  by Juan Pablo del Peral for Huerta Tipográfica supply the menu and HUD
+  fonts. The four original TTFs, type notes and SIL Open Font License 1.1
+  are in `Content/MenuFonts/Alegreya`. The former Cormorant Garamond face
+  and its licence remain in `Content/MenuFonts`.
+- The wordmark, egret emblem, selection and menu icons are editable SVGs
+  in `Content/Interface` and `Content/Interface/Marks`. Slate reads them
+  directly. The three views in `Content/Interface/Views` are captures from
+  this project. Additional HUD sources are in `ArtSource/Interface/Canvas`.
+  After editing HUD artwork, run `node Tools/interface_art.cjs` from the
+  project root with `@resvg/resvg-js` 2.6.2 available to Node to refresh
+  `Content/Interface/Canvas`. Neither Node nor resvg is required to play.
+
+- The masked wight was modelled in Blender with custom mesh profiles and
+  animation curves based on the supplied front illustration in
+  `ArtSource/Wight/Reference.png`. The reverse side and hidden surfaces
+  are interpretations. Rights to redistribute the illustration or its
+  design have not been established. ImageGen supplied the Sinew and Patina
+  base textures. Real-ESRGAN x4plus upscaled both, then they were resized
+  to 4096 × 4096 for mip streaming. The materials reuse the knight's
+  scratches, steel and leather detail maps. ImageGen also supplied
+  `ArtSource/Wight/Dermis.png`. The tissue shaders estimate fine relief
+  from this colour map. Separate meshes define the torn edges, clots,
+  exposed vessels and tendon insertions.
+- Sound supplied the original breathing, alert snarl and execution scream
+  under `ArtSource/Wight/Audio`. The editor imports mono copies. The wight
+  uses positional audio for its voice, movement, attacks and impacts.
+
+- [Gothic plate armour](https://vibeassets.io/a/lvj49vzlzd), CC0,
+  Meshy 7.1 source from vibeassets. Adapted in Blender for first person.
+  The longsword, gripping gauntlet and fitted vambraces were modelled
+  specifically for Fellwater with custom profiles via the Blender API.
+  The 2048 px body colour atlas (`Harness_1.jpeg`) was upscaled with
+  [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan)
+  (realesrgan-x4plus, tile size 256) and reduced to `Harness_Color4K.png`
+  at 4096 px for the base import. The surface pass upgrades this package
+  to 8192 px and the body normal and packed surface maps to 4096 px.
+- The grip and turned quillon tips draw on the Wallace Collection's
+  [Milanese A471](https://wallacelive.wallacecollection.org/eMP/eMuseumPlus?module=collection&objectId=60964&service=ExternalInterface).
+  The fluting and brass mark draw on the German
+  [A469](https://wallacelive.wallacecollection.org/eMP/eMuseumPlus?module=collection&objectId=60962&service=ExternalInterface).
+  The slight return of the guard follows the
+  [hand-and-a-half sword at The Met](https://www.metmuseum.org/art/collection/search/27966).
+  The model keeps Fellwater’s scabbard, hand spacing and sun emblem.
+  No museum images or meshes are included.
+- [Scratches 005](https://ambientcg.com/a/Scratches005) by ambientCG, CC0.
+  The mask varies colour and roughness on the armour, gauntlets, blade and hilt.
+- [Metal 009](https://ambientcg.com/a/Metal009) by ambientCG and
+  [Brown Leather](https://polyhaven.com/a/brown_leather) by Rob Tuytel,
+  Poly Haven. Both CC0. Material graphs use DirectX normals for these
+  surfaces and invert the green channel on the original glTF body normal.
+- The ten user-supplied sword MP3s are in `ArtSource/Knight/Audio/Combat/Source`.
+  Their twelve edits are mono 48 kHz, 16-bit WAVs in the parent folder.
+  Run `python Tools/sword_audio.py` with FFmpeg on PATH to rebuild them.
+  Run `Tools/knight.py` in the Unreal Python commandlet with
+  `-SwordAudioOnly` to reimport those Sound Waves into `/Game/Dale/Knight`.
+  The importer uses inline PCM for these short clips (about 601 KiB total).
+  The edits separate impacts from the baked-in swings, shape the metal
+  transients and split withdrawal from penetration. Confirm redistribution
+  rights for the supplied recordings before publishing them.
+- Sound supplied the original sword recordings in `ArtSource/Knight/Audio`.
+  `Cut.wav` still plays on heavy swings, execution strokes and enemy swings.
+- [Medieval Village Megascans Sample](https://www.fab.com/listings/2e11a225-a6ea-4781-a3e1-fe975b461894)
+  by Quixel Megascans, from the local UE content library. Includes Mossy Stone
+  Wall C, Icelandic rocks, Hovs Beach Rock, mossy stones, plants, ground
+  textures and PN Interactive Spruce Forest assets. Blackwater also uses the
+  sample's fallen fir, broken pine, forest roots, mossy banks and logs, moss
+  clusters, dead branches, ivy and additional spruce variants. The trail and
+  cloud materials use the existing Poly Haven scans and panorama credited here.
+- Frostscape and MW Landscape Auto Material from the local UE asset collection
+  supply grass patches and bushes with their original material dependencies.
+- [Tree Small 02](https://polyhaven.com/a/tree_small_02) by Poly Haven,
+  [CC0](https://polyhaven.com/license). Source FBX and textures are preserved
+  under `ArtSource/TreeSmall02`. The import settings are in `Tools/broadleaf.py`.
+- Unreal Engine content supplies atmospheric clouds and the water normal map.
+- Sound generated the 24 environment, movement and menu recordings under
+  `ArtSource/Audio`. The 69 game assets are in `/Game/Dale/Audio`.
+  To re-edit the loops and individual cues, adjust the cuts in
+  `Tools/foley.py`, run it with Python 3 and reimport the WAVs from
+  `Saved/Work/Audio` with `dale.sound_waves(focus_after=False)` in the
+  editor's Python console with `Tools` on the import path. The six loop
+  flags are set on import. Use `--steps-only` for the 19 armour, soil and
+  leaf cues or `--menu-only` for the five paper and clasp cues. The editor
+  imports every WAV currently in that work folder. Mix levels and distance curves are in
+  `Source/Fellwater/FellSoundscape.cpp`.
+
+Use the local assets under the terms of the original acquisitions. Keep the
+project private and check the applicable licences before redistributing
+any source assets. The project has no packaged build.

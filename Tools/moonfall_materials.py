@@ -1,0 +1,239 @@
+"""Editor graphs for the night dome and the worn turf of the chapel path."""
+import unreal as u
+from dale import ROOT, assets
+
+DEST='/Game/Moonfall'
+graph=u.MaterialEditingLibrary
+props=u.MaterialProperty
+
+def new_graph(name):
+    path=DEST+'/'+name
+    if assets.does_asset_exist(path):
+        mat=u.load_asset(path)
+        graph.delete_all_material_expressions(mat)
+        return mat
+    return u.AssetToolsHelpers.get_asset_tools().create_asset(name,DEST,u.Material,u.MaterialFactoryNew())
+
+def node(mat,kind,x,y,**properties):
+    expr=graph.create_material_expression(mat,getattr(u,'MaterialExpression'+kind),x,y)
+    for key,value in properties.items():
+        expr.set_editor_property(key,value)
+    return expr
+
+def link(source,target,pin,out=''):
+    if not graph.connect_material_expressions(source,out,target,pin):
+        raise RuntimeError(f'Cannot wire {target.get_name()} {pin}')
+
+def save(mat,outputs):
+    for prop,src in outputs.items():
+        if not graph.connect_material_property(src,'',prop):
+            raise RuntimeError(f'Missing material input {prop}')
+    graph.recompile_material(mat)
+    if not assets.save_loaded_asset(mat,False):
+        raise RuntimeError(mat.get_path_name())
+    return mat
+
+def sampler(texture,normal=False):
+    if normal: kind='NORMAL'
+    elif texture.get_editor_property('srgb'): kind='COLOR'
+    elif texture.get_editor_property('compression_settings')==u.TextureCompressionSettings.TC_MASKS: kind='MASKS'
+    elif texture.get_editor_property('compression_settings')==u.TextureCompressionSettings.TC_GRAYSCALE: kind='LINEAR_GRAYSCALE'
+    else: kind='LINEAR_COLOR'
+    if texture.get_editor_property('virtual_texture_streaming'):
+        kind='VIRTUAL_'+kind
+    return getattr(u.MaterialSamplerType,'SAMPLERTYPE_'+kind)
+
+def trail():
+    mat=new_graph('M_AbbeyPath')
+    def texture(key,scale,x,y,normal=False):
+        folder='Megascans/Surfaces' if key=='MossyGround' else 'Materials/Landscape/Textures'
+        tex=u.load_asset(f'/Game/{folder}/{key}/T_{key}_'+('N' if normal else 'A'))
+        sample=node(mat,'TextureSample',x,y,texture=tex,sampler_type=sampler(tex,normal))
+        link(node(mat,'TextureCoordinate',x-210,y,u_tiling=scale,v_tiling=scale),sample,'Coordinates')
+        return sample
+
+    def blend(a,b,alpha,x,y,pin=''):
+        expr=node(mat,'LinearInterpolate',x,y)
+        link(a,expr,'A')
+        link(b,expr,'B')
+        link(alpha,expr,'Alpha',pin)
+        return expr
+
+    def tint(tex,name,color,x,y):
+        expr=node(mat,'Multiply',x,y)
+        link(tex,expr,'A')
+        link(node(mat,'VectorParameter',x-290,y+122,parameter_name=name,default_value=u.LinearColor(*color,1)),expr,'B')
+        return expr
+
+    weights=node(mat,'VertexColor',-1930,45)
+    # Blend the ragged trail edge with gravel height so that individual
+    # flakes of shale interrupt the outline at foot level.
+    gravel=texture('StoneyGround',1.46,-2180,-660)
+    contrast=node(mat,'Multiply',-1700,-410,const_b=1.45)
+    link(gravel,contrast,'A','R')
+    chips=node(mat,'Add',-1420,-300)
+    link(contrast,chips,'A')
+    link(weights,chips,'B','R')
+    wear=node(mat,'SmoothStep',-1190,-215,const_min=.22,const_max=1.01)
+    link(chips,wear,'Value')
+    shingle=node(mat,'ScalarParameter',-1290,-600,parameter_name='Shale',default_value=.59)
+    def layer(normal):
+        y=265 if normal else -1700
+        turf=texture('GrassyLayer',1.04,-2210,y,normal)
+        moss=texture('MossyGround',1.7,-2210,y+345,normal)
+        earth=texture('DrySoil',1.36,-2210,y+690,normal)
+        if normal:
+            stones=texture('StoneyGround',1.46,-2210,y+1035,True)
+        else:
+            turf=tint(turf,'Bentgrass',(.63,.93,.71),-1610,y)
+            moss=tint(moss,'Moss',(.70,1.01,.75),-1610,y+345)
+            earth=tint(earth,'Peat',(.82,.45,.34),-1610,y+690)
+            stones=tint(gravel,'Stones',(1.04,.79,.66),-1610,y+1070)
+        carpet=blend(turf,moss,weights,-1040,y+200,'G')
+        path=blend(earth,stones,shingle,-1040,y+796)
+        return blend(carpet,path,wear,-700,y+460)
+    color=layer(False)
+    normal=node(mat,'Normalize',-355,585)
+    link(layer(True),normal,'')
+    shade=node(mat,'LinearInterpolate',-701,-734,const_a=.65,const_b=1.36)
+    link(weights,shade,'Alpha','B')
+    mottled=node(mat,'Multiply',-358,-831)
+    link(shade,mottled,'A')
+    link(color,mottled,'B')
+    damp=node(mat,'LinearInterpolate',-350,-158,const_a=.81,const_b=.56)
+    link(wear,damp,'Alpha')
+    return save(mat,{props.MP_BASE_COLOR:mottled,props.MP_NORMAL:normal,props.MP_ROUGHNESS:damp})
+
+# Directional projection means the moon has no parallax when the viewer walks.
+# Use two moving cloud layers and a brighter edge towards the light source.
+SKY_CODE="""
+float3 ray = -normalize(Eye);
+float3 axis = normalize(Vale ? float3(1.,.322,.593) : float3(1.,.171,.550));
+float3 east = normalize(cross(float3(0,0,1), axis));
+float3 up = cross(axis, east);
+float2 lunar = float2(dot(ray, east), dot(ray, up)) / Radius;
+float r = length(lunar);
+float mask = (1.0-smoothstep(.965,1.015,r))*step(0.0,dot(axis,ray));
+float2 disk = lunar / max(r,1.0);
+// Slight libration within a fixed limb keeps the rise above the roofline.
+disk += float2(-disk.y,disk.x)*(.015*sin(.032*Seconds));
+float2 coords = float2(.5+atan2(disk.x,sqrt(saturate(1.0001-dot(disk,disk))))*.15915494,
+                       .5-asin(clamp(disk.y,-.9999,.9999))*.31830989);
+float maria = Texture2DSampleLevel(Albedo,AlbedoSampler,coords,1.1).r;
+float3 globe = Vale ? float3(.78,.89,1.)*(.43+2.6*saturate((maria-.08)*1.8))
+                    : float3(.084,.356,.79)+float3(.28,.64,1.35)*saturate((maria-.121)*1.68);
+float h = saturate(ray.z);
+float dist = length(ray-axis);
+// Use the panorama only for optical depth, independently of its daylight colour.
+float azimuth = atan2(ray.y,ray.x)*.15915494;
+float altitude = asin(h)*.31830989;
+float2 coord = float2(.218+azimuth+.000098*Seconds,.50-altitude-.058*sin(6.283185*altitude));
+coord.y += .025*sin(azimuth*25.132741+2.44)*sin(6.283185*altitude);
+float broad = Texture2DSampleLevel(Weather,WeatherSampler,coord,Vale ? 2.45 : 4.35).r;
+float thin = Texture2DSampleLevel(Weather,WeatherSampler,coord+float2(.287-.000034*Seconds,.005),2.85).r;
+float fine = Texture2DSampleLevel(Weather,WeatherSampler,coord,Vale ? .75 : 2.05).r;
+float vapor = .67*broad+.29*fine+.22*thin-.065*(1-smoothstep(0,.24,h));
+float billows = smoothstep(.046,.533,vapor);
+float blue = smoothstep(.03,.46,h);
+float3 sky = lerp(float3(.052,.081,.259),float3(.057,.164,.727),blue);
+sky *= 1.0-.49*smoothstep(.57,1.,h);
+float3 cloud = lerp(float3(.014,.022,.085),float3(.014,.026,.127),blue);
+float rim = saturate(1-abs(vapor-.182)*9);
+sky = lerp(sky,cloud,billows*.95);
+sky += float3(.007,.029,.072)*rim*(.33+thin);
+// Keep the two periods in step with UFellMoonlight in play.
+float pulse = .72*sin(.34*Seconds)+.28*sin(.137*Seconds);
+float ring = exp(-dist*(6.1-.51*pulse));
+sky += float3(.053,.185,.58)*ring*(1.35-billows*.57)*(1.+.13*pulse);
+sky += float3(.041,.158,.241)*exp(-abs(dist-Radius)*31)*(1.+.18*pulse);
+if (Vale) sky *= float3(.26,.23,.20);
+globe *= (1.+.087*pulse)*(Vale ? 1.-.075*thin-.04*billows : 1.-.22*thin-.073*billows);
+
+// Equal-area hemisphere: stable density at the zenith, no panorama seam.
+float2 field = ray.xy * (156.*rsqrt(1.+h));
+float2 cell = floor(field);
+float3 p = frac(cell.xyx * float3(.1031,.1030,.0973));
+p += dot(p,p.yzx+33.33);
+float3 seed = frac((p.xxy+p.yzz)*p.zyx);
+float2 delta = frac(field)-.19-.62*seed.xy;
+float power = saturate((seed.z-.957)/.043);
+float sizeSq = .0022+.0064*power*power;
+float2 footprint = fwidth(field);
+float spread = sizeSq+min(.027,.16*dot(footprint,footprint));
+float star = saturate(1.-dot(delta,delta)/spread)*(sizeSq/spread);
+float phase = frac(7.13*seed.x+3.37*seed.y);
+float flicker = sin(Seconds*(.81+seed.y*1.9)+39.*phase);
+star *= 1.+step(.79,phase)*.59*flicker;
+float visibility = smoothstep(.045,.25,h)*(1.-.98*billows)*smoothstep(.072,.23,dist);
+float3 tint = lerp(float3(.72,.85,1.),float3(1.,.88,.70),seed.x*seed.x);
+sky += tint*star*visibility*step(.957,seed.z)*(.37+2.35*power*power);
+
+// One short, fading streak at a time. Vary the bearing and wait between passes.
+// Allow the terrain and sky mips to settle behind the loading screen first.
+float sinceFirst = Seconds-16.;
+float passIndex = floor(sinceFirst/43.);
+float age = sinceFirst-43.*passIndex-11.*frac(passIndex*.6743);
+[branch] if (age >= 0. && age < 1.25)
+{
+    float bearing = (Vale ? -.47 : -.012)+6.283185*frac(passIndex*.38197);
+    float pitch = .358+.42*frac(passIndex*.7489);
+    float3 horizontal = float3(cos(bearing),sin(bearing),0.);
+    float3 center = horizontal*cos(pitch)+float3(0,0,sin(pitch));
+    float3 right = float3(-horizontal.y,horizontal.x,0.);
+    float3 down = cross(right,center);
+    float3 track = right*.894427+down*.447214;
+    float along = dot(ray,track)-.29*(age-.62);
+    float across = dot(ray,cross(center,track));
+    float behind = saturate(-along/.118);
+    float taper = 1.-behind;
+    float width = (.00044+.00057*taper);
+    float wake = exp2(-across*across/(width*width))*taper*taper;
+    float head = exp2(-dot(float2(along,across),float2(along,across))*270000.);
+    float fade = smoothstep(0.,.28,age)*(1.-smoothstep(.74,1.25,age));
+    float streak = wake*(1.-smoothstep(0.,.0012,along))+2.55*head;
+    sky += float3(.69,.86,1.)*streak*fade*visibility*step(.90,dot(ray,center));
+}
+return Brightness * lerp(sky,globe,mask*.97);
+"""
+
+def sky_texture(name):
+    path=DEST+'/'+name
+    if not assets.does_asset_exist(path):
+        task=u.AssetImportTask()
+        task.filename=str(ROOT/'ArtSource/Moonfall'/(name+'.jpg'))
+        task.destination_path=DEST
+        task.automated=True
+        task.save=True
+        u.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    # A camera-vector projection has no mesh UV footprint for the streamer.
+    # Keep both sky maps available on the first frame after level travel.
+    tex=u.load_asset(path)
+    if not tex.get_editor_property('never_stream'):
+        tex.set_editor_property('never_stream',True)
+        if not assets.save_loaded_asset(tex,False): raise RuntimeError(path)
+    return path
+
+def sky(code=SKY_CODE, material=None, lunar=None, vale=False):
+    mat=material or new_graph('M_BlueHour')
+    mat.set_editor_properties(dict(two_sided=True,shading_model=u.MaterialShadingModel.MSM_UNLIT,is_sky=True))
+    def texture(path,y):
+        tex=u.load_asset(path)
+        u.log(f'Moonfall {path} {sampler(tex)}')
+        return node(mat,'TextureObject',-850,y,texture=tex,sampler_type=sampler(tex))
+    pins={'Eye':node(mat,'CameraVectorWS',-850,-600),
+          'Albedo':texture(lunar or sky_texture('lroc_color_2k'),-400),
+          'Weather':texture(sky_texture('kloofendal_48d_partly_cloudy_puresky'),-170),
+          'Seconds':node(mat,'Time',-850,120),
+          'Radius':node(mat,'ScalarParameter',-850,295,parameter_name='Moon radius',default_value=.059),
+          'Brightness':node(mat,'ScalarParameter',-850,497,parameter_name='Sky luminance',default_value=1.)}
+    inputs=[]
+    for name in pins:
+        pin=u.CustomInput()
+        pin.set_editor_property('input_name',name)
+        inputs.append(pin)
+    code='const bool Vale = '+('true' if vale else 'false')+';\n'+code
+    dome=node(mat,'Custom',-375,-210,inputs=inputs,code=code,description='Moonlight, moving cloud banks and stars',
+              output_type=u.CustomMaterialOutputType.CMOT_FLOAT3)
+    for name,value in pins.items(): link(value,dome,name)
+    return save(mat,{props.MP_EMISSIVE_COLOR:dome})
+

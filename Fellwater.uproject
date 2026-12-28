@@ -1,0 +1,16 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "An upland pasture and a limestone beck.",
+    "Modules": [
+        { "Name": "Fellwater", "Type": "Runtime", "LoadingPhase": "Default" },
+        { "Name": "FellwaterTools", "Type": "Editor", "LoadingPhase": "Default" }
+    ],
+    "Plugins": [
+        { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
+        { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] },
+        { "Name": "ModelingToolsEditorMode", "Enabled": true, "TargetAllowList": ["Editor"] },
+        { "Name": "LiveLink", "Enabled": false }
+    ]
+}
