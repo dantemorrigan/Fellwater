@@ -1,7 +1,7 @@
 # Fellwater
 
 Fellwater 0.9.0 brings the revised four-location story and two-handed
-sword combat together in the UE 5.9 development build for Windows.
+sword combat together in the UE 5.9 Windows playtest.
 Start at the wheel of a cream and orange
 sedan, follow the trail into Green Forest and meet the Hollow. Beyond
 the forest, explore on foot in blackened plate with a two-handed
@@ -14,15 +14,15 @@ screen-space reflections. Its bed and banks are part of the terrain collision.
 
 ## Windows playtest
 
-The downloadable 0.8.0 playtest predates the highway and Blackspire
-chapters. Its story runs from the meadow to Moonfall. To play the
-revised story, build the current **FellwaterEditor** target and launch
-the project with `-game`.
+The [private 0.9.0 Windows playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.9.0-playtest.1)
+includes the highway, Blackwater Wood, Fellwater Valley, Moonfall and
+the climb through Hearth Vale to Blackspire. A GitHub account with
+repository access is required to download the build.
 
-Download all numbered **Fellwater-0.8.0-Win64.7z** parts from the
-[private playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.8.0-playtest.1)
-into one folder. Open the **.001** file in 7-Zip and extract the whole
-archive. Allow about 7 GB for both the downloads and extracted files.
+Save both numbered **Fellwater-0.9.0-Win64.7z** parts in one folder
+(3.38 GB total). Compare the files with **SHA256SUMS.txt** if needed.
+Open **.001** in 7-Zip and extract once. Allow at least 8 GB of free
+space for the downloads and the extracted game (3.77 GB).
 Launch **Windows/Fellwater.exe** and wait for **Preparing Graphics**.
 If Windows reports a missing Visual C++ runtime, use the bundled
 `Windows/Engine/Extras/Redist/en-us/vc_redist.x64.exe`.
@@ -38,11 +38,9 @@ steps to reproduce any issue. Keep this build within the test group.
 ## Get the project
 
 The private `main` branch contains the UE 5.9 project and editable art.
-The private playtest above predates the project changes to the gatehouse,
-sword, Moonfall encounter, running pose and gauntlets. Bootprints and
-**Safe Ground**, the revised village lighting and the loading transitions
-also require the updated project. With repository access and Git LFS
-installed, run the following in PowerShell.
+The tag `v0.9.0-playtest.1` identifies the exact source for the Windows
+build. With repository access and Git LFS installed, run the following
+in PowerShell.
 
 ```powershell
 git lfs install
@@ -1020,7 +1018,7 @@ from one object to the next.
 ## Swordplay
 
 The raised guard, revised cuts and new contact response are part of the
-0.9.0 source build. The download still contains the 0.8.0 combat system.
+0.9.0 source and Windows playtest builds.
 
 In free exploration the knight starts with the sword drawn in the valley
 and sheathed at the other three destinations. Press once per cut. Tap again as

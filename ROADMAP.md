@@ -73,14 +73,13 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 - [ ] Check the last minute of track fading in a 20-minute session,
   tight gaps on the other maps and finger clearance during casting.
 - [ ] Check vibration strength on a physical pad and inspect transitions
-  during free traversal on the next packaged Windows build. The existing
-  private playtest predates these changes.
+  during free traversal in the 0.9.0 Windows playtest.
 
 ## Revised story route
 
 The December 2026 development branch uses a separate Green Forest map
-based on Blackwater Wood. The downloadable 0.8.0 playtest still runs
-from the meadow to the encounter in Moonfall.
+based on Blackwater Wood. The 0.9.0 playtest includes the full route
+from the highway to Blackspire.
 
 ### 0.9.0 playthrough fixes
 
@@ -1376,6 +1375,20 @@ of the wall. Check the release timing of RT, the weight of the RB return
 cut and the visibility of both feet while looking down. Compare a head-on
 execution at about a metre with an approach from the side. An out-of-reach
 attempt should leave both characters free of automatic alignment.
+## Windows playtest · 0.9.0
+
+- [x] Package Win64 Shipping from `7ccd71b` and publish the
+  [private playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.9.0-playtest.1)
+  with all archive volumes, runtime prerequisites, credits and SHA-256 checksums.
+- [x] Verify the packaged menu, Start Demo, first driving subtitle, steering
+  hints and pause menu exit on an RTX 3080 at 1600 × 900. Check all five maps,
+  74 direct asset references, 90 runtime files and 88 audio assets in the build
+  manifests. Test both archive volumes together.
+- [ ] On a second Windows machine, extract all volumes together and check
+  the first launch, graphics settings and first voiced line with subtitles.
+  Play through the handoff and gate ending on the packaged build.
+- [ ] Complete the remaining asset rights review before public distribution.
+
 ## Windows playtest · 0.8.0
 
 The private GitHub playtest covers the existing meadow-to-chapel story,
