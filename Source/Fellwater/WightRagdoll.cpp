@@ -161,6 +161,13 @@ void UWightRagdoll::Strike(FName Bone, FVector Point, FVector Momentum)
 	const FVector Centre = Part->GetComponentLocation();
 	const FVector Lever = (Point - Centre).GetClampedToMaxSize(Part->GetScaledCapsuleRadius());
 	Part->AddImpulseAtLocation(Impulse, Centre + Lever);
+#if !UE_BUILD_SHIPPING
+	// The dropped sword shares the skin, but striking it does not move the corpse.
+	if (Part != FindSegment(TEXT("Blade")) && Part->IsSimulatingPhysics() && !Impulse.IsNearlyZero())
+	{
+		++BodyStrikes;
+	}
+#endif
 	UE_LOG(LogTemp, Verbose, TEXT("Wight Chaos: %s corpse impulse %.1f kg cm/s"), *Bone.ToString(), Impulse.Size());
 }
 

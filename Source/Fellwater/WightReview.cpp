@@ -13,21 +13,29 @@
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
+#include "WightRagdoll.h"
 
 #if !UE_BUILD_SHIPPING
 bool FWightReview::MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Player, float Dt)
 {
 	if (bDone) { return true; }
 	UWorld* World = Walker.GetWorld();
+	const auto FinishReview = [&]()
+	{
+		Player.SetControlRotation(EntryLook);
+		Walker.ClearDuel();
+		bDone = true;
+		return true;
+	};
 	if (Frames++ == 0)
 	{
 		EntryLook = Player.GetControlRotation();
+		Walker.ClearDuel();
 		const FVector Spot = Walker.GetActorLocation() + FRotator(0, EntryLook.Yaw, 0).Vector() * 125.;
 		FHitResult Floor;
 		if (World->LineTraceSingleByChannel(Floor, Spot + FVector(0,0,80), Spot - FVector(0,0,260),
 			ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(CorpseReview), false, &Walker)))
 		{
-			Walker.ClearDuel();
 			Walker.Opponent = AFellWight::Spawn(Walker, Floor.ImpactPoint);
 			if (AFellWight* Spawned = Walker.Opponent)
 			{
@@ -40,9 +48,7 @@ bool FWightReview::MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Pl
 	if (!IsValid(Wight) || Wight->GetMove() != EWightMove::Death)
 	{
 		UE_LOG(LogTemp, Error, TEXT("CorpseReview: failed to spawn and kill the wight"));
-		Walker.ClearDuel();
-		bDone = true;
-		return true;
+		return FinishReview();
 	}
 
 	Time += FMath::Min(.1f, Dt);
@@ -50,6 +56,12 @@ bool FWightReview::MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Pl
 	const FVector ToBody = Chest - Walker.GetPawnViewLocation();
 	Player.SetControlRotation(ToBody.Rotation());
 	if (Time < 2.4f) { return false; }
+	const UWightRagdoll* Ragdoll = Wight->FindComponentByClass<UWightRagdoll>();
+	if (!Ragdoll || !Ragdoll->bLanded)
+	{
+		UE_LOG(LogTemp, Error, TEXT("CorpseReview: chest did not reach the ground before the first cut"));
+		return FinishReview();
+	}
 	if (!Cuts) { StartEnemy = Chest; }
 	EnemyDrift = FMath::Max(EnemyDrift, FVector::Dist(Chest, StartEnemy));
 	PeakLift = FMath::Max(PeakLift, Chest.Z - StartEnemy.Z);
@@ -65,19 +77,22 @@ bool FWightReview::MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Pl
 		FTransform From = End;
 		From.AddToTranslation(-Stroke * 70.);
 		Sword.StartCut(Cuts ? UFellSword::ECut::Backhand : UFellSword::ECut::Forehand);
+		const int32 Before = Ragdoll->BodyStrikes;
 		Sword.Sweep(From, End, .05, true);
-		Hits += Sword.CutContact.Victim.Get() == Wight;
+		Hits += Sword.CutContact.Victim.Get() == Wight && Ragdoll->BodyStrikes == Before + 1;
 		Sword.ResetView();
 		++Cuts;
 	}
 	if (Time >= 3.65f) { Shot(TEXT("Corpse")); }
 	if (Time < 4.f || FScreenshotRequest::IsScreenshotRequested()) { return false; }
 	// The old bug bypassed the edge sweep entirely through the kinematic blade.
-	int32 BlockingPairs = 0;
+	int32 Simulated = 0, BladeShapes = 0, BlockingPairs = 0;
 	TInlineComponentArray<UCapsuleComponent*> Parts(Wight);
+	for (UCapsuleComponent* Part : Parts) { Simulated += Part->IsSimulatingPhysics(); }
 	for (USceneComponent* Child : Walker.Sword->Blade->GetAttachChildren())
 	{
-		if (!Child->IsA<UCapsuleComponent>()) { continue; }
+		if (!Child->IsA<UCapsuleComponent>() || !Child->IsPhysicsCollisionEnabled()) { continue; }
+		++BladeShapes;
 		for (UCapsuleComponent* Part : Parts)
 		{
 			BlockingPairs += Part->IsSimulatingPhysics() && Part->GetCollisionResponseToComponent(Child) == ECR_Block;
@@ -90,14 +105,14 @@ bool FWightReview::MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Pl
 	const bool bVisible = Mesh && Mesh->IsVisible() && World->GetTimeSeconds() - Mesh->GetLastRenderTimeOnScreen() < .3;
 	UE_LOG(LogTemp, Display, TEXT("CorpseReview: contacts=%d/%d, peak displacement=%.2f cm, peak lift=%.2f cm, in bounds=%d, on screen=%d, blocking pairs=%d"),
 		Hits, Cuts, EnemyDrift, PeakLift, int32(bInBounds), int32(bVisible), BlockingPairs);
-	if (Hits != 2 || EnemyDrift > 15. || PeakLift > 6. || !bInBounds || !bVisible || BlockingPairs)
+	UE_LOG(LogTemp, Display, TEXT("CorpseReview: simulated bodies=%d, blade shapes=%d, body impulses=%d"),
+		Simulated, BladeShapes, Ragdoll->BodyStrikes);
+	// The ordinary fall has 22 body segments and one loose sword.
+	if (Simulated != 23 || !BladeShapes || Hits != 2 || EnemyDrift > 15. || PeakLift > 6. || !bInBounds || !bVisible || BlockingPairs)
 	{
 		UE_LOG(LogTemp, Error, TEXT("CorpseReview: unstable or missing body, or missed cut"));
 	}
-	Player.SetControlRotation(EntryLook);
-	Walker.ClearDuel();
-	bDone = true;
-	return true;
+	return FinishReview();
 }
 #endif
 

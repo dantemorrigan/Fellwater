@@ -43,6 +43,10 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+#if !UE_BUILD_SHIPPING
+	static void ReviewRoots(UWorld& World);
+#endif
+
 	UPROPERTY(EditInstanceOnly, Category="Groundcover")
 	TObjectPtr<AStaticMeshActor> Terrain;
 
@@ -83,8 +87,7 @@ private:
 	bool bProfile = false;
 	bool bHearth = false;
 #if !UE_BUILD_SHIPPING
-	bool bGrassReview = false;
-	void ReviewRoots(const FVector2D& Eye);
+	void MeasureRoots(const FVector2D& Eye) const;
 #endif
 
 	void Survey(const FVector2D& Eye);

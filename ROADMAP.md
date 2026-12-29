@@ -9,6 +9,18 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
 ## Local changes since the 0.8.0 playtest
 
+- [x] Restrict the Hearth refit to terrain planting. Protect the raised
+  chancel and check the assigned distant turf before saving the map.
+  Keep live grass clear of the final bend and the gate threshold.
+- [x] Refine the blade contact order near bark. Combine slope root probes,
+  the ascent, Blackspire views, tree traces and two post-landing strikes
+  in `-HearthGrassReview`. Keep the leaf sampling run separate.
+- [ ] Build the revised editor on Windows and apply the outdoor refit,
+  two night grass materials and darker moonlight with [ReviewHearth.ps1](Tools/ReviewHearth.ps1).
+  The source changes have only been checked statically.
+- [ ] Inspect the twelve 1600 × 900 views and review the contact, body
+  motion and loading logs from that run before accepting the three
+  Hearth packages. The earlier playtest did not include this pass.
 - [x] Extend Hearth ground cover outside the planted pasture, fill gaps
   between ridge woods and preserve tree density across distance presets.
   The level has 41,736 instanced trees. Check the gate, both slopes,

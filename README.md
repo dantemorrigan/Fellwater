@@ -285,6 +285,55 @@ roadside planting in `Tools/hearth_verge.py`. This last pass replaces
 its tagged groups, assigns the local oak leaf material and saves the level.
 No Python is needed at runtime.
 
+#### Apply the Hearth changes and check one route
+
+Use a clean local review branch with Git LFS files present. Close Unreal
+and Fellwater. In the project root, run the following in PowerShell.
+
+```powershell
+.\Tools\ReviewHearth.ps1 -Engine 'E:\UE5\UE_5.9\Engine'
+```
+
+The [review script](Tools/ReviewHearth.ps1) backs up the existing Hearth
+map and night grass packages, builds **FellwaterEditor Win64 Development**
+once and runs [hearth_ground.py](Tools/hearth_ground.py) in the
+[full editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/scripting-the-unreal-editor-using-python).
+It checks the distant turf expression on the assigned material, seats
+existing outdoor plants on the terrain, and sets separate night materials
+for both pasture meshes. It leaves the chapel paving, raised chancel,
+castle dressing and shared daylight materials alone. The target moonlight
+is 2.45 lux before animation, with sky intensity 0.94 and ten local fills.
+This pass needs no Blender export, planting rebuild or cache cleanup.
+
+After the editor closes, one 1600 × 900 game opens at the title.
+`-HearthGrassReview` selects **Free Exploration** → **Hearth Vale**,
+visits the slope, walks on the ascent, inspects the gate and returns
+to the crossroads for the body check. It exits automatically. This route
+skips the separate leaf fall and back-buffer sampling pass.
+
+Open the timestamped directory under `Saved/HearthReview`. It contains
+the logs, previous captures and twelve new views on a successful run.
+
+* Compare `GrassLane`, `GrassMoon` and `GrassWoodland` for bright tree
+  crowns and readable silhouettes. Inspect roots in `GrassSlope`.
+* Follow the ground from `HearthAscent` to `HearthGate`. Look for a bare
+  band as the pasture thins in `BlackspireVale`, `HearthCastleSlope`
+  and `HearthFarRidge`. Inspect moss, joints and cracks in
+  `BlackspireStone` and `BlackspireBreach`.
+* Check `WightCorpse` against the two logged contacts. The body must land
+  first, stay in view and move at most 15 cm with at most 6 cm of lift.
+  The tree traces check that the edge passes a branch and stops at bark.
+  They do not measure how much foliage falls.
+
+The log checks cannot judge the artwork. After visual approval, review
+`git status` and keep `Content/Hearth/Hearth.umap` together with
+`MI_NightGrass_A.uasset` and `MI_NightGrass_B.uasset` in the same folder.
+The script leaves the files uncommitted. If a repeat is needed with the
+same build and saved assets, use `-ReviewOnly` once. It skips the build
+and editor save.
+
+#### Editing the existing landscape
+
 To refresh just **Outer heath**, call `hearth_ridges.fill_clearings()`
 in the Unreal Python console with `Tools` on the import path, then save
 Hearth. The tool measures existing trunks, fills between stands, and

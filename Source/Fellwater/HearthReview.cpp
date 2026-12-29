@@ -8,6 +8,7 @@
 #include "Components/PoseableMeshComponent.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
+#include "FellGroundcover.h"
 #include "FellMenu.h"
 #include "FellMenuReview.h"
 #include "FellSword.h"
@@ -96,7 +97,7 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 		Walker.GetController()->SetControlRotation(FRotator(28., FMath::Lerp(2.,107.,FMath::SmoothStep(0.,2.5,Elapsed)), 0.));
 		if (Elapsed > 3.5)
 		{
-			UE_LOG(LogTemp, Display, TEXT("LeafReview: pan %.1f game FPS"), (Frames-1)/Elapsed);
+			UE_LOG(LogTemp, Display, TEXT("%s: pan %.1f game FPS"), bGrassReview ? TEXT("GrassReview") : TEXT("LeafReview"), (Frames-1)/Elapsed);
 			Capture(bGrassReview ? TEXT("GrassMoon.png") : TEXT("LeafMoon.png"), EStage::Woodland);
 		}
 		break;
@@ -124,11 +125,12 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 			Walker.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 			if (Walker.Sword->IsSheathed()) { Input.Draw = true; }
 		}
-		if (Elapsed < (bSlope ? 4. : 2.) || Frames < 24) { break; }
+		if (Elapsed < (bSlope ? 4. : 2.) || Frames < (bSlope ? 80 : 24)) { break; }
 		if (bSlope)
 		{
 			UE_LOG(LogTemp, Display, TEXT("GrassReview: slope %s, %.1f FPS"), *Walker.GetActorLocation().ToString(), (Frames-1)/Elapsed);
-			Capture(TEXT("GrassSlope.png"), EStage::Corpse);
+			AFellGroundcover::ReviewRoots(*Walker.GetWorld());
+			Capture(TEXT("GrassSlope.png"), EStage::Ascent);
 		}
 		else if (bLane && bGrassReview) { Capture(TEXT("GrassWoodland.png"), EStage::GrassSlope); }
 		else if (bLane) { Capture(TEXT("LeafWoodland.png"), EStage::LowBough); }
@@ -143,8 +145,15 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 	case EStage::Corpse:
 		if (Frames == 1)
 		{
-			EndFlashCheck();
-			Walker.GoToView(TEXT("Crossroads"));
+			Walker.GetController<APlayerController>()->SetViewTarget(&Walker);
+			if (SideView.IsValid()) { SideView->Destroy(); }
+			if (!Walker.GoToView(TEXT("Crossroads")))
+			{
+				UE_LOG(LogTemp, Error, TEXT("GrassReview: missing Crossroads camera"));
+				Stage = EStage::Done;
+				break;
+			}
+			Walker.Sword->ReviewTreeContact();
 			Walker.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 			BodyReview = MakeShared<FWightReview>();
 			if (Walker.Sword->IsSheathed()) { Input.Draw = true; }
@@ -462,6 +471,12 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 	case EStage::Village:
 	case EStage::Ascent:
 	case EStage::Gate:
+		if (bGrassReview && Stage == EStage::Ascent && Frames == 1 && !Walker.GoToView(TEXT("Ascent")))
+		{
+			UE_LOG(LogTemp, Error, TEXT("GrassReview: missing Ascent camera"));
+			Stage = EStage::Done;
+			break;
+		}
 		if (Elapsed < 3. || Frames < 24) { return false; }
 		Origin = Walker.GetActorLocation();
 		UE_LOG(LogTemp, Display, TEXT("HearthReview: at %s, %.1f FPS"), *Origin.ToString(), (Frames - 1) / Elapsed);
@@ -479,6 +494,12 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 			if (bClose)
 			{
 				SideView = Walker.GetWorld()->SpawnActor<ACameraActor>(Eye, Aim);
+				if (!SideView.IsValid())
+				{
+					UE_LOG(LogTemp, Error, TEXT("HearthReview: could not place the Blackspire camera"));
+					Stage = EStage::Done;
+					break;
+				}
 				Walker.GetController<APlayerController>()->SetViewTarget(SideView.Get());
 			}
 			else if (SideView.IsValid()) { SideView->SetActorLocationAndRotation(Eye,Aim); }
@@ -489,23 +510,32 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 		break;
 	case EStage::Survey:
 	{
-		struct FLook { const TCHAR* File; FVector Eye; FRotator Aim; };
+		struct FLook { const TCHAR* File; FVector Eye; FRotator Aim; bool bGrassView = false; };
 		static const FLook Views[] = {
-			{TEXT("BlackspireBreach.png"), {46100,350,13080}, {12,24,0}},
+			{TEXT("BlackspireBreach.png"), {46100,350,13080}, {12,24,0}, true},
 			{TEXT("HearthWest.png"), {45600,-3200,14300}, {-22,-130,0}},
 			{TEXT("HearthEast.png"), {45600,3200,14300}, {-22,130,0}},
 			{TEXT("HearthBack.png"), {59000,0,15100}, {-21,0,0}},
 			{TEXT("HearthNorth.png"), {25100,21800,14500}, {-28,-102,0}},
 			{TEXT("HearthSouth.png"), {18200,-22800,14200}, {-27,61,0}},
 			{TEXT("HearthVillageEdge.png"), {-15100,0,7400}, {-17,0,0}},
-			{TEXT("HearthCastleSlope.png"), {45100,1100,16600}, {-19,-176,0}},
-			{TEXT("HearthFarRidge.png"), {11000,-45700,16100}, {-26,66,0}},
+			{TEXT("HearthCastleSlope.png"), {45100,1100,16600}, {-19,-176,0}, true},
+			{TEXT("HearthFarRidge.png"), {11000,-45700,16100}, {-26,66,0}, true},
 		};
+		if (!SideView.IsValid())
+		{
+			UE_LOG(LogTemp, Error, TEXT("HearthReview: lost survey camera"));
+			Stage = EStage::Done;
+			break;
+		}
 		const FLook& View = Views[ViewIndex];
-		if (Frames == 1 && SideView.IsValid()) { SideView->SetActorLocationAndRotation(View.Eye, View.Aim); }
+		if (Frames == 1) { SideView->SetActorLocationAndRotation(View.Eye, View.Aim); }
 		if (Elapsed < 2. || Frames < 80) { return false; }
 		UE_LOG(LogTemp, Display, TEXT("HearthReview: %s %.1f FPS"), View.File, (Frames - 1) / Elapsed);
-		Capture(View.File, ++ViewIndex == UE_ARRAY_COUNT(Views) ? EStage::Footfall : EStage::Survey);
+		do { ++ViewIndex; }
+		while (bGrassReview && ViewIndex < int32(UE_ARRAY_COUNT(Views)) && !Views[ViewIndex].bGrassView);
+		const EStage Next = bGrassReview ? EStage::Corpse : EStage::Footfall;
+		Capture(View.File, ViewIndex == int32(UE_ARRAY_COUNT(Views)) ? Next : EStage::Survey);
 		break;
 	}
 	case EStage::Footfall:
@@ -562,6 +592,12 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 		if (Distance < 80. || !bGrounded) { UE_LOG(LogTemp, Error, TEXT("HearthReview: check collision at %s"), View); }
 		if (!Walker.GoToView(bVillage ? TEXT("Ascent") : TEXT("Gate")))
 		{
+			if (bGrassReview)
+			{
+				UE_LOG(LogTemp, Error, TEXT("GrassReview: missing Gate camera"));
+				Stage = EStage::Done;
+				break;
+			}
 			Walker.GoToView(TEXT("Village"));
 			return true;
 		}

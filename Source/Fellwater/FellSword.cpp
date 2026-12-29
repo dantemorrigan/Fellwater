@@ -463,7 +463,14 @@ namespace
 		{
 			FVector Offset = Section.GetTransform().InverseTransformPosition(Point);
 			Offset.Z -= FMath::Clamp(Offset.Z, -.5 * Section.Length, .5 * Section.Length);
-			if (Offset.SizeSquared() <= FMath::Square(Section.Radius * 1.25)) { return false; }
+			if (Offset.SizeSquared() > FMath::Square(Section.Radius * 1.25)) { continue; }
+			// Leaf cards and small branches can overlap the bark allowance.
+			// Simple trunk hits have no triangle and keep the fitted collision.
+			if (Hit.FaceIndex == INDEX_NONE) { return false; }
+			int32 SectionIndex = INDEX_NONE;
+			const FString Material = GetNameSafe(Part->GetMaterialFromCollisionFaceIndex(Hit.FaceIndex, SectionIndex));
+			return Material.Contains(TEXT("Branch")) || Material.Contains(TEXT("Leaves")) ||
+				Material.Contains(TEXT("Leaf")) || Material.Contains(TEXT("Canopy"));
 		}
 		return true;
 	}
@@ -473,7 +480,7 @@ namespace
 	{
 		if (!World.LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params)) { return false; }
 		if (!IsBranch(Hit)) { return true; }
-		if (!Branch.bBlockingHit || Hit.Time < Branch.Time) { Branch = Hit; }
+		Branch = Hit;
 		// The trunk may be behind a leaf card in the very same mesh instance.
 		FCollisionQueryParams Solid = Params;
 		Solid.bTraceComplex = false;
@@ -486,6 +493,7 @@ void UFellSword::ReviewTreeContact()
 {
 	bool bTrunk = false, bPassed = false;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(TreeContactReview), true, Walker);
+	Params.bReturnFaceIndex = true;
 	for (TActorIterator<AActor> It(GetWorld()); It && !(bTrunk && bPassed); ++It)
 	{
 		TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(*It);
@@ -502,17 +510,10 @@ void UFellSword::ReviewTreeContact()
 				return BladeTrace(*GetWorld(), Pose.TransformPosition(FVector(-60,Y,Z)),
 					Pose.TransformPosition(FVector(60,Y,Z)), Params, Hit, Branch);
 			};
-			bTrunk |= Sample(0,65) && Hit.GetComponent() == Part;
+			bTrunk |= Sample(0,65) && Hit.GetComponent() == Part && Hit.Item == 0;
 			for (int32 Z = 150; Z < 400 && !bPassed; Z += 15)
 			{
-				if (!Sample(85,Z) && Branch.GetComponent() == Part)
-				{
-					bPassed = true;
-					if (auto* Leaves = Walker->LeafContact.Get())
-					{
-						Leaves->StrikeBranch(*Part->GetStaticMesh(), Branch.ImpactPoint, FVector(600,0,0));
-					}
-				}
+				bPassed = !Sample(85,Z) && Branch.GetComponent() == Part && Branch.Item == 0;
 			}
 			if (bTrunk && bPassed) { break; }
 		}
@@ -841,8 +842,16 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 	FHitResult Branch;
 	auto Trace = [&](const FVector& From, const FVector& To, bool Along)
 	{
-		FHitResult Hit;
-		if (!BladeTrace(*GetWorld(), From, To, Params, Hit, Branch)) { return; }
+		FHitResult Hit, Twig;
+		const bool bBlocked = BladeTrace(*GetWorld(), From, To, Params, Hit, Twig);
+		// Compare distances on this ray before comparing times across the sweep.
+		// The guard-to-tip ray samples the final pose, regardless of reach.
+		if (Twig.bBlockingHit && (!bBlocked || Twig.Time <= Hit.Time))
+		{
+			if (Along) { Twig.Time = 1.f; }
+			if (!Branch.bBlockingHit || Twig.Time < Branch.Time) { Branch = Twig; }
+		}
+		if (!bBlocked) { return; }
 		if (Along) { Hit.Time = 1.f; }
 		if (!Best.bBlockingHit || Hit.Time < Best.Time) { Best = Hit; }
 	};

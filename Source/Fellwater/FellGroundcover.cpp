@@ -56,15 +56,10 @@ namespace FellGrass
 		return FMath::SmoothStep(-22., 2., Outside);
 	}
 
-	// Match the cubic Hermite interpolation used to carve SM_Dale.
-	double Beck(double X)
+	// Match the cubic Hermite interpolation in Tools/topography.py.
+	double SurveyY(double X, TConstArrayView<FVector2D> Points)
 	{
-		static const FVector2D Points[] = {
-			{-550,27}, {-165,33}, {-73,19}, {-39,8}, {-26,7}, {-9,11}, {2,7.6}, {7,7.3},
-			{12,9.15}, {16,9.6}, {23,7.6}, {30,8.8}, {43,15}, {59,14}, {77,20}, {91,34},
-			{127,29}, {165,56}, {260,60}, {530,93}
-		};
-		constexpr int32 Last = UE_ARRAY_COUNT(Points) - 1;
+		const int32 Last = Points.Num() - 1;
 		int32 I = 0;
 		while (I < Last - 1 && Points[I + 1].X <= X) { ++I; }
 		const FVector2D& A = Points[FMath::Max(0, I - 1)];
@@ -75,6 +70,26 @@ namespace FellGrass
 		const double T = FMath::Clamp((X - B.X) / Span, 0.0, 1.0);
 		return FMath::CubicInterp(B.Y, Span * (C.Y - A.Y) / (C.X - A.X),
 			C.Y, Span * (D.Y - B.Y) / (D.X - B.X), T);
+	}
+
+	double Beck(double X)
+	{
+		static const FVector2D Points[] = {
+			{-550,27}, {-165,33}, {-73,19}, {-39,8}, {-26,7}, {-9,11}, {2,7.6}, {7,7.3},
+			{12,9.15}, {16,9.6}, {23,7.6}, {30,8.8}, {43,15}, {59,14}, {77,20}, {91,34},
+			{127,29}, {165,56}, {260,60}, {530,93}
+		};
+		return SurveyY(X, Points);
+	}
+
+	// The live grass overlaps the last bend and the stone threshold. Follow
+	// Tools/hearth_survey.py's lane per tuft so a whole 4 m cell never vanishes.
+	double GateVerge(double X, double Y)
+	{
+		if (X <= 453. || X >= 480.) { return 1.; }
+		static const FVector2D Lane[] = {{402,-15}, {438,10}, {462,0}, {480,0}};
+		const double Side = FMath::Abs(Y - SurveyY(X, Lane));
+		return FMath::Max(FMath::SmoothStep(2.4, 3.4, Side), FMath::SmoothStep(477., 480., X));
 	}
 
 	FTransform Fade(const FTransform& Plant, const FVector2D& Eye, const FVector& RootOffset)
@@ -89,22 +104,30 @@ namespace FellGrass
 	}
 
 	// The root bed is nearly a metre wide and can straddle several terrain triangles.
+	void VisitRootEdges(const FTransform& Tuft, const FVector& Anchor, const FVector& Extent,
+		TFunctionRef<void(const FVector&)> Visit)
+	{
+		const FVector Across = Tuft.TransformVector(FVector(Extent.X * .8, 0., 0.));
+		const FVector Along = Tuft.TransformVector(FVector(0., Extent.Y * .8, 0.));
+		Visit(Anchor + Across);
+		Visit(Anchor - Across);
+		Visit(Anchor + Along);
+		Visit(Anchor - Along);
+	}
+
 	void SeatTuft(FTransform& Tuft, const FVector& Extent, UStaticMeshComponent& Ground,
 		const FCollisionQueryParams& Query)
 	{
-		const FVector Anchor = Tuft.GetLocation();
-		const FVector Across = Tuft.TransformVector(FVector(Extent.X * .8, 0., 0.));
-		const FVector Along = Tuft.TransformVector(FVector(0., Extent.Y * .8, 0.));
 		const FVector Vertical(0., 0., 125.);
 		double Sink = 3.5;
-		for (const FVector& Probe : {Anchor + Across, Anchor - Across, Anchor + Along, Anchor - Along})
+		VisitRootEdges(Tuft, Tuft.GetLocation(), Extent, [&](const FVector& Probe)
 		{
 			FHitResult Hit;
 			if (Ground.LineTraceComponent(Hit, Probe + Vertical, Probe - Vertical, Query))
 			{
 				Sink = FMath::Max(Sink, Probe.Z - Hit.ImpactPoint.Z + 1.);
 			}
-		}
+		});
 		Tuft.AddToTranslation(FVector(0., 0., -Sink));
 	}
 }
@@ -259,7 +282,7 @@ void AFellGroundcover::BeginPlay()
 	}
 	bHearth = FellLevel::IsHearth(GetWorld());
 #if !UE_BUILD_SHIPPING
-	bGrassReview = bHearth && FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"));
+	const bool bGrassReview = bHearth && FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"));
 #endif
 	bProfile = FParse::Param(FCommandLine::Get(), TEXT("FellProfile")) ||
 		(bHearth && FParse::Param(FCommandLine::Get(), TEXT("HearthReview")));
@@ -354,7 +377,8 @@ void AFellGroundcover::Plant(FIntPoint Key, const FVector2D& Eye)
 	{
 		const double X = (Key.X + (I % 8 + Random.FRand()) / 8.0) * CellSize;
 		const double Y = (Key.Y + (I / 8 + Random.FRand()) / 7.0) * CellSize;
-		const double Density = bHearth ? HearthDensity({X,Y}) : FMath::SmoothStep(20.0, 45.0, MeadowDistance(FVector2D(X, Y)));
+		const double Density = bHearth ? HearthDensity({X,Y}) * GateVerge(X,Y)
+			: FMath::SmoothStep(20.0, 45.0, MeadowDistance(FVector2D(X, Y)));
 		if (Random.FRand() >= Density || (!bHearth && FMath::Abs(Y - Beck(X)) < 3.65))
 		{
 			continue;
@@ -461,14 +485,45 @@ void AFellGroundcover::RefreshEdges(const FVector2D& Eye)
 }
 
 #if !UE_BUILD_SHIPPING
-void AFellGroundcover::ReviewRoots(const FVector2D& Eye)
+void AFellGroundcover::ReviewRoots(UWorld& World)
 {
-	if (FellGrass::HearthDensity(Eye) < .9) { return; }
-	if (!ToPlant.IsEmpty() && FVector2D::Distance(FellGrass::Center(ToPlant.Last()), Eye) < 10.) { return; }
+	const APlayerController* Player = World.GetFirstPlayerController();
+	if (!Player || !Player->PlayerCameraManager)
+	{
+		UE_LOG(LogFellGroundcover, Error, TEXT("GrassReview: no player camera"));
+		return;
+	}
+	const FVector2D Eye = FVector2D(Player->PlayerCameraManager->GetCameraLocation()) * .01;
+	for (TActorIterator<AFellGroundcover> It(&World); It; ++It)
+	{
+		if (!It->bHearth || !IsValid(It->Terrain) || It->Batches.Num() != 2) { continue; }
+		It->MeasureRoots(Eye);
+		return;
+	}
+	UE_LOG(LogFellGroundcover, Error, TEXT("GrassReview: no active Hearth ground cover"));
+}
+
+void AFellGroundcover::MeasureRoots(const FVector2D& Eye) const
+{
+	if (FellGrass::HearthDensity(Eye) < .9 ||
+		(!ToPlant.IsEmpty() && FVector2D::Distance(FellGrass::Center(ToPlant.Last()), Eye) < 10.))
+	{
+		UE_LOG(LogFellGroundcover, Error, TEXT("GrassReview: slope unavailable near (%.1f, %.1f) m"), Eye.X, Eye.Y);
+		return;
+	}
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(GrassReview), true);
 	const FVector Vertical(0.,0.,160.);
 	int32 Tufts = 0, Missing = 0;
-	double MaxGap = 0.;
+	double MaxGap = 0., MaxEdgeGap = 0.;
+	auto Measure = [&](const FVector& Point, double& Maximum)
+	{
+		FHitResult Hit;
+		if (Terrain->GetStaticMeshComponent()->LineTraceComponent(Hit, Point+Vertical, Point-Vertical, Query))
+		{
+			Maximum = FMath::Max(Maximum, Point.Z - Hit.ImpactPoint.Z);
+		}
+		else { ++Missing; }
+	};
 	for (const auto& Batch : Batches)
 	{
 		const FBoxSphereBounds Bounds = Batch->GetStaticMesh()->GetBounds();
@@ -476,21 +531,20 @@ void AFellGroundcover::ReviewRoots(const FVector2D& Eye)
 		for (int32 Index = 0; Index < Batch->GetInstanceCount(); ++Index)
 		{
 			FTransform Pose;
-			if (!Batch->GetInstanceTransform(Index, Pose, true)) { continue; }
+			if (!Batch->GetInstanceTransform(Index, Pose, true)) { ++Missing; continue; }
 			const FVector Point = Pose.TransformPosition(Middle);
 			if (FVector2D::Distance(FVector2D(Point) * .01, Eye) > 6.) { continue; }
 			++Tufts;
-			FHitResult Hit;
-			if (Terrain->GetStaticMeshComponent()->LineTraceComponent(Hit, Point+Vertical, Point-Vertical, Query))
+			Measure(Point, MaxGap);
+			FellGrass::VisitRootEdges(Pose, Point, Bounds.BoxExtent, [&](const FVector& Edge)
 			{
-				MaxGap = FMath::Max(MaxGap, Point.Z - Hit.ImpactPoint.Z);
-			}
-			else { ++Missing; }
+				Measure(Edge, MaxEdgeGap);
+			});
 		}
 	}
-	UE_LOG(LogFellGroundcover, Display, TEXT("GrassReview: live tufts=%d near (%.1f, %.1f) m, missing=%d, max centre gap=%.2f cm"),
-		Tufts, Eye.X, Eye.Y, Missing, MaxGap);
-	bGrassReview = false;
+	const bool bSupported = Tufts > 0 && Missing == 0 && FMath::Max(MaxGap, MaxEdgeGap) <= .1;
+	UE_LOG(LogFellGroundcover, Display, TEXT("GrassReview: live tufts=%d near (%.1f, %.1f) m, missing=%d, max centre gap=%.2f cm, max edge gap=%.2f cm, supported=%d"),
+		Tufts, Eye.X, Eye.Y, Missing, MaxGap, MaxEdgeGap, int32(bSupported));
 }
 #endif
 
@@ -507,9 +561,6 @@ void AFellGroundcover::Tick(float DeltaSeconds)
 		if (!ToPlant.IsEmpty()) { Plant(ToPlant.Pop(EAllowShrinking::No), Eye); }
 	}
 	RefreshEdges(Eye);
-#if !UE_BUILD_SHIPPING
-	if (bGrassReview) { ReviewRoots(Eye); }
-#endif
 	if (bProfile && ToPlant.IsEmpty() && ToRelease.IsEmpty() && !Cells.IsEmpty() && FellGrass::MeadowDistance(Eye) > 20.0)
 	{
 		UE_LOG(LogFellGroundcover, Display, TEXT("Upland grass at (%.1f, %.1f) m: %d cells, %d resident tufts"),

@@ -192,17 +192,21 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 	const bool bReviewGrass = FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"));
 	if (bReviewGrass || FParse::Param(FCommandLine::Get(), TEXT("LeafReview")))
 	{
-		FlashCheck = MakeShared<FFlashCheck, ESPMode::ThreadSafe>();
-		const SWindow* GameWindow = Walker.GetWorld()->GetGameViewport()->GetWindow().Get();
-		FlashHandle = FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().AddLambda(
-			[GameWindow, Check = FlashCheck](SWindow& Window, ISlateViewportProvider& Viewport)
-			{
-				if (&Window == GameWindow) { Check->Sample(Viewport.GetBackBufferResource()); }
-			});
+		// Share the menu route without adding GPU readbacks to the grass pass.
+		if (!bReviewGrass)
+		{
+			FlashCheck = MakeShared<FFlashCheck, ESPMode::ThreadSafe>();
+			const SWindow* GameWindow = Walker.GetWorld()->GetGameViewport()->GetWindow().Get();
+			FlashHandle = FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().AddLambda(
+				[GameWindow, Check = FlashCheck](SWindow& Window, ISlateViewportProvider& Viewport)
+				{
+					if (&Window == GameWindow) { Check->Sample(Viewport.GetBackBufferResource()); }
+				});
+		}
 		// A Slate screenshot forces another draw of the translucent menu
 		// into the same frame. Opt in for art reviews, leave timing undisturbed.
 		const bool bMenuShots = !bReviewGrass && FParse::Param(FCommandLine::Get(), TEXT("LeafMenuShots"));
-		FTSTicker::GetCoreTicker().AddTicker(TEXT("LeafMenu"), .65f, [Step = 0, bMenuShots](float) mutable
+		FTSTicker::GetCoreTicker().AddTicker(TEXT("HearthMenu"), .65f, [Step = 0, bMenuShots, bReviewGrass](float) mutable
 		{
 			if (FScreenshotRequest::IsScreenshotRequested()) { return true; }
 			switch (Step++)
@@ -218,6 +222,11 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 			case 3: if (bMenuShots) { MenuShot(TEXT("LeafMenu.png")); } break;
 			default:
 				MenuKey(EKeys::Enter);
+				if (bReviewGrass)
+				{
+					UE_LOG(LogTemp, Display, TEXT("GrassReview: selected Hearth Vale via Free Exploration"));
+					return false;
+				}
 				ENQUEUE_RENDER_COMMAND(MarkLevelSelection)([Check = FlashCheck](FRHICommandListImmediate&)
 				{
 					Check->SinceSelection = 0;

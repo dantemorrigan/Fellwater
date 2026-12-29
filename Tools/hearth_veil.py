@@ -177,15 +177,22 @@ float3 tint=lerp(float3(.39,.51,.46),float3(1.14,1.09,.92),heath);
 return BaseTint*lerp(float3(1.,1.,1.),tint,mask);
 """
 
-def refresh_pasture(path):
-    mat=u.load_asset(path)
+def pasture_field(mat):
+    """Find the distant turf on the base colour path without touching the asset."""
+    if not mat:
+        raise RuntimeError('Missing terrain material')
     field=graph.get_material_property_input_node(mat,props.MP_BASE_COLOR)
     # Footing and Rainwash wrap the original field with a litter layer.
     if isinstance(field,u.MaterialExpressionCustom) and field.get_editor_property('description')=='Litter and gravel':
         field=graph.get_inputs_for_material_expression(mat,field)[0]
     if not isinstance(field,u.MaterialExpressionCustom) or field.get_editor_property('description')!='Heather | field scale':
-        raise RuntimeError('Unexpected terrain graph in '+path)
-    if field.get_editor_property('code').strip()!=HEATHER.strip():
+        raise RuntimeError('Unexpected terrain graph in '+mat.get_path_name())
+    return field
+
+def refresh_pasture(path):
+    mat=u.load_asset(path)
+    field=pasture_field(mat)
+    if field.get_editor_property('code').replace('\r\n','\n').strip()!=HEATHER.strip():
         field.set_editor_property('code',HEATHER)
         graph.recompile_material(mat)
         if not assets.save_loaded_asset(mat,False): raise RuntimeError(path)

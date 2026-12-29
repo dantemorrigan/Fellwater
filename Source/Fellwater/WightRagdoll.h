@@ -35,6 +35,10 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Tick) override;
 
 private:
+#if !UE_BUILD_SHIPPING
+	friend class FWightReview;
+	int32 BodyStrikes = 0;
+#endif
 	struct FLink
 	{
 		UCapsuleComponent* Shape = nullptr;
