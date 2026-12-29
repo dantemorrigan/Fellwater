@@ -1,8 +1,10 @@
 #include "FellCombatHUD.h"
+#include "FellDialogue.h"
 #include "FellHints.h"
 #include "FellMenu.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
 #include "ImageUtils.h"
 #include "Misc/Paths.h"
 #include "FellSword.h"
@@ -48,6 +50,13 @@ void AFellCombatHUD::DrawHUD()
 	const auto* Knight = PlayerOwner ? Cast<AFellwaterWalker>(PlayerOwner->GetPawn()) : nullptr;
 	if (!Canvas || !Knight || !Knight->bInitializedView || Knight->Warmup) { return; }
 	if (Knight->Menu || Knight->Health <= 0 || Knight->Sword->Executing() || Knight->Profile) { return; }
+	if ((!Knight->Settings || Knight->Settings->SubtitlesEnabled()) && !(Knight->Story && Knight->Story->Ended()))
+	{
+		if (auto* Dialogue = GetWorld()->GetSubsystem<UFellDialogue>())
+		{
+			Dialogue->DrawSubtitles(*Canvas, Knight->Story && Knight->Story->HasPrompt());
+		}
+	}
 	if (Knight->Story && Knight->Story->Draw(*this,Canvas->SizeX,Canvas->SizeY)) { return; }
 	if (!IsValid(Knight->Opponent) && Knight->Sword->IsSheathed() && !Knight->Sword->CastingBlend()) { return; }
 

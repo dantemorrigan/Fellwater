@@ -1,6 +1,13 @@
 #pragma once
 
+#include "EngineFwd.h"
 #include "CoreMinimal.h"
+#include "FellInterface.h"
+
+namespace FellHintStyle
+{
+	UFont* Face(FellUI::EFace Role, float Points);
+}
 
 class AFellCombatHUD;
 struct FFellLoadProgress;

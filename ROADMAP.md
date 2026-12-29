@@ -292,6 +292,26 @@ from the meadow to the encounter in Moonfall.
   gate before the bar lifts. Check foliage transitions in motion, the
   balance of sound effects and 1440p frame times on target hardware.
 
+## Dialogue and subtitles · 0.9.0 source
+
+- [x] Add a default-on switch under **Settings → Audio** with immediate
+  persistence. Keep unsaved video and volume edits separate.
+- [x] Read localized Sound Wave cues or timed line segments. Track each
+  speaker's audio position, handle interruptions and clear voices at
+  world shutdown. Reserve space for story and combat prompts.
+- [x] Provide an opt-in [development check](README.md#dialogue-and-subtitles)
+  using the existing blackbird clip. No character recordings are included.
+- [ ] Integrate with the pending loading and NPC changes. Preserve the
+  travel guards in the combat HUD and share the existing hint font helper.
+  The separate NPC room still owns its conversation panel.
+- [ ] Import the first approved take, confirm its English text and timing,
+  and connect the corresponding story event. Check a named NPC line when
+  its dialogue is available.
+- [ ] In one shared Windows Development session, check the setting with
+  mouse and controller, cue boundaries through pause, interruption, overlap
+  and map travel. Check prompt clearance and confirm the saved choice on
+  the next ordinary launch. The separate source change has no UE run yet.
+
 ## Original score · Planned
 
 Next after the revised demo and knight combat work. The current short

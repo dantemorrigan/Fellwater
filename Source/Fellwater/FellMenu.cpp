@@ -597,7 +597,8 @@ void SFellMenu::Change(int32 Row, int32 Direction)
 	const int32 Previous = Draft.Rows[Row].Value;
 	Draft.Adjust(Row, Direction);
 	if (!Walker.IsValid() || (Draft.Rows[Row].Value == Previous && Row != FFellSettings::VSync)) { return; }
-	if (Row >= FFellSettings::Master) { Draft.PreviewAudio(*Walker->Soundscape); }
+	if (Row == FFellSettings::Subtitles) { Walker->Settings->SetSubtitlesEnabled(Draft.SubtitlesEnabled()); }
+	else if (Row >= FFellSettings::Master) { Draft.PreviewAudio(*Walker->Soundscape); }
 	Walker->Soundscape->MenuClick(true);
 }
 
@@ -727,10 +728,10 @@ void SFellMenu::ShowSettings(bool bReturning)
 	Footer->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(236)[ Button(EAction::Apply, LOCTEXT("Apply","Apply"), TEXT("Marks/Apply")) ] ];
 	if (bReturning) { Selected = F::Count + Actions.IndexOfByKey(EAction::Controls); }
 	Page->SetContent(
-		SNew(SBox).Padding(106,52).VAlign(VAlign_Center)
+		SNew(SBox).Padding(106,40).VAlign(VAlign_Center)
 		[
 			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(Ink.CopyWithNewOpacity(.91f)).Padding(54,44)
+			.BorderBackgroundColor(Ink.CopyWithNewOpacity(.91f)).Padding(54,32)
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(24,0,29,25)
@@ -763,7 +764,7 @@ void SFellMenu::ShowSettings(bool bReturning)
 						+ SVerticalBox::Slot().AutoHeight()
 						[ Group(LOCTEXT("Display","Display"), TEXT("Marks/Display"), F::WindowMode, F::Reflex) ]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)
-						[ Group(LOCTEXT("Audio","Audio"), TEXT("Marks/Audio"), F::Master, F::SoundEffects) ]
+						[ Group(LOCTEXT("Audio","Audio"), TEXT("Marks/Audio"), F::Subtitles, F::SoundEffects) ]
 					]
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,15,0,12)

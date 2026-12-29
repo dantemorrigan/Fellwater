@@ -593,7 +593,8 @@ Use the mouse or navigate with up and down, adjust with left and right
 and confirm with Enter. On a controller use the D-pad, A and B. In
 Settings, **Apply** saves window mode and resolution through Unreal and
 menu choices under `[Fellwater.Menu]` in `GameUserSettings.ini`.
-**Back** discards edits, including volume previews.
+**Back** discards pending edits, including volume previews. Changing
+[**Subtitles**](#dialogue-and-subtitles) saves that choice immediately.
 **Defaults** stages the original values for the next Apply.
 
 Choose a quality preset and press **Apply**. Each preset sets the baseline TAA, render
@@ -665,6 +666,51 @@ For a pocket large enough to walk around in, pause and choose **Safe Ground**
 to retrace several steps. This option becomes available after finding
 stable footing. It keeps your health, equipment and encounter progress.
 Changing viewpoints starts a new path.
+
+## Dialogue and subtitles
+
+The 0.9.0 source includes the subtitle system. The first recorded lines
+and their story triggers are still pending. At the title or in pause,
+open **Settings → Audio → Subtitles**. Click the row or an arrow, or use
+the D-pad and A. The default is **On**. Changing the switch writes only
+`Subtitles=1` or `Subtitles=0` to `[Fellwater.Menu]` immediately. Speech
+continues with subtitles off. Returning from pause shows the current cue.
+
+The gameplay HUD centres up to two lines below combat prompts and raises
+them above story prompts. Long translations use successive two-line pages.
+An optional name appears in gold. A new line replaces the same actor's
+previous take. Between actors, the newest active cue takes precedence.
+The earlier recording keeps playing and can regain the screen in a gap.
+
+### Adding a recording
+
+1. Supply a short ID, the words and the take. Mono 48 kHz PCM WAV is
+   preferred. Other source formats can be converted later. Separate clips
+   and long takes with approximate segment times are both fine.
+2. Import the WAV as a non-looping Sound Wave in
+   `/Game/Dale/Audio/Dialogue` and name it after the ID. This folder is
+   inside the existing Dale cook rule. In **Info → Subtitles** enter
+   English text and start times in seconds. Keep stable localization keys
+   such as `<ID>.01` in the `FellDialogue` namespace. A blank cue ends
+   the preceding text early. The last cue ends with the recording.
+3. Include [FellDialogue.h](Source/Fellwater/FellDialogue.h) and call
+   `World->GetSubsystem<UFellDialogue>()->Play(Actor, {LineId, Speaker, {}})`
+   at the story or NPC event. Use an empty `FText` to omit the name.
+   Pass a preloaded `USoundWave*` as the third argument to avoid loading
+   at the event. To supply explicit timing instead of the asset cues,
+   set `FFellLine::Cues` to entries such as
+   `{0.3f, 2.1f, NSLOCTEXT("FellDialogue", "Demo.01", "[Birdsong]")}`.
+   Times are relative to the start of the file. An end of zero means
+   the next cue or the end of the file. Use `Skip(Actor)` to interrupt
+   the line and its audio together.
+
+**Development check.** In gameplay, open the console with the tilde key.
+`Fell.Dialogue demo` plays the existing blackbird clip with a demo label.
+`Fell.Dialogue <ID>` plays an imported take with its own cues.
+`Fell.Dialogue stop` skips the player's line. No demo runs automatically.
+Use a working audio output. Timing follows Windows audio playback callbacks
+and is unavailable with `-nosound`. The common build still needs an in-game
+check with the first take.
 
 ## Story assets
 

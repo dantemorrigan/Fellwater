@@ -10,7 +10,7 @@ struct FFellSettings
 	{
 		Preset, Distance, Textures, Shadows, Effects, PostProcess, RayShadows,
 		RenderScale, AntiAliasing, WindowMode, VSync, FrameLimit, Upscaler, UpscaleQuality, FrameGeneration, Reflex,
-		Master, Ambience, SoundEffects, Count
+		Subtitles, Master, Ambience, SoundEffects, Count
 	};
 
 	struct FOption
@@ -24,6 +24,8 @@ struct FFellSettings
 	FFellSettings();
 	void Load();
 	void Save() const;
+	bool SubtitlesEnabled() const { return Rows[Subtitles].Value != 0; }
+	void SetSubtitlesEnabled(bool bEnabled);
 	void ReadWindowMode();
 	void ApplyVideo() const;
 	void SetPlaying(bool bPlaying) const;

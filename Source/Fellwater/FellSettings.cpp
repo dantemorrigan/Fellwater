@@ -56,6 +56,7 @@ FFellSettings::FFellSettings()
 		{ LOCTEXT("UpscaleQuality", "Upscaling quality"), TEXT("UpscaleQuality"), 1, 4 },
 		{ LOCTEXT("FrameGeneration", "Frame generation"), TEXT("FrameGeneration"), 0, 6 },
 		{ LOCTEXT("Reflex", "NVIDIA Reflex"), TEXT("Reflex"), 0, 2 },
+		{ LOCTEXT("Subtitles", "Subtitles"), TEXT("Subtitles"), 1, 1 },
 		{ LOCTEXT("Master", "Master volume"), TEXT("Master"), 100, 100 },
 		{ LOCTEXT("Ambience", "Ambience"), TEXT("Ambience"), 100, 100 },
 		{ LOCTEXT("SoundEffects", "Sound effects"), TEXT("SoundEffects"), 100, 100 }
@@ -94,6 +95,15 @@ void FFellSettings::Save() const
 	{
 		if (Row.Key) { GConfig->SetInt(FellMenuSection, Row.Key, Row.Value, GGameUserSettingsIni); }
 	}
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void FFellSettings::SetSubtitlesEnabled(bool bEnabled)
+{
+	// Persist this choice without applying any pending display or volume edits.
+	FOption& Row = Rows[Subtitles];
+	Row.Value = bEnabled ? 1 : 0;
+	GConfig->SetInt(FellMenuSection, Row.Key, Row.Value, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
@@ -212,6 +222,7 @@ FText FFellSettings::ValueText(int32 Index) const
 		return LOCTEXT("Windowed", "Windowed");
 	}
 	if (Index == VSync) { return UseVSync() ? LOCTEXT("On", "On") : Off; }
+	if (Index == Subtitles) { return SubtitlesEnabled() ? LOCTEXT("On", "On") : Off; }
 	if ((Index == Upscaler || Index == Reflex || Index == FrameGeneration) && !Enabled(Index))
 	{
 		return LOCTEXT("Unavailable", "Unavailable");
