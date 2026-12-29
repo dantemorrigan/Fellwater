@@ -11,7 +11,7 @@ class UStaticMeshComponent;
 class FFellForestHollow
 {
 public:
-	bool Create(AActor& Owner, FVector Entry, UStaticMeshComponent* Ground);
+	bool Create(AActor& Owner, FVector Entry, FVector StartHeading, UStaticMeshComponent* Ground);
 	void SetWalkLength(double Length);
 	void Pose(FVector Feet, FVector Eye, float Clock, float Weight, float Offer, float Take = -1.f);
 	FVector Face() const { return Base.TransformPosition(Joints[Head].GetLocation()); }

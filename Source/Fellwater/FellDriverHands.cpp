@@ -51,9 +51,13 @@ bool FFellDriverHands::Read(const FString& Folder)
 	if (!Housing) { return false; }
 	Material = UMaterialInstanceDynamic::Create(Base,GetTransientPackage());
 	Lamp = UMaterialInstanceDynamic::Create(Housing,GetTransientPackage());
+	const FString Detail = Folder/TEXT("4K");
+	const bool High = FPaths::FileExists(Detail/TEXT("armColor.png")) &&
+		FPaths::FileExists(Detail/TEXT("NormalDX.png")) && FPaths::FileExists(Detail/TEXT("Surface.png"));
 	auto Map = [&](const TCHAR* File,const TCHAR* Pin,TextureCompressionSettings Type)
 	{
-		auto* Tex = FImageUtils::ImportFileAsTexture2D(Folder/File);
+		const bool IsLamp = FStringView(File).StartsWith(TEXT("Torch/"));
+		auto* Tex = FImageUtils::ImportFileAsTexture2D((High && !IsLamp ? Detail : Folder)/File);
 		if (!Tex) { return false; }
 		if (Type != TC_Default)
 		{
@@ -61,7 +65,8 @@ bool FFellDriverHands::Read(const FString& Folder)
 			Tex->CompressionSettings = Type;
 			Tex->UpdateResource();
 		}
-		(FStringView(File).StartsWith(TEXT("Torch/")) ? Lamp : Material)->SetTextureParameterValue(Pin,Tex);
+		if (!IsLamp) { UE_LOG(LogTemp,Display,TEXT("Highway: driver %s %dx%d"),Pin,Tex->GetSizeX(),Tex->GetSizeY()); }
+		(IsLamp ? Lamp : Material)->SetTextureParameterValue(Pin,Tex);
 		return true;
 	};
 	return Map(TEXT("armColor.png"),TEXT("BaseColor"),TC_Default) &&
@@ -89,13 +94,51 @@ void FFellDriverHands::Bind(UProceduralMeshComponent& Mesh,FName Name)
 	Hand.Mesh = &Mesh;
 	Hand.Vertices.Reserve(Points.Num());
 	Hand.Normals.Reserve(Points.Num());
-	Hand.Tangents.SetNum(Points.Num());
+	if (&Hand == &Grip) { Hand.Count = Points.Num(); }
 	for (const auto& Vertex : Points)
 	{
 		Hand.Vertices.Add(Vertex.Position);
 		Hand.Normals.Add(Vertex.Normal);
 	}
+	if (!IsLamp) { Refine(Hand); }
+	Hand.Tangents.SetNum(Hand.Vertices.Num());
 	Shade(Hand);
+}
+
+// One shared midpoint per UV edge. Keep the baked finger tracks intact
+// and evaluate the curved edge from their deformed normals after skinning.
+void FFellDriverHands::Refine(FHand& Hand)
+{
+	FProcMeshSection Section = *Hand.Mesh->GetProcMeshSection(0);
+	auto& Vertices = Section.ProcVertexBuffer;
+	const auto Original = MoveTemp(Section.ProcIndexBuffer);
+	auto& Triangles = Section.ProcIndexBuffer;
+	Triangles.Reserve(Original.Num()*4);
+	TMap<FIntPoint,uint32> Midpoints;
+	auto Middle = [&](uint32 From, uint32 To)
+	{
+		const FIntPoint Edge(FMath::Min(From,To),FMath::Max(From,To));
+		if (const uint32* Found = Midpoints.Find(Edge)) { return *Found; }
+		FProcMeshVertex V = Vertices[From];
+		V.UV0 = (V.UV0+Vertices[To].UV0)*.5;
+		V.Position = (V.Position+Vertices[To].Position)*.5;
+		V.Normal = (V.Normal+Vertices[To].Normal).GetSafeNormal();
+		const uint32 Index = Vertices.Add(V);
+		Midpoints.Add(Edge,Index);
+		Hand.Edges.Add(Edge);
+		return Index;
+	};
+	for (int32 I=0; I<Original.Num(); I+=3)
+	{
+		const uint32 A = Original[I], B = Original[I+1], C = Original[I+2];
+		const uint32 AB = Middle(A,B), BC = Middle(B,C), CA = Middle(C,A);
+		Triangles.Append({A,AB,CA, AB,B,BC, CA,BC,C, AB,BC,CA});
+	}
+	Hand.Vertices.SetNum(Vertices.Num());
+	Hand.Normals.SetNum(Vertices.Num());
+	Hand.Mesh->SetProcMeshSection(0,Section);
+	UE_LOG(LogTemp,Display,TEXT("Highway: fitted hand %d to %d vertices, %d triangles"),
+		Hand.Count,Vertices.Num(),Triangles.Num()/3);
 }
 
 void FFellDriverHands::SetLamp(float Power)
@@ -105,6 +148,16 @@ void FFellDriverHands::SetLamp(float Power)
 
 void FFellDriverHands::Shade(FHand& Hand)
 {
+	for (int32 I=0; I<Hand.Edges.Num(); ++I)
+	{
+		const FIntPoint E = Hand.Edges[I];
+		const FVector A = Hand.Vertices[E.X], B = Hand.Vertices[E.Y];
+		const FVector N = Hand.Normals[E.X], M = Hand.Normals[E.Y];
+		const FVector Curve = ((B-A).Dot(M)*M-(B-A).Dot(N)*N)*.125;
+		// Limit the correction to 0.65 mm to preserve the grip on the rim and key.
+		Hand.Vertices[Hand.Count+I] = (A+B)*.5+Curve.GetClampedToMaxSize(.065);
+		Hand.Normals[Hand.Count+I] = (N+M).GetSafeNormal();
+	}
 	auto& Section = *Hand.Mesh->GetProcMeshSection(0);
 	const auto& UV = Section.ProcVertexBuffer;
 	const auto& Indices = Section.ProcIndexBuffer;

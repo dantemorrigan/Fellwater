@@ -20,10 +20,12 @@ private:
 		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
 		TArray<FVector> Vertices, Normals;
 		TArray<FProcMeshTangent> Tangents;
+		TArray<FIntPoint> Edges;
 		int32 Offset = 0, Count = 0;
 	};
 	struct FSample { FVector3f Point, Normal; };
 	bool Read(const FString& Folder);
+	void Refine(FHand& Hand);
 	void Shade(FHand& Hand);
 	TArray<FSample> Samples;
 	FHand Left, Right;

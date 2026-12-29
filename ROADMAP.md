@@ -92,6 +92,9 @@ from the meadow to the encounter in Moonfall.
   arches, scratched trim, a brushed metal finish and leather pores.
   Soften the orange and cream, align the door finish and vary the
   roughness and dirt behind each wheel.
+- [x] Smooth the wheel angle over road bends and share the engine
+  vibration between the chassis, wheel and driver. Add curved edge
+  subdivision and local 4K maps to the optional fitting take.
 - [x] Match all 575 shared road and path vertices and blend damp litter
   in world space. Carry the far spruce belt to the ridge opposite the bay.
 - [x] Survey the damp road with camber, local bumps and shallow depressions.
@@ -105,6 +108,8 @@ from the meadow to the encounter in Moonfall.
   the pull-off, door swing and landing before placing the undergrowth.
   Add low spruce and taller firs across the slopes beyond the first belt.
   Return clumps of grass, leaves, gravel, twigs and litter to the bay edges.
+  Extend low debris to the tyre hollows and break up the shoulder material
+  with damp patches, gravel normals and scuffed edges.
 - [x] Place the stag beyond the deer crossing sign. Follow the shoulder
   with a short glance and duck the engine under a single original cue.
 - [x] Keep the driver, car, road, trail and creature on GreenForest.
@@ -169,9 +174,10 @@ from the meadow to the encounter in Moonfall.
   Tie the grip and beam to the walk cycle and turns, retain free look and
   postpone the encounter until the last bend, about 54 m along the trail.
 - [x] **The handoff.** The Hollow crawls out of the undergrowth
-  into the beam. Start with 3.65 seconds of spatial sound alone. Fade in
-  the rim light during a 4.8-second hold, then approach for 7.6 seconds,
-  matching five stalk cycles to the slope with four planted contacts.
+  into the beam. Start with 3.65 seconds of spatial sound alone. Stage
+  the first stance behind the trees for 0.84 seconds. Follow the curved
+  path for 11.56 seconds, bringing the Hollow into the light as it moves
+  through the gap. Fit the stalk cycles to the distance over the ground.
   At close range, pause for 2.45 seconds and turn the open palm up over
   two seconds. Keep the hand extended until the player acts. The player hears their own
   pounding heartbeat and short, ragged breaths. Add a brief recoil
@@ -238,8 +244,8 @@ from the meadow to the encounter in Moonfall.
   Three samples from 3.74 to 1.82 seconds before passing show the full
   silhouette. The bonnet covers part of it at 1.28 seconds. The stag
   material now has Nanite usage saved on the asset.
-- [x] The same retry walked from the driver's door, around the boot
-  and past the fallen fir. Near 50.1 m it stopped, looked around and
+- [x] The same retry, before the side approach, walked from the driver's door
+  around the boot and past the fallen fir. Near 50.1 m it stopped and
   lit the bank before the trigger. There was no Hollow or shadow there.
   The first twig sounded at 53.81 m, 20.34 seconds after drawing the
   light, with no visitor mesh. The two off-screen steps preceded the
@@ -254,6 +260,27 @@ from the meadow to the encounter in Moonfall.
   16.85 seconds of the performance and took the cube at 17.97 seconds
   via simulated pad input. The Valley loaded and the game closed normally.
   No other chapters were repeated in this check.
+- [x] The subsequent `ApproachReview` sampled a bend with a steering input
+  and release, then advanced directly to the parking bay. The log confirmed
+  the three optional 4096 px maps and 6,003 vertices per fitted hand,
+  up from 1,640. The wheel and hands share the same transform. A separate
+  numerical replay of the highway estimated a drop in rim angle RMS above
+  1 Hz from 0.179 to 0.007 degrees without input. This is a calculation,
+  not a frame-by-frame measurement of the screen.
+- [x] The same check loaded 1,390 pieces of gravel, 253 leaves, 33 sticks
+  and 122 tufts around the pull-off. The tallest of the 176 small details
+  inside the parking envelope reached 1.56 cm. The driver walked around
+  the closed car and onto the trail under normal collision.
+- [x] The first side approach in `ApproachReview.log` reached the Valley
+  with a 17.97 s handoff. The starting silhouette was still partly
+  visible, and one sweep hit a low obstacle near the final stance.
+- [x] Moved the start deeper behind the trees, thickened the bank and
+  cleared solid stones from the approach. In the final `TurnOnly` check,
+  the first sound preceded the visitor by 3.7 s. Solid cover blocked all
+  three sight lines at the start. The frames show a partial silhouette
+  before the Hollow steps into the beam. All 24 body sweeps along the
+  9.21 m curve were clear, with no missed ground traces on the four limbs.
+  This check ended normally at the cube prompt before acceptance.
 - [ ] Assess the last seconds of the stag pass, dark gloves under the
   flashlight and the readability of both gauntlets at Blackspire.
   Confirm breeze detail in motion and look for occasional tree transitions

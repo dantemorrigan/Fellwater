@@ -39,13 +39,14 @@ public:
 	FVector FocusPoint() const;
 
 private:
-	static constexpr float WalkStart = 4.8f;
-	static constexpr float Fright = WalkStart + .7f;
-	static constexpr float Arrive = WalkStart + 7.6f;
+	static constexpr float WalkStart = .84f;
+	static constexpr float Fright = WalkStart + 4.8f;
+	static constexpr float Arrive = WalkStart + 11.56f;
 	static constexpr float Raise = Arrive + 2.45f;
 	static constexpr float Offered = Raise + 2.f;
 	static constexpr float Manifest = Raise + 1.22f;
 	void ClearBend();
+	void DressTurn();
 	void GatherClouds(float Amount);
 	void UpdateGrip(float Dt);
 	void UpdateTorch(const FTransform& Eye);
@@ -79,6 +80,9 @@ private:
 	TWeakObjectPtr<UMaterialInstanceDynamic> Obsidian;
 	FText Hint;
 	FVector Entry, Bend, Mark, Transfer;
+	TArray<FVector> Route;
+	TArray<double> Along;
+	double Covered = 0.;
 	FVector GripOffset = FVector::ZeroVector, GripSpeed = FVector::ZeroVector;
 	FVector Swing = FVector::ZeroVector, SwingSpeed = FVector::ZeroVector;
 	FRotator LastAim = FRotator::ZeroRotator;

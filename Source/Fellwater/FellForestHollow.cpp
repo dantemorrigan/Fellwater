@@ -24,7 +24,7 @@ TSharedPtr<FStreamableHandle> FFellForest::PreloadVisitor()
 		FSoftObjectPath(HollowMesh),FSoftObjectPath(HollowIdle),FSoftObjectPath(HollowStalk)});
 }
 
-bool FFellForestHollow::Create(AActor& Owner, FVector Entry, UStaticMeshComponent* Ground)
+bool FFellForestHollow::Create(AActor& Owner, FVector Entry, FVector StartHeading, UStaticMeshComponent* Ground)
 {
 	Terrain = Ground;
 	auto* Skin = LoadObject<USkeletalMesh>(nullptr,HollowMesh);
@@ -97,7 +97,7 @@ bool FFellForestHollow::Create(AActor& Owner, FVector Entry, UStaticMeshComponen
 		return false;
 	}
 	Mesh = Body;
-	Base = FTransform(Entry);
+	Base = FTransform(StartHeading.Rotation(),Entry);
 	Pose(Entry,Owner.GetActorLocation(),0.f,0.f,0.f);
 	UE_LOG(LogTemp,Display,TEXT("Blackwater: SK_Hollow ready, %d joints, stalk %.2fs, idle %.2fs"),
 		Bind.Num(),Stalk->GetPlayLength(),Idle->GetPlayLength());
@@ -119,11 +119,13 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 	const float Dt = LastClock < 0.f ? 0.f : FMath::Max(0.f,Clock-LastClock);
 	const FVector Travel = Feet-Base.GetLocation();
 	Distance += Travel.Size2D();
-	// Follow the trail tangent through the bend instead of strafing
-	// toward the eye. Keep the initial stance fixed while the player walks.
-	const FVector Facing = Distance == 0. && LastClock >= 0.f ? Base.GetRotation().GetAxisX() : (Eye-Feet).GetSafeNormal2D();
-	const FVector Heading = FMath::Lerp(Facing,Travel.GetSafeNormal2D(),.84*Weight);
-	Base = FTransform(Heading.Rotation(),Feet);
+	// Enter facing along the concealed run. Turn with the shoulders,
+	// including the last step into the stationary offering pose.
+	const FVector Forward = Base.GetRotation().GetAxisX();
+	const FVector Heading = Travel.SizeSquared2D() > .0001 ? Travel.GetSafeNormal2D() : Forward;
+	const double FacePlayer = FMath::SmoothStep(275.,505.,Distance)*(1.-.86*Weight);
+	const FVector Desired = FMath::Lerp(Heading,(Eye-Feet).GetSafeNormal2D(),FacePlayer);
+	Base = FTransform(FMath::Lerp(Forward,Desired,1.-FMath::Exp(-14.*Dt)).Rotation(),Feet);
 	const double Phase = FMath::Frac(Cycle());
 	const FAnimExtractContext IdleTime(FMath::Fmod(double(Clock),double(Idle->GetPlayLength())));
 	const FAnimExtractContext StalkTime(Phase*Stalk->GetPlayLength());

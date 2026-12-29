@@ -47,23 +47,132 @@ namespace RoadCanopy
 	// and materials as the road, with no new tick or collision primitives.
 	struct FLayBy
 	{
-		enum { Grass, Bush, Pebbles, Leaf, Stick, Paper, Can, Count };
+		enum { Grass, Bush, Leaf, Stick, Paper, Can, Chip, Pebbles, Shale, Grit, Moss, Turf, Twig, Branch, Rush, Count };
 		UInstancedStaticMeshComponent* Groups[Count] = {};
 		TArray<FTransform> Poses[Count];
 		void Find(UInstancedStaticMeshComponent& Batch, int32 End)
 		{
-			// The contact system also owns a birch leaf ISM. It manages its
-			// own current/previous pose buffers. Only extend baked road groups.
-			if (Batch.GetMobility() != EComponentMobility::Static || !Batch.GetInstanceCount()) { return; }
-			const FString Name = Batch.GetStaticMesh()->GetName();
-			if (End == 6300 && Name.Contains(TEXT("Grass"))) { Groups[Grass] = &Batch; }
+			if (Batch.GetCollisionEnabled() != ECollisionEnabled::NoCollision || !Batch.GetInstanceCount()) { return; }
+			const FName Name = Batch.GetStaticMesh()->GetFName();
+			if (End == 6300 && Name == TEXT("SM_MWAM_GrassB")) { Groups[Grass] = &Batch; }
 			if (End == 6300 && Name == TEXT("SM_Bush_C")) { Groups[Bush] = &Batch; }
-			if (End == 3100 && Name == TEXT("SM_MossyStonesPack_01") && !Batch.IsQueryCollisionEnabled()) { Groups[Pebbles] = &Batch; }
+			if (End == 3100 && Name == TEXT("SM_MossyStonesPack_00")) { Groups[Chip] = &Batch; }
+			if (End == 3100 && Name == TEXT("SM_MossyStonesPack_01")) { Groups[Pebbles] = &Batch; }
+			if (End == 3100 && Name == TEXT("SM_MossyStonesPack_02")) { Groups[Shale] = &Batch; }
+			if (End == 3100 && Name == TEXT("SM_MossyStonesPack_03")) { Groups[Grit] = &Batch; }
+			if (End == 2300 && Name == TEXT("SM_IcelandicMossClusters_02")) { Groups[Moss] = &Batch; }
+			if (End == 2300 && Name == TEXT("SM_IcelandicMossClusters_06")) { Groups[Turf] = &Batch; }
+			if (End == 2150 && Name == TEXT("SM_ThatchingGrass00_V6")) { Groups[Rush] = &Batch; }
 			if (End == 2500 && Name == TEXT("SM_BirchLeaf")) { Groups[Leaf] = &Batch; }
+			if (End == 2500 && Name == TEXT("SM_DeadBranches_00")) { Groups[Twig] = &Batch; }
 			if (End == 2500 && Name == TEXT("SM_DeadBranches_01")) { Groups[Stick] = &Batch; }
+			if (End == 6200 && Name == TEXT("SM_Branch_02")) { Groups[Branch] = &Batch; }
 			if (End == 3800 && Name == TEXT("Newspaper")) { Groups[Paper] = &Batch; }
 			if (End == 3800 && Name == TEXT("Can")) { Groups[Can] = &Batch; }
 		}
+
+		void WheelRuts(UStaticMeshComponent& Road)
+		{
+			FRandomStream Stream(42831);
+			const FCollisionQueryParams Query(SCENE_QUERY_STAT(BayGrit), true);
+			const FVector Up(0., 0., 500.);
+			int32 UnderCar = 0;
+			double Highest = 0.;
+			auto Settle = [&](int32 Type, double X, double Y, double Length)
+			{
+				if (!Groups[Type] || X < -602. || X > -252.) { return; }
+				const FVector Probe(X, Y, 0.);
+				FHitResult Hit;
+				if (!Road.LineTraceComponent(Hit, Probe + Up, Probe - Up, Query) || Hit.ImpactNormal.Z < .82) { return; }
+
+				// Fit by measured footprint rather than assuming that the scan's
+				// pivot is at ground level. Embed the broken faces in the bank.
+				const FBox Box = Groups[Type]->GetStaticMesh()->GetBoundingBox();
+				const FVector Size = Box.GetSize();
+				const double K = Length / FMath::Max(1., FMath::Max(Size.X, Size.Y));
+				const bool Stone = Type >= Chip && Type <= Grit;
+				const bool Sod = Type == Moss || Type == Turf;
+				const double Thickness = Stone ? Stream.FRandRange(.52, .87) : Sod ? .74 : 1.;
+				const FVector Scale(K, K * Stream.FRandRange(.86, 1.09), K * Thickness);
+				const double Sink = Stone || Sod ? Stream.FRandRange(.32, .60) : Type == Leaf ? .07 : .19;
+				const FVector N = Hit.ImpactNormal;
+				const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, N)
+					* FQuat(FVector::UpVector, Stream.FRandRange(-UE_PI, UE_PI));
+				const FVector Centre = Hit.ImpactPoint + N * (Size.Z * Scale.Z * (.5 - Sink));
+				const FTransform Pose(Rot, Centre - Rot.RotateVector(Scale * Box.GetCenter()), Scale);
+				const FBox Footprint = Box.TransformBy(Pose);
+				if (Footprint.Min.X < -603. || Footprint.Max.X > -250.) { return; }
+
+				// Leave both tyre contact patches and the driver's landing clear.
+				// Limit the whole transformed box, including the tips of sticks.
+				const bool Swept = Footprint.Min.X < -357. && Footprint.Max.Y > -365.;
+				const bool Crossing = Footprint.Max.Y > -115. && Footprint.Min.Y < 138.;
+				const double Top = Footprint.Max.Z - Hit.ImpactPoint.Z;
+				if (Top > (Swept ? 1.65 : Crossing ? 2.2 : 13.)) { return; }
+				if (Swept && Footprint.Min.Y < 155.)
+				{
+					const bool AtWheel = (Footprint.Min.Y < -209. && Footprint.Max.Y > -255.) ||
+						(Footprint.Min.Y < 55. && Footprint.Max.Y > 9.);
+					if (AtWheel && ((Footprint.Min.X < -530. && Footprint.Max.X > -564.) ||
+						(Footprint.Min.X < -392. && Footprint.Max.X > -426.))) { return; }
+					Highest = FMath::Max(Highest, Top);
+					++UnderCar;
+				}
+				Poses[Type].Add(Pose);
+			};
+
+			// Eroded aprons viewed over the bonnet, beside the passenger sill
+			// and behind the boot. Loose chips fan out from torn, mossy lips.
+			struct FWash { double X, Y, Width, Length, Drift; };
+			const FWash Patches[] = {
+				{-497,-1830,43,120,.19}, {-386,-1448,51,127,-.25}, {-534,-1108,35,84,.13},
+				{-423,-909,65,111,-.37}, {-339,-696,43,89,.22}, {-566,-614,18,65,.15},
+				{-392,-478,68,85,-.22}, {-311,-360,39,82,.11}, {-362,-256,22,59,.16},
+				{-329,-155,37,64,-.24}, {-291,-42,33,54,.13}, {-352,25,29,64,.20},
+				{-325,155,41,89,-.17}, {-362,291,32,74,.31}, {-314,499,45,119,-.13},
+				{-347,685,42,98,.12}, {-385,894,67,135,-.28}, {-332,1172,51,111,.23},
+				{-369,1456,63,160,-.15}, {-448,1867,90,131,.14}
+			};
+			for (const FWash& Patch : Patches)
+			{
+				for (int32 I = 0; I < 53; ++I)
+				{
+					const double Along = Patch.Length * Stream.FRandRange(-1., 1.);
+					const double Across = Patch.Width * Stream.FRandRange(-1., 1.);
+					const double X = Patch.X + Across + Along * Patch.Drift;
+					const double Y = Patch.Y + Along;
+					if (I < 5) { Settle(I % 2 ? Moss : Turf, X, Y, Stream.FRandRange(12., 39.)); }
+					else if (I < 10) { Settle(Rush, X, Y, Stream.FRandRange(4., 12.)); }
+					else if (I < 12) { Settle(I == 10 ? Twig : Stick, X, Y, Stream.FRandRange(13., 32.)); }
+					else if (I < 18) { Settle(Leaf, X, Y, Stream.FRandRange(4., 8.)); }
+					else { Settle(Stream.RandRange(Chip, Grit), X, Y, Stream.FRandRange(1.8, I < 24 ? 14. : 6.)); }
+				}
+			}
+			Settle(Branch, -366., -771., 56.);
+			Settle(Branch, -321., -285., 41.);
+			Settle(Branch, -310., 197., 48.);
+			Settle(Branch, -333., 840., 73.);
+
+			// Wheels sweep grit aside as the sedan turns off the road. Let
+			// the packed strips show through between intermittent raised lips.
+			for (double Track : {-69., 69.})
+			{
+				for (double Y = -284.; Y < 2130.; Y += Stream.FRandRange(28., 86.))
+				{
+					const double X = -478. + Track - 300. * FMath::SmoothStep(230., 6700., Y);
+					const double Lip = Stream.FRand() < .5f ? -1. : 1.;
+					for (int32 I = 0; I < 9; ++I)
+					{
+						const double Offset = Lip * Stream.FRandRange(13., 33.);
+						Settle(Stream.RandRange(Chip, Grit), X + Offset, Y + Stream.FRandRange(-38., 38.),
+							Stream.FRandRange(1.5, 5.5));
+					}
+				}
+			}
+			UE_LOG(LogTemp, Display, TEXT("Highway: bay ruts %d low pieces in parking envelope, peak %.2f cm, %d sod, %d dry tufts"),
+				UnderCar, Highest, Poses[Moss].Num() + Poses[Turf].Num(), Poses[Rush].Num());
+		}
+
 		void Dress(UStaticMeshComponent& Road, UStaticMeshComponent* Trail)
 		{
 			FRandomStream Wind(2181);
@@ -106,12 +215,15 @@ namespace RoadCanopy
 			Place(Can,{-309.,-271.},1.,.47);
 			Place(Paper,{-291.,-202.},1.,.56);
 			Place(Can,{-254.,416.},1.,.52);
+			WheelRuts(Road);
 			for (int32 I=0; I<Count; ++I)
 			{
 				if (Poses[I].Num()) { Groups[I]->AddInstances(Poses[I],false,true,false); }
 			}
 			UE_LOG(LogTemp,Display,TEXT("Highway: bay %d tufts, %d shrubs, %d gravel, %d leaves, %d sticks, %d litter"),
-				Poses[Grass].Num(),Poses[Bush].Num(),Poses[Pebbles].Num(),Poses[Leaf].Num(),Poses[Stick].Num(),Poses[Paper].Num()+Poses[Can].Num());
+				Poses[Grass].Num()+Poses[Rush].Num(),Poses[Bush].Num(),
+				Poses[Chip].Num()+Poses[Pebbles].Num()+Poses[Shale].Num()+Poses[Grit].Num(),Poses[Leaf].Num(),
+				Poses[Stick].Num()+Poses[Twig].Num()+Poses[Branch].Num(),Poses[Paper].Num()+Poses[Can].Num());
 		}
 	};
 
@@ -251,7 +363,10 @@ void FellRoadCanopy(UWorld& World, TConstArrayView<FVector3f> Road, UStaticMeshC
 		TInlineComponentArray<UInstancedStaticMeshComponent*> Batches(*It);
 		for (auto* Batch : Batches)
 		{
-			if (!Batch->GetStaticMesh()) { continue; }
+			// Only Dale's plain, saved planting actors. Contact and wildlife
+			// components maintain independent current/previous transform buffers.
+			if (!Batch->GetStaticMesh() || Batch->GetMobility() != EComponentMobility::Static ||
+				Batch->HasAnyFlags(RF_Transient) || It->GetClass() != AActor::StaticClass()) { continue; }
 			if (Batch->GetStaticMesh()->GetFName() == TEXT("spruce_small_02")) { Sapling = Batch->GetStaticMesh(); }
 			Trimmed += TrimBay(*Batch);
 			int32 Start, End;

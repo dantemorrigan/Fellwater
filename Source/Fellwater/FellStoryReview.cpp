@@ -164,6 +164,8 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	const bool HandReview = FParse::Param(FCommandLine::Get(),TEXT("HandReview"));
 	const bool Journey = FParse::Param(FCommandLine::Get(),TEXT("JourneyReview"));
 	const bool TrailReview = Journey && FParse::Param(FCommandLine::Get(),TEXT("TrailReview"));
+	const bool ApproachReview = TrailReview && FParse::Param(FCommandLine::Get(),TEXT("ApproachReview"));
+	const bool TurnOnly = ApproachReview && FParse::Param(FCommandLine::Get(),TEXT("TurnOnly"));
 	const bool ChangesOnly = Journey && FParse::Param(FCommandLine::Get(),TEXT("JourneyChanges"));
 	const bool Gestures = !HandReview && FParse::Param(FCommandLine::Get(),TEXT("GestureReview"));
 	const bool CubeOnly = !HandReview && FParse::Param(FCommandLine::Get(),TEXT("CubeReview"));
@@ -193,7 +195,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			if (FrameName.StartsWith(TEXT("Story")) && FrameName != TEXT("StoryStrike.png") &&
 				FrameName != TEXT("StoryCube.png") && FrameName != TEXT("StoryTorch.png") &&
 				FrameName != TEXT("StoryFinish.png") && FrameName != TEXT("StoryEnd.png")) { return; }
-			FrameName = FString(TrailReview ? TEXT("TrailReview/") : ChangesOnly ? TEXT("JourneyChanges/") : TEXT("Journey/"))+FrameName;
+			FrameName = FString(TurnOnly ? TEXT("TurnOnly/") : ApproachReview ? TEXT("ApproachReview/") : TrailReview ? TEXT("TrailReview/") : ChangesOnly ? TEXT("JourneyChanges/") : TEXT("Journey/"))+FrameName;
 		}
 		if (CubeOnly && !FrameName.StartsWith(TEXT("Cube"))) { return; }
 		if (HandReview)
@@ -250,6 +252,25 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	}
 	if (TrailReview && Sedan && !Forest)
 	{
+		if (TurnOnly)
+		{
+			if (Step == 0) { Sedan->ReviewStation(90.); Next(); }
+			if (Step == 1 && Age > .75f) { Tap(EKeys::E); Step = 8; }
+			return;
+		}
+		if (ApproachReview)
+		{
+			if (Step == 0 && Age > 1.6f) { Sedan->ReviewStation(39.); Next(); }
+			Frame(Age,3.27f,TEXT("Drive.png"));
+			if (Step == 1 && Age > 4.f) { Button(EKeys::D,true); Next(); }
+			Frame(Age,4.76f,TEXT("Steer.png"));
+			if (Step == 2 && Age > 5.4f) { Button(EKeys::D,false); Next(); }
+			Frame(Age,6.1f,TEXT("Release.png"));
+			if (Step == 3 && Age > 7.4f) { Sedan->ReviewStation(90.); Next(); }
+			if (Step == 4 && Wait > 1.2f && Sedan->Parked()) { Tap(EKeys::E); Step = 8; }
+			Frame(Sedan->AnimationTime(),1.08f,TEXT("Key.png"));
+			return;
+		}
 		// Sample both shoulders at the reported gaps. Only the drive is
 		// indexed: from ignition to the cube the pawn walks under collision.
 		if (Step == 0 && Age > 1.35f) { Sedan->ReviewStation(Sedan->PassingTime()-5.65); Next(); }
@@ -336,6 +357,18 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	}
 	if (Forest)
 	{
+		if (TurnOnly && Step == 8)
+		{
+			// Isolate the final rise for checking the obstructed sight line.
+			Place(FVector(4600.,130.,337.),FVector(-480.,-204.,0.),150.);
+			Frames.Add(TEXT("Sedan.png"));
+			Step = 15;
+		}
+		if (TurnOnly && Forest->EncounterTime() > 17.62f && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))
+		{
+			FPlatformMisc::RequestExit(false);
+			return;
+		}
 		if (Step == 8 && !Frames.Contains(TEXT("Trailhead.png")))
 		{
 			UE_LOG(LogTemp,Display,TEXT("Journey: on foot at %.2f s"),Age);
@@ -388,7 +421,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		{
 			// Stop and light the future entrance before the audio trigger.
 			if (!Frames.Contains(TEXT("StopOnTrail"))) { Frames.Add(TEXT("StopOnTrail")); Wait = 0.f; }
-			const FVector Bank(6110.,-129.,509.);
+			const FVector Bank(6100.,-550.,551.);
 			FRotator Aim = (Bank-Knight.GetPawnViewLocation()).Rotation();
 			Aim.Yaw += 36.*FMath::Sin(FMath::Clamp(Wait/1.62f,0.f,1.f)*UE_PI);
 			Pad.SetControlRotation(Aim);
@@ -424,14 +457,22 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			Frame(Here.X,4880.f,TEXT("Ridge.png"));
 			if (Forest->RustleTime() >= 0.f && Forest->EncounterTime() < 0.f)
 			{
-				FRotator Listen = (FVector(6110.,-129.,509.)-Knight.GetPawnViewLocation()).Rotation();
+				FRotator Listen = (FVector(6100.,-550.,551.)-Knight.GetPawnViewLocation()).Rotation();
 				Listen.Yaw -= 12.*(1.-FMath::SmoothStep(0.f,1.93f,Forest->RustleTime()));
 				Pad.SetControlRotation(Listen);
 			}
 			Frame(Forest->RustleTime(),2.1f,TEXT("SoundOnly.png"));
 			Frame(Forest->EncounterTime(),10.6f,TEXT("Stance.png"));
 		}
-		Frame(Forest->EncounterTime(),3.f,TEXT("Silhouette.png"));
+		if (ApproachReview)
+		{
+			Frame(Forest->EncounterTime(),.32f,TEXT("Hidden.png"));
+			Frame(Forest->EncounterTime(),3.47f,TEXT("Thicket.png"));
+			Frame(Forest->EncounterTime(),4.33f,TEXT("Branch.png"));
+			Frame(Forest->EncounterTime(),5.08f,TEXT("Glimpse.png"));
+			Frame(Forest->EncounterTime(),6.85f,TEXT("Emerging.png"));
+		}
+		Frame(Forest->EncounterTime(),4.88f,TEXT("Silhouette.png"));
 		Frame(Forest->EncounterTime(),5.78f,TEXT("Fear.png"));
 		Frame(Forest->EncounterTime(),8.7f,TEXT("Visitor.png"));
 		Frame(Forest->EncounterTime(),12.8f,TEXT("Close.png"));

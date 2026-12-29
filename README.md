@@ -675,6 +675,10 @@ contact patches on the road's collision mesh. The longitudinal path and
 stop are assisted. Springs drive lateral motion, pitch, roll and heave.
 The 847 m drive follows the measured arc length of the centreline.
 The speedometer, engine pitch and wheel rotation share one speed curve.
+The driver follows the sweep of the road over 16 m. Both hands and
+the steering wheel move together, with engine vibration applied to
+the chassis. The lay-by has dark tyre hollows, damp grit and broken
+edges of dry grass, gravel and sod around the contact patches.
 Each mirror renders a rear view from its own position. Visible mirrors
 target 36 updates per second with staggered captures and reduced detail
 in the distance. Dust drifts past the glass. Occasional insects leave
@@ -714,7 +718,10 @@ The flashlight and its light share a single transform at the lens.
 Travel after collision advances the step cycle. The wrist follows the
 stride and look direction with a damped spring. The Hollow stays out of
 the scene until the walker reaches the crest and the first sounds play.
-Its approach uses the distance travelled to sample the stalk animation.
+It begins behind a stone bank and spruce trunks to the left of the trail.
+The camera turns towards the opening between the branches. The creature
+walks through the gap and down the slope. Distance along this curve drives
+the stalk animation.
 The four support points use terrain traces and hold their world positions
 through the loaded portion of the step. These adjustments apply only to
 the Green Forest performance.
@@ -744,6 +751,14 @@ for provenance and mix instructions.
 An optional Development-only fitting take under `Saved/ArmFit` replaces
 the driver's hands and flashlight on the artist's machine. It is excluded
 from Git and packaging. Use `-StockHands` for the built-in meshes.
+The local take uses one level of curved subdivision on the hands, with
+a maximum displacement of 0.65 mm. To prepare the optional 4096 px
+textures, run `node Tools/PrepareDriverHands.cjs <Real-ESRGAN-folder>`
+with Sharp available to Node. This requires the local 2048 px arm maps
+and the NCNN Vulkan release of Real-ESRGAN with x4plus weights.
+The colour pass is filtered down from 8192 px. Normals are resampled
+and renormalised, with linear treatment for the packed surface channels.
+The original maps remain the fallback when the complete `4K` set is absent.
 The knight uses the existing separate equipment and animations.
 
 In Development, `-game -JourneyReview -ExitAfterReview` selects **Start Demo**
@@ -760,6 +775,12 @@ review samples separate drive segments, stops at the parking bay, then
 walks the entire trail and exits in the Valley. See the frames in
 `Saved/Screenshots/TrailReview` and the support measurements in the log.
 Add `-SkipBanks` to go from the stag directly to the parked car.
+Alternatively, add `-ApproachReview` for a short steering sample, the
+parked car and a walk through the concealed turn. Those frames go
+to `Saved/Screenshots/ApproachReview`. To isolate the approach, append
+`-TurnOnly`. The review then starts at the parking bay, positions the
+walker at the last rise and exits at the offer. It saves to
+`Saved/Screenshots/TurnOnly`.
 
 Before the extra slope planting, the December 29 drive averaged
 65.3 FPS at 1600 x 900 in the editor game with screenshots enabled. Visible mirrors

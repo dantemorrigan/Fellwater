@@ -83,7 +83,7 @@ private:
 	FTransform Body, Eye;
 	FVector Feet[4];
 	FSpring Lane, Heave, Pitch, Roll, Helm, HeadPitch, HeadRoll;
-	double MotorPhase = 0., MotorRumble = 0.;
+	double MotorPhase = 0.;
 	double Clock = 0., Speed = 0., Distance = 0., WheelAngle = 0.;
 	double LookYaw = 0., LookPitch = 0.;
 	TOptional<FVector> Stag;

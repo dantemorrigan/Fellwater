@@ -238,6 +238,19 @@ float tyre = smoothstep(.27,.06,abs(abs(lane-1.82)-.75));
 float surface = saturate(.35+2.1*Macro.r+.19*tyre-.29*fleck);
 return float3(verge,ink,surface);
 """,dict(Stone=grit,Macro=wear,Colours=paint,UV=coord),-1280,-510)
+    # The gravel starts just outside the white line. In the pull-off,
+    # worn hollows follow the two real tyre centres, 1.38 m apart.
+    rut = custom(mat,'Loose shoulder, damp tyre hollows and scuffed lips',"""
+float shoulder = -UV.x;
+float here = smoothstep(-29.,-12.,UV.y)*(1.-smoothstep(5.4,12.,UV.y));
+float edge = smoothstep(3.55,3.94,shoulder+.24*(Earth.r-.2))*(1.-smoothstep(5.88,6.66,shoulder));
+float patch = edge*here;
+float d = abs(abs(shoulder-4.82+.036*(Dirt.y-.5)+.018*sin(2.3*UV.y))-.69);
+float track = (1.-smoothstep(.058,.21,d)) * smoothstep(-.46,.75,1.1-UV.y+2.1*Dirt.g);
+float rim = 1.-smoothstep(.014,.103,abs(d-.172));
+float mud = smoothstep(.13,.46,.31*Dirt.g+1.23*Earth.g+.22*Stone.r);
+return patch*float3(saturate(.33+.9*mud+.3*rim),track,rim);
+""",dict(UV=coord,Dirt=wear,Earth=earth,Stone=grit),-1160,1040)
     tint = custom(mat,'Weathered tarmac and a soft gravel verge',"""
 float grey = dot(Stone,float3(.26,.65,.09));
 float3 macadam = float3(.059,.064,.070)*(.47+1.67*grey)*(.76+1.28*Macro.r);
@@ -252,12 +265,18 @@ float weather = smoothstep(.36,.81,sin(.123*UV.y+.81*UV.x)+Macro.g+Soil.r);
 float patch = smoothstep(.08,.39,Colours.b+.095*(Soil.g-grey));
 float3 worn = lerp(macadam,lines,Mask.g*.76)*(1.-Mask.b*.27);
 worn = lerp(worn,Stone*.235*(1.-.65*Colours.b),patch);
+float3 gritBed = Stone*float3(.59,.51,.41) * (.52+.68*smoothstep(.07,.41,grey));
+float3 washed = lerp(Soil*float3(.57,.50,.42),gritBed,smoothstep(.10,.36,grey+.23*Macro.g));
+bank = lerp(bank, washed, Rut.x);
+bank *= 1.-.43*Rut.y+.19*Rut.z;
 return lerp(worn*(1.-.71*cracks*weather),bank*(.76+.44*Macro.r),Mask.r);
-""",dict(Stone=grit,Macro=wear,Soil=earth,Turf=cover,Colours=paint,UV=coord,Mask=mask),-540,-780)
+""",dict(Stone=grit,Macro=wear,Soil=earth,Turf=cover,Colours=paint,UV=coord,Mask=mask,Rut=rut),-540,-780)
     relief = custom(mat,'Rain film',"""
-return normalize(lerp(float3(Grit.xy*(.24-.135*Mask.b),1.),Bank,Mask.r));
-""",dict(Grit=normal,Bank=shoulder,Mask=mask),-530,-80)
-    sheen = custom(mat,'Twin tracks','return lerp(.48-.31*Mask.b+.08*Mask.g,.77,Mask.r);',dict(Mask=mask),-510,340,True)
+float2 shingle = Bank.xy*(1.+.44*Rut.x)+Grit.xy*(.85*Rut.x+.35*Rut.z);
+float3 verge = normalize(float3(shingle*(1.-.35*Rut.y),max(.24,Bank.z)));
+return normalize(lerp(float3(Grit.xy*(.24-.135*Mask.b),1.),verge,Mask.r));
+""",dict(Grit=normal,Bank=shoulder,Mask=mask,Rut=rut),-530,-80)
+    sheen = custom(mat,'Twin tracks','return lerp(.48-.31*Mask.b+.08*Mask.g,.77-.18*Rut.x-.22*Rut.y+.06*Rut.z,Mask.r);',dict(Mask=mask,Rut=rut),-510,340,True)
     tint,relief,sheen = verge(mat,tint,relief,sheen,True)
     return save(mat,{props.MP_BASE_COLOR:tint,props.MP_NORMAL:relief,props.MP_ROUGHNESS:sheen})
 
@@ -687,7 +706,10 @@ def road_preview(close=False):
     u.EditorPythonScripting.set_keep_python_script_alive(True)
 
 if __name__ == '__main__':
-    if '-JoinApproach' in u.SystemLibrary.get_command_line():
+    if '-ShoulderMaterial' in u.SystemLibrary.get_command_line():
+        highway()
+        u.log('PULL-OFF MATERIAL SAVED')
+    elif '-JoinApproach' in u.SystemLibrary.get_command_line():
         join_approach()
     elif '-LampMaterial' in u.SystemLibrary.get_command_line():
         hand_lamp()

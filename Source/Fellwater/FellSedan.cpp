@@ -491,14 +491,21 @@ void FFellSedan::Advance(double Dt,double Steer)
 	const FVector Behind = RoadPoint(Distance-300.,Lane.Position);
 	const FVector Forward = (Ahead-Behind).GetSafeNormal2D();
 	const double Drift = FMath::Atan2(Lane.Velocity,FMath::Max(Speed,210.));
-	const double Bend = ((Ahead+Behind-2.*Center).Dot(Forward.RotateAngleAxis(90.,FVector::UpVector)))/90000.;
-	const double Lateral = Speed*Speed*Bend+(Dt > 0. ? (Lane.Velocity-LastLateral)/Dt : 0.);
+	const FVector Right(-Forward.Y,Forward.X,0.);
+	const double Bend = (Ahead+Behind-2.*Center).Dot(Right)/90000.;
+	const double LaneAccel = Dt > 0. ? (Lane.Velocity-LastLateral)/Dt : 0.;
+	const double Lateral = Speed*Speed*Bend+LaneAccel;
 	const double BrakeForce = Dt > 0. ? (Speed-OldSpeed)/Dt : 0.;
 	const double Yaw = Forward.Rotation().Yaw+FMath::RadiansToDegrees(Drift);
 	const FRotator Heading(0.,Yaw,0.);
+	// Read the sweep of the bend over a longer arc than the chassis.
+	// Keep the driver's lane corrections immediate and the tyre contacts local.
+	constexpr double Span = 800.;
+	const FVector Sweep = RoadPoint(Distance+Span,Lane.Position)+RoadPoint(Distance-Span,Lane.Position)-2.*Center;
+	const double SteeringAccel = Speed*Speed*Sweep.Dot(Right)/(Span*Span)+LaneAccel;
 	const double K = FMath::Max(230.,Speed);
-	const double Lock = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan(2.*Axle*Lateral/(K*K))),-3.7,3.7);
-	Helm.Follow(Lock,2.7,.88,Dt);
+	const double Lock = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan(2.*Axle*SteeringAccel/(K*K))),-3.7,3.7);
+	Helm.Follow(Lock,1.7,1.,Dt);
 	WheelAngle += FMath::RadiansToDegrees((Travelled-Previous)/Radius);
 	// Four tyre contact heights drive the sprung body independently of wheel spin.
 	for (int32 I=0; I<4; ++I)
@@ -531,16 +538,20 @@ void FFellSedan::Advance(double Dt,double Steer)
 	HeadPitch.Follow(Pitch.Position,1.7,.87,Dt);
 	HeadRoll.Follow(Roll.Position,1.65,.89,Dt);
 	MotorPhase = FMath::Fmod(MotorPhase+Dt*(10.5+8.5*Speed/1650.)*2.*UE_DOUBLE_PI,2.*UE_DOUBLE_PI);
-	MotorRumble = FMath::Sin(MotorPhase)*(1.-FMath::SmoothStep(1.16f,1.54f,ExitTime));
-	Body = FTransform(FRotator(Pitch.Position,Yaw,Roll.Position),FVector(Center.X,Center.Y,Heave.Position));
+	// Transmit engine vibration through the same chassis pose to the seat, column and hands.
+	const double MotorLift = .02*FMath::Sin(MotorPhase)*(1.-FMath::SmoothStep(1.16f,1.54f,ExitTime));
+	Body = FTransform(FRotator(Pitch.Position,Yaw,Roll.Position),FVector(Center.X,Center.Y,Heave.Position+MotorLift));
 }
 
 void FFellSedan::Present()
 {
 	using namespace Drive;
 	const FVector Center(24.,-36.,86.);
-	const FQuat Turn(FVector(.91,0.,-.41).GetSafeNormal(),FMath::DegreesToRadians(FMath::Clamp(-Helm.Position*11.,-22.,22.)));
-	const FTransform Steering(Turn,Center-Turn.RotateVector(Center)+FVector(0.,0.,.047*MotorRumble));
+	// An 11:1 ratio near centre eases to rest at the authored grip limits.
+	const double Limit = 22.;
+	const double RimAngle = Limit*FMath::Sin(FMath::Clamp(-11.*Helm.Position/Limit,-UE_DOUBLE_HALF_PI,UE_DOUBLE_HALF_PI));
+	const FQuat Turn(FVector(.91,0.,-.41).GetSafeNormal(),FMath::DegreesToRadians(RimAngle));
+	const FTransform Steering(Turn,Center-Turn.RotateVector(Center));
 	const float Frame = ExitTime < Drive::LastFrame ? FMath::Min(ExitTime,1.82f) : Drive::LastFrame;
 	Eye = Pose(TEXT("Eye"),Frame)*Body;
 	for (const auto& Pair : Parts)
@@ -586,7 +597,7 @@ void FFellSedan::Camera(FMinimalViewInfo& View) const
 	View.FOV = FMath::Lerp(91.f,78.f,float(Settle));
 	View.Location = Eye.GetLocation();
 	View.Rotation = (Eye.GetRotation()*FRotator(LookPitch,LookYaw,0.).Quaternion()).Rotator();
-	View.Rotation.Pitch += (1.-Settle)*(.53*(HeadPitch.Position-Pitch.Position)+.012*MotorRumble);
+	View.Rotation.Pitch += (1.-Settle)*.53*(HeadPitch.Position-Pitch.Position);
 	if (Stag && Glance>0.)
 	{
 		// A slight lean brings the verge above the bonnet. The forward
