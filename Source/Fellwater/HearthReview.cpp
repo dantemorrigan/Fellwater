@@ -511,7 +511,7 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 	case EStage::Survey:
 	{
 		struct FLook { const TCHAR* File; FVector Eye; FRotator Aim; bool bGrassView = false; };
-		static const FLook Views[] = {
+		static const FLook SurveyViews[] = {
 			{TEXT("BlackspireBreach.png"), {46100,350,13080}, {12,24,0}, true},
 			{TEXT("HearthWest.png"), {45600,-3200,14300}, {-22,-130,0}},
 			{TEXT("HearthEast.png"), {45600,3200,14300}, {-22,130,0}},
@@ -528,14 +528,14 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 			Stage = EStage::Done;
 			break;
 		}
-		const FLook& View = Views[ViewIndex];
+		const FLook& View = SurveyViews[ViewIndex];
 		if (Frames == 1) { SideView->SetActorLocationAndRotation(View.Eye, View.Aim); }
 		if (Elapsed < 2. || Frames < 80) { return false; }
 		UE_LOG(LogTemp, Display, TEXT("HearthReview: %s %.1f FPS"), View.File, (Frames - 1) / Elapsed);
 		do { ++ViewIndex; }
-		while (bGrassReview && ViewIndex < int32(UE_ARRAY_COUNT(Views)) && !Views[ViewIndex].bGrassView);
+		while (bGrassReview && ViewIndex < int32(UE_ARRAY_COUNT(SurveyViews)) && !SurveyViews[ViewIndex].bGrassView);
 		const EStage Next = bGrassReview ? EStage::Corpse : EStage::Footfall;
-		Capture(View.File, ViewIndex == int32(UE_ARRAY_COUNT(Views)) ? Next : EStage::Survey);
+		Capture(View.File, ViewIndex == int32(UE_ARRAY_COUNT(SurveyViews)) ? Next : EStage::Survey);
 		break;
 	}
 	case EStage::Footfall:

@@ -9,7 +9,6 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'Fellwater.uproject'
 $editor = Join-Path $Engine 'Binaries\Win64\UnrealEditor.exe'
-$batch = Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe'
 $build = Join-Path $Engine 'Build\BatchFiles\Build.bat'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $run = Join-Path $root "Saved\HearthReview\$stamp"
@@ -32,7 +31,7 @@ function Invoke-HearthStage([string]$exe, [string[]]$options, [string]$name) {
     $log = Join-Path $run "$name.log"
     $arguments = @('"' + $project + '"') + $options + @('-NoSplash', '-NoLiveCoding', "-log=$name-$stamp.log")
     # Wait for Unreal itself. The shared cache service can outlive the editor.
-    $process = Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $arguments -PassThru
+    $process = Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $arguments -WindowStyle Normal -PassThru
     [void]$process.Handle
     $process.WaitForExit()
     $source = Join-Path $root "Saved\Logs\$name-$stamp.log"
@@ -41,7 +40,17 @@ function Invoke-HearthStage([string]$exe, [string[]]$options, [string]$name) {
         throw "$name exited with code $($process.ExitCode). Check Saved\Logs."
     }
     $text = Get-Content -LiteralPath $log -Raw
-    if (!$text -or $text -match '(?im)^(.*?: (Error|Fatal):|.*?Assertion failed:|.*?Ensure condition failed:)') {
+    $checked = $text
+    if ($name -eq 'HearthGround') {
+        # UE 5.9 can emit this exact block during editor startup, before the
+        # project script runs. Keep it visible and retain the unfiltered log.
+        $startup = '(?m)^(?:\[[\d.:-]+\]\[\s*0\]LogAutomationTest: Error: Condition failed\r?\n){16}'
+        if ($checked -match $startup) {
+            Write-Warning "UE editor startup reported 16 automation conditions at frame zero. See $log"
+            $checked = ([regex]$startup).Replace($checked, '', 1)
+        }
+    }
+    if (!$text -or $checked -match '(?im)^(.*?: (Error|Fatal):|.*?Assertion failed:|.*?Ensure condition failed:|.*?Warmup timeout:)') {
         throw "Errors in $log"
     }
     return $text
@@ -75,8 +84,9 @@ try {
         }
         & $build FellwaterEditor Win64 Development "-Project=$project" '-MaxParallelActions=4'
         if ($LASTEXITCODE -ne 0) { throw 'FellwaterEditor build failed.' }
-        $apply = Invoke-HearthStage $batch @(
-            '/Game/Hearth/Hearth', '-unattended', '-NoP4', '-ApplyHearthGround',
+        $apply = Invoke-HearthStage $editor @(
+            '/Game/Hearth/Hearth', '-windowed', '-ResX=1600', '-ResY=900',
+            '-unattended', '-NoLoadStartupPackages', '-NoP4', '-ApplyHearthGround',
             ('-ExecutePythonScript="' + $PSScriptRoot + '\hearth_ground.py"')
         ) 'HearthGround'
         Assert-ReviewLog $apply @(

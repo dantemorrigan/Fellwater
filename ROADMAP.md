@@ -7,7 +7,7 @@ separately through **Free Exploration**.
 The frame-rate target is approximately 60 FPS at 2560 × 1440
 on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
-## Local changes since the 0.8.0 playtest
+## Project changes since the 0.8.0 playtest
 
 - [x] Restrict the Hearth refit to terrain planting. Protect the raised
   chancel and check the assigned distant turf before saving the map.
@@ -15,12 +15,24 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 - [x] Refine the blade contact order near bark. Combine slope root probes,
   the ascent, Blackspire views, tree traces and two post-landing strikes
   in `-HearthGrassReview`. Keep the leaf sampling run separate.
-- [ ] Build the revised editor on Windows and apply the outdoor refit,
-  two night grass materials and darker moonlight with [ReviewHearth.ps1](Tools/ReviewHearth.ps1).
-  The source changes have only been checked statically.
-- [ ] Inspect the twelve 1600 × 900 views and review the contact, body
-  motion and loading logs from that run before accepting the three
-  Hearth packages. The earlier playtest did not include this pass.
+- [x] Build FellwaterEditor Win64 Development in UE 5.9 and save Hearth
+  with two local grass materials and darker moonlight. The editor refit
+  covered 284,795 instances in 23 outdoor groups. Before the fit, 219,317
+  had at least one root sample over 5 cm above ground. All sampled points
+  were below the surface on readback. The existing frame-zero editor
+  automation messages are documented in [the review instructions](README.md#apply-the-hearth-changes-and-check-one-route).
+- [x] Inspect twelve 1600 × 900 views from the 29 December 2026
+  [Hearth review](Tools/ReviewHearth.ps1). The title and Hearth warmed up
+  in 3.19 and 3.56 seconds without timeouts. All 399 live grass clumps on
+  the forest slope had support at the centre and four edges. The knight
+  walked 2.39 m uphill and stayed grounded. The gate approach was clear
+  and the distant ridge retained its tree cover through the mist.
+- [x] Verify that the blade passes a branch and stops at a trunk. After
+  an ordinary fall at the crossroads, two 14 m/s strikes produced two
+  impulses and no blocking blade/body pairs. Peak chest displacement was
+  0.42 cm with 0.03 cm of lift. The body remained visible.
+- [ ] Check repeated strikes after a severing execution on uneven ground
+  and judge the darker forest on a native-resolution display.
 - [x] Extend Hearth ground cover outside the planted pasture, fill gaps
   between ridge woods and preserve tree density across distance presets.
   The level has 41,736 instanced trees. Check the gate, both slopes,

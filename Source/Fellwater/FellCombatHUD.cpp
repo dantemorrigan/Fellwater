@@ -25,9 +25,10 @@ void AFellCombatHUD::Stamp(FName Name, float CenterX, float CenterY, float Width
 	}
 }
 
-void AFellCombatHUD::DrawHUD()
+void AFellCombatHUD::PostRender()
 {
-	Super::DrawHUD();
+	// The travel handoff must still run when ShowHUD disables DrawHUD.
+	Super::PostRender();
 	const auto* Knight = PlayerOwner ? Cast<AFellwaterWalker>(PlayerOwner->GetPawn()) : nullptr;
 	if (!Canvas || !Knight) { return; }
 	const bool bTravel = Knight->Menu && Knight->Menu->IsTravelling();
@@ -38,8 +39,14 @@ void AFellCombatHUD::DrawHUD()
 		FFellHints::Loading(*this, Canvas->SizeX, Canvas->SizeY, Knight->Warmup ? Knight->Warmup->Progress() : FFellLoadProgress{});
 		if (Knight->Warmup) { Knight->Warmup->OverlayDrawn(); }
 		if (bTravel) { Knight->Menu.ToSharedRef()->LoadingDrawn(); }
-		return;
 	}
+}
+
+void AFellCombatHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	const auto* Knight = PlayerOwner ? Cast<AFellwaterWalker>(PlayerOwner->GetPawn()) : nullptr;
+	if (!Canvas || !Knight || !Knight->bInitializedView || Knight->Warmup) { return; }
 	if (Knight->Menu || Knight->Health <= 0 || Knight->Sword->Executing() || Knight->Profile) { return; }
 	if (Knight->Story && Knight->Story->Draw(*this,Canvas->SizeX,Canvas->SizeY)) { return; }
 	if (!IsValid(Knight->Opponent) && Knight->Sword->IsSheathed() && !Knight->Sword->CastingBlend()) { return; }

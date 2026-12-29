@@ -31,7 +31,7 @@ steps to reproduce any issue. Keep this build within the test group.
 ## Get the project
 
 The private `main` branch contains the UE 5.9 project and editable art.
-The private playtest above predates the local changes to the gatehouse,
+The private playtest above predates the project changes to the gatehouse,
 sword, Moonfall encounter, running pose and gauntlets. Bootprints and
 **Safe Ground**, the revised village lighting and the loading transitions
 also require the updated project. With repository access and Git LFS
@@ -261,6 +261,12 @@ cottage doorways measure about 201–226 cm from top step to lintel, above
 the knight's 180 cm capsule. The doors stay closed. The encounter menu
 lets you summon a wight on clear ground.
 
+The saved level uses 2.45 lux of base moonlight, sky intensity 0.94 and
+ten softened outdoor fills. Both pasture meshes have local night materials.
+Their root planes follow the terrain across each clump. Grass that streams
+in near the player uses the same materials and checks the centre and four
+edges against the slope. The final bend and gate threshold stay clear.
+
 **Vespers Chapel** stands on the left at the bend beyond the crossroads.
 From viewpoint **2**, follow the road for about 30 metres. Look left for
 the cross above the empty bellcote and the amber window below the eaves.
@@ -287,8 +293,11 @@ No Python is needed at runtime.
 
 #### Apply the Hearth changes and check one route
 
-Use a clean local review branch with Git LFS files present. Close Unreal
-and Fellwater. In the project root, run the following in PowerShell.
+The map and both materials are included in the project. Use a separate
+local review branch with Git LFS files present. Close Unreal and Fellwater.
+To check the saved assets with an up-to-date editor build, append
+`-ReviewOnly` to the command below. To rebuild and reapply the fit, start
+with clean packages and run the following in PowerShell from the project root.
 
 ```powershell
 .\Tools\ReviewHearth.ps1 -Engine 'E:\UE5\UE_5.9\Engine'
@@ -301,15 +310,19 @@ once and runs [hearth_ground.py](Tools/hearth_ground.py) in the
 It checks the distant turf expression on the assigned material, seats
 existing outdoor plants on the terrain, and sets separate night materials
 for both pasture meshes. It leaves the chapel paving, raised chancel,
-castle dressing and shared daylight materials alone. The target moonlight
-is 2.45 lux before animation, with sky intensity 0.94 and ten local fills.
+castle dressing and shared daylight materials alone.
 This pass needs no Blender export, planting rebuild or cache cleanup.
 
 After the editor closes, one 1600 × 900 game opens at the title.
 `-HearthGrassReview` selects **Free Exploration** → **Hearth Vale**,
 visits the slope, walks on the ascent, inspects the gate and returns
 to the crossroads for the body check. It exits automatically. This route
-skips the separate leaf fall and back-buffer sampling pass.
+skips the separate leaf fall and back-buffer sampling pass. A warm-up
+timeout fails the check even if the game proceeds to the next view.
+The UE 5.9 editor on the test machine also logged a block of 16
+`LogAutomationTest: Error: Condition failed` messages at startup, before
+the map script ran. The checker reports this known frame-zero block as a
+warning and retains the original log. Game log errors still fail the run.
 
 Open the timestamped directory under `Saved/HearthReview`. It contains
 the logs, previous captures and twelve new views on a successful run.
@@ -328,9 +341,8 @@ the logs, previous captures and twelve new views on a successful run.
 The log checks cannot judge the artwork. After visual approval, review
 `git status` and keep `Content/Hearth/Hearth.umap` together with
 `MI_NightGrass_A.uasset` and `MI_NightGrass_B.uasset` in the same folder.
-The script leaves the files uncommitted. If a repeat is needed with the
-same build and saved assets, use `-ReviewOnly` once. It skips the build
-and editor save.
+The script leaves the files uncommitted. When resuming with `-ReviewOnly`,
+the game log and pictures go into a new timestamped directory.
 
 #### Editing the existing landscape
 
@@ -786,7 +798,10 @@ Both sides share one surface simulation. The marks fade between 18 and
 The first-person view follows the performance until control returns.
 This sequence contains graphic violence. The right shin and boot separate
 at the cut. Chaos simulates the final fall, the dropped weapon and ordinary
-deaths. Other limbs cannot be severed. Patrol movement uses local ground,
+deaths. The blade tests the fallen pose and transfers a limited impulse
+to the struck body part once per swing. The render bounds follow the
+simulated pose, including the weapon and any detached shin.
+Other limbs cannot be severed. Patrol movement uses local ground,
 sight and clearance checks.
 Obstacles, steep banks and very close contact can break the approach.
 
