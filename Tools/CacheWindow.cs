@@ -122,7 +122,26 @@ sealed class CacheView : FrameworkElement
     readonly Typeface italic = Face("Alegreya", FontStyles.Italic);
     readonly Typeface book = Face("Alegreya", FontStyles.Normal);
 
-    public CacheView() { Width = 1040; Height = 585; }
+    readonly Brush night = new SolidColorBrush(Color.FromRgb(10, 16, 18));
+    readonly CroppedBitmap island;
+    readonly CroppedBitmap[] reflections;
+    public const int FrameMilliseconds = 40;
+
+    public CacheView(bool play)
+    {
+        Width = 1040;
+        Height = 585;
+        Progress.LaunchingGame = play;
+        if (!play || !File.Exists(@"Content\Interface\Canvas\Loading.png")) return;
+
+        // Share the game's atlas. Only the water changes between frames.
+        var atlas = Picture("Canvas/Loading", 0);
+        if (atlas.PixelWidth != 1120 || atlas.PixelHeight != 1120) return;
+        island = new CroppedBitmap(atlas, new Int32Rect(0, 0, 384, 256));
+        reflections = new CroppedBitmap[90];
+        for (int i = 0; i < reflections.Length; ++i)
+            reflections[i] = new CroppedBitmap(atlas, new Int32Rect(i % 5 * 224, 256 + i / 5 * 48, 224, 48));
+    }
 
     static BitmapImage Picture(string name, int width)
     {
@@ -173,6 +192,15 @@ sealed class CacheView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         Rect bounds = new Rect(0, 0, Width, Height);
+        if (island != null && !Progress.Failed)
+        {
+            int frame = (int)(clock.ElapsedMilliseconds / FrameMilliseconds % reflections.Length);
+            double scale = Width / 1600;
+            dc.DrawRectangle(night, null, bounds);
+            dc.DrawImage(island, new Rect(608 * scale, 322 * scale, 384 * scale, 256 * scale));
+            dc.DrawImage(reflections[frame], new Rect(688 * scale, 456 * scale, 224 * scale, 48 * scale));
+            return;
+        }
         dc.DrawImage(forest, bounds);
         dc.DrawRectangle(new LinearGradientBrush(Color.FromArgb(144, 9, 15, 17), Color.FromArgb(248, 9, 15, 17), 90), null, bounds);
         Stamp(dc, egrets, gold, new Rect(438, 39, 164, 86));
@@ -211,8 +239,7 @@ static class CacheWindow
         try
         {
             Directory.SetCurrentDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\.."));
-            var view = new CacheView();
-            view.Progress.LaunchingGame = args.Length >= 2 && args[1] == "--play";
+            var view = new CacheView(args.Length >= 2 && args[1] == "--play");
             bool first;
             using (var guard = new Mutex(false, @"Local\FellwaterPrepareGameCache", out first))
             {
@@ -255,14 +282,15 @@ static class CacheWindow
         var elapsed = Stopwatch.StartNew();
         using (var worker = Process.Start(start))
         {
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+            int interval = play ? CacheView.FrameMilliseconds : 80;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(interval) };
             StreamReader reader = null;
             string tail = "";
             int ticks = 0;
             timer.Tick += delegate
             {
                 view.InvalidateVisual();
-                if (++ticks % 5 != 0) return;
+                if (++ticks % (400 / interval) != 0) return;
                 bool ended = worker.HasExited;
                 try
                 {

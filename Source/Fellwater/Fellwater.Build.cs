@@ -7,7 +7,7 @@ public class Fellwater : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "PhysicsCore", "RenderCore", "RHI", "Slate", "SlateCore", "ProceduralMeshComponent" });
+		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "PhysicsCore", "RenderCore", "RHI", "Slate", "SlateCore", "MoviePlayer", "ProceduralMeshComponent" });
 		// Keep the hand and flashlight credits readable alongside a packaged build.
 		RuntimeDependencies.Add("$(ProjectDir)/ArtSource/Drive/Hands/SOURCES.md", StagedFileType.NonUFS);
 

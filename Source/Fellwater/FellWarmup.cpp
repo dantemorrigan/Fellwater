@@ -42,16 +42,6 @@ namespace
 	}
 }
 
-void FFellLoadProgress::Update(EStage Current, int32 Pending)
-{
-	// The engine may discover new jobs while processing a batch. Only
-	// report the observed queue, never an estimate of total load time.
-	if (Current != Stage || Remaining == 0) { Peak = 0; }
-	Stage = Current;
-	Remaining = Pending;
-	Peak = FMath::Max(Peak, Remaining);
-}
-
 void FFellWarmup::Begin(AFellwaterWalker& Walker)
 {
 	UWorld* World = Walker.GetWorld();
@@ -171,9 +161,10 @@ bool FFellWarmup::Ready(AFellwaterWalker& Walker, APlayerController& Player, flo
 		{
 			UE_LOG(LogTemp, Error, TEXT("LeafReview: no loading overlay before view %d"), Views);
 		}
-		if (bReviewLeaves && Walker.bHearth && Views == 20)
+		if (bReviewLeaves && Walker.bHearth && (Views == 8 || Views == 20))
 		{
-			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Screenshots/LeafLoading.png")),
+			const TCHAR* Frame = Views == 8 ? TEXT("Screenshots/LeafLoadingStart.png") : TEXT("Screenshots/LeafLoading.png");
+			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/Frame),
 				false,false,false,FIntRect(),true);
 		}
 		static bool bLoadingCaptured = false;
@@ -249,19 +240,6 @@ bool FFellWarmup::Ready(AFellwaterWalker& Walker, APlayerController& Player, flo
 				bSubmitted = true;
 			}
 		}
-	}
-
-	// Streaming queues can empty between two camera cuts. Sample the label
-	// at reading speed and reserve the final caption for sustained idle time.
-	// The animation and readiness checks still run every frame.
-	if (Now >= NextLabelUpdate)
-	{
-		NextLabelUpdate = Now + .22;
-		using EStage = FFellLoadProgress::EStage;
-		if (bShaders) { Loading.Update(EStage::Shaders, ShaderJobs); }
-		else if (Pipelines) { Loading.Update(EStage::Pipelines, int32(Pipelines)); }
-		else if (QuietTime >= .22f) { Loading.Update(EStage::Finishing, 0); }
-		else { Loading.Update(EStage::Scene, FMath::Max(Wanted, PendingUploads) + Compiling); }
 	}
 
 #if !UE_BUILD_SHIPPING

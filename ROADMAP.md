@@ -9,11 +9,20 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
 ## Changes since the 0.9.0 playtest
 
+- [x] Use the supplied island animation in the Play launcher, during map
+  travel and while the scene warms up. The atlas preserves all 90 frames.
+  At 1600 × 900, both Development captures in `Saved/Screenshots/Loading`
+  matched the source GIF pixel for pixel. All 20 sampled transition
+  frames into Hearth Vale showed the caption and background. One brightness
+  spike occurred in the menu before selection. See `Saved/Logs/LoadingScreen.log`.
+  UnrealPak confirmed the atlas in the local Windows package.
 - [x] Build a local Win64 Shipping revision in `Saved/PlaytestFixes/Windows`.
   Cook finished with 1,269 packages. UnrealPak listed all five game
   maps, both valley meshes, the sky and stone materials and four trim
   textures. The staged sedan matches the exported file. The package has
   not been launched or published. The private archive remains unchanged.
+- [ ] Check the local Shipping build on the story route from **Start Demo**
+  and verify the transition to the highway at the target display resolution.
 
 - [x] Keep the sword frame between −54° and +42° while the head keeps
   turning. Shorten lateral steps and brake on release. In the valley the
@@ -66,6 +75,9 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   78° through sheathing and drawing. Both chains ran and a forehand
   struck the stone wall. The five wind-ups kept 10.60 cm between gloves.
   See `Saved/Logs/JoinedPlay.log` and `Saved/Screenshots/Joined`.
+- [x] Check Hand Posing and AutoGrip against the custom hand rigs in
+  Blender 5.3.1. Neither matches the glove controls. Keep the existing
+  finger IK in `Cast.blend` and check final contact in Unreal.
 - [ ] Review the framing of the rising cut at 78°. The right glove
   dipped below the bottom edge during preparation. The combined run
   captured four of five view-axis crossings and a peak wrist angle
@@ -652,9 +664,7 @@ speech and effects, and music volume after restarting.
   with no reported warnings or errors. The second pass after material edits
   processed 609 packages and compiled 2,477 shaders in 5 min 42 s, also
   with no warnings or errors. See `Saved/Logs/PrepareGameCache.log`.
-- [x] Show project package and shader batch progress in the launcher.
-  Use the existing gold star, ripples and lettering for the in-game overlay.
-  Display the remaining queue when available and animate uncounted stages.
+- [x] Show project package and shader batch progress in the cache tool.
   The second cache pass reported three shader batches, 261 queue changes
   and a successful four-map check before the window showed **Ready to play**.
 - [x] Draw the three other route cameras under the loading overlay, then

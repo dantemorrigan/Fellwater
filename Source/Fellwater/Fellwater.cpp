@@ -12,6 +12,7 @@
 #include "EngineUtils.h"
 #include "FellLevel.h"
 #include "FellLeafContact.h"
+#include "FellLoading.h"
 #include "FellSolids.h"
 #include "FellMenuReview.h"
 #include "FellSettings.h"
@@ -46,8 +47,32 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
+#include "MoviePlayer.h"
 
-IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, Fellwater, "Fellwater");
+class FFellwaterModule : public FDefaultGameModuleImpl
+{
+public:
+	virtual void StartupModule() override
+	{
+		if (IsMoviePlayerEnabled() && GetMoviePlayer())
+		{
+			PrepareHandle = GetMoviePlayer()->OnPrepareLoadingScreen().AddStatic(&FellLoading::PrepareMap);
+		}
+	}
+
+	virtual void ShutdownModule() override
+	{
+		if (PrepareHandle.IsValid() && GetMoviePlayer())
+		{
+			GetMoviePlayer()->OnPrepareLoadingScreen().Remove(PrepareHandle);
+		}
+	}
+
+private:
+	FDelegateHandle PrepareHandle;
+};
+
+IMPLEMENT_PRIMARY_GAME_MODULE(FFellwaterModule, Fellwater, "Fellwater");
 
 namespace
 {

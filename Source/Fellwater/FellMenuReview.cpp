@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "Fellwater.h"
 #include "FellLevel.h"
+#include "FellLoading.h"
 #include "FellDialogue.h"
 #include "FellSettings.h"
 #include "FellSoundscape.h"
@@ -126,8 +127,8 @@ namespace
 			Cmd.Transition(FRHITransitionInfo(Image, ERHIAccess::Unknown, ERHIAccess::CopySrc));
 			// Sample through the loading caption, so an empty dark frame cannot pass
 			// just because its average matches the background.
-			const float Scale = FMath::Min(Image->GetSizeY()/1080.f, Image->GetSizeX()/650.f);
-			const int32 Y = FMath::Clamp(FMath::RoundToInt(.46f*Image->GetSizeY() + 89.f*Scale)-4, 0, int32(Image->GetSizeY())-8);
+			const float Caption = FellLoading::CaptionY(Image->GetSizeX(), Image->GetSizeY());
+			const int32 Y = FMath::Clamp(FMath::RoundToInt(Caption)-4, 0, int32(Image->GetSizeY())-8);
 			TravelFrame[Slot] = Frame;
 			SkyFrame[Slot] = Sky;
 			const double Now = FPlatformTime::Seconds();

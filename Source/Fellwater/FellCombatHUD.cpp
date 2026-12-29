@@ -1,6 +1,7 @@
 #include "FellCombatHUD.h"
 #include "FellDialogue.h"
 #include "FellHints.h"
+#include "FellLoading.h"
 #include "FellMenu.h"
 #include "FellMenuReview.h"
 #include "Engine/Canvas.h"
@@ -15,14 +16,19 @@
 #include "FellWight.h"
 #include "GameFramework/PlayerController.h"
 
-void AFellCombatHUD::Stamp(FName Name, float CenterX, float CenterY, float Width, float Height, FLinearColor Tint)
+UTexture2D* AFellCombatHUD::CanvasMark(FName Name)
 {
 	if (!Marks.Contains(Name))
 	{
 		const FString File = FPaths::ProjectContentDir() / TEXT("Interface/Canvas") / (Name.ToString() + TEXT(".png"));
 		Marks.Add(Name, FImageUtils::ImportFileAsTexture2D(File));
 	}
-	if (UTexture2D* Texture = Marks[Name])
+	return Marks[Name];
+}
+
+void AFellCombatHUD::Stamp(FName Name, float CenterX, float CenterY, float Width, float Height, FLinearColor Tint)
+{
+	if (UTexture2D* Texture = CanvasMark(Name))
 	{
 		DrawTexture(Texture, CenterX - Width*.5f, CenterY - Height*.5f, Width, Height, 0, 0, 1, 1, Tint);
 	}
@@ -40,7 +46,7 @@ void AFellCombatHUD::PostRender()
 	// before its first Tick. LoadingDrawn may release the old menu.
 	if (bStoryTravel || bTravel || !Knight->bInitializedView || Knight->Warmup)
 	{
-		FFellHints::Loading(*this, Canvas->SizeX, Canvas->SizeY, Knight->Warmup ? Knight->Warmup->Progress() : FFellLoadProgress{});
+		FellLoading::Draw(*this, CanvasMark(TEXT("Loading")), Canvas->SizeX, Canvas->SizeY);
 		if (Knight->Warmup) { Knight->Warmup->OverlayDrawn(); }
 #if !UE_BUILD_SHIPPING
 		MarkLoadingReview();

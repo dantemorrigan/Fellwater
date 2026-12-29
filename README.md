@@ -20,6 +20,8 @@ Win64 Shipping revision. Keep the entire Windows folder together. The
 project version stays at 0.9.0. The Windows package lives outside Git.
 UnrealPak verified the package contents. Gameplay checks ran in Development.
 
+- The crescent moon and castle appear during loading. Watch the
+  reflection move below the island while the next location opens.
 - Change **Resolution** under **Settings → Display**. Choose **Keep
   Changes** within 15 seconds or the previous size returns.
 - Chain three regular cuts or two heavy cuts. Both gloves follow the
@@ -151,17 +153,26 @@ assets referenced by path from C++. The gold bar counts packages, then shows
 the current batch of shader or asset jobs. A new batch starts its own count.
 A moving star marks stages where the engine has no reliable total.
 
-**Play Fellwater.cmd** reuses the cache and shows the startup window until
+**Play Fellwater.cmd** reuses the cache and shows the animated island until
 Unreal initializes. It skips SDK discovery for this prebuilt session only.
 Both launchers build `Binaries/Win64/FellwaterCache.exe` if missing. Run
 `Tools/BuildCacheWindow.cmd` after editing `Tools/CacheWindow.cs`. This uses
 the Windows .NET Framework C# compiler and WPF. Update the engine path in
 both launchers if UE 5.9 is installed elsewhere.
 
-The in-game overlay shows the active step and the remaining work when
-available. Percentages refer to the largest queue observed for that batch.
-Newly discovered work can change the estimate. On entering a location
-the game draws the other route cameras and looks to either side and behind
+The game shows **Preparing Graphics** while opening a map and warming
+up the scene. The reflection loops every 3.6 seconds. Loading ends as
+soon as the scene is ready, even midway through the animation. The
+separate cache preparation tool still reports queue progress.
+
+The original 1600 × 900 animation is in `ArtSource/Interface/Loading.gif`.
+Run `python Tools/loading_art.py` with Pillow to rebuild
+`Content/Interface/Canvas/Loading.png`. The script checks all 90 frames
+against the source. The atlas ships with the game. Players need no
+extra software.
+
+On entering a location the game draws the other route cameras and looks
+to either side and behind
 the starting point once the overlay has drawn. The player stays in place.
 Frame generation resumes after two gameplay frames. Switching viewpoints
 or returning to safe ground clears the previous camera history.
@@ -1992,6 +2003,12 @@ Reimporting directly from the low-resolution art sources resets these maps.
   **IK | Index**, **IK | Thumb** or other target. Move it and raise its
   **Contact** custom property from 0 to 1. The controls belong to the study
   rig. Transfer final rotations to the production actions before export.
+  Keep the custom joint names and local axes used by `Tools/cast_hand.py`.
+  [Hand Posing 0.1.1](https://extensions.blender.org/add-ons/hand-posing/)
+  needs standard Rigify controls. [AutoGrip 1.21](https://github.com/Jetpack-Crow/autogrip/tree/7fc9a68a160cc350d6278b1e395fe518356363f4)
+  has no matching preset and its setup uses bone layers removed in Blender 4.0.
+  Neither add-on is required for the workshop or export.
+
   The **Anatomy** collection contains the original hand section from
   [MakeHuman hm08](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/src/mpfb/data/3dobjs/base.obj)
   by Data Collection AB, Joel Palmius and Jonas Hauquier, released under

@@ -3,7 +3,6 @@
 #include "Engine/Font.h"
 #include "FellCombatHUD.h"
 #include "FellInterface.h"
-#include "FellWarmup.h"
 
 namespace FellHintStyle
 {
@@ -122,55 +121,4 @@ void FFellHints::End(AFellCombatHUD& Hud, int32 Width, int32 Height, const FText
 	Hud.Stamp(TEXT("Egrets"), X, Y-164*S, 314*S, 164*S, Gold.CopyWithNewOpacity(Alpha));
 	Caption(Hud, Text, Face(EFace::Caps, 58*S), X, Y, Light.CopyWithNewOpacity(Alpha));
 	Hud.Stamp(TEXT("Rule"), X, Y+90*S, 560*S, 32*S, Gold.CopyWithNewOpacity(Alpha));
-}
-
-void FFellHints::Loading(AFellCombatHUD& Hud, int32 Width, int32 Height, const FFellLoadProgress& Progress)
-{
-	using namespace FellHintStyle;
-	using EStage = FFellLoadProgress::EStage;
-	Hud.DrawRect(Ink, 0, 0, Width, Height);
-	const float S = FMath::Min(Height / 1080.f, Width / 650.f);
-	const float X = Width*.5f, Y = Height*.46f;
-	// Waiting for streaming pauses game time. The star dips once for each expanding ring.
-	const float Phase = float(FMath::Frac(FPlatformTime::Seconds() / 2.4));
-	const float Pulse = .5f + .5f*FMath::Cos(Phase * 2.f * UE_PI);
-	Hud.Stamp(TEXT("Star"), X, Y-(76-14*Pulse)*S, 90*S, 135*S, Gold.CopyWithNewOpacity(.69f+.31f*Pulse));
-	for (int32 I = 0; I < 2; ++I)
-	{
-		const float Wave = FMath::Frac(Phase+I*.5f);
-		const float Alpha = (1.f-Wave)*FMath::SmoothStep(0.f,.12f,Wave);
-		Hud.Stamp(TEXT("Wake"), X, Y+11*S, (75+300*Wave)*S, (15+57*Wave)*S, Gold.CopyWithNewOpacity(Alpha));
-	}
-	FText Heading;
-	switch (Progress.Stage)
-	{
-	case EStage::Shaders: Heading = NSLOCTEXT("FellLoading","Shaders","Compiling shaders"); break;
-	case EStage::Pipelines: Heading = NSLOCTEXT("FellLoading","Pipelines","Preparing graphics"); break;
-	case EStage::Scene: Heading = NSLOCTEXT("FellLoading","Scene","Loading the landscape"); break;
-	case EStage::Finishing: Heading = NSLOCTEXT("FellLoading","Finishing","Finishing touches"); break;
-	}
-	Caption(Hud, Heading, Face(EFace::Caps, 29*S), X, Y+89*S, Bone);
-
-	const float Span = 436*S, Left = X-Span*.5f, Track = Y+145*S;
-	Hud.DrawRect(Gold.CopyWithNewOpacity(.24f), Left, Track-2*S, Span, 4*S);
-	Hud.Stamp(TEXT("Star"), Left-14*S, Track, 9*S, 13*S, Gold);
-	Hud.Stamp(TEXT("Star"), Left+Span+14*S, Track, 9*S, 13*S, Gold);
-	const bool bCounted = Progress.Remaining > 0 && Progress.Peak > 0;
-	if (bCounted)
-	{
-		const float Fraction = 1.f - float(Progress.Remaining) / Progress.Peak;
-		const float End = Left + Span*Fraction;
-		Hud.DrawRect(Gold, Left, Track-2*S, Span*Fraction, 4*S);
-		Hud.Stamp(TEXT("Star"), End, Track, 14*S, 21*S, Light);
-		const FText Detail = FText::Format(NSLOCTEXT("FellLoading","Remaining","{0} remaining   ·   {1}"),
-			FText::AsNumber(Progress.Remaining), FText::AsPercent(FMath::FloorToInt(100.f*Fraction) / 100.0));
-		Caption(Hud, Detail, Face(EFace::Italic, 20*S), X, Y+187*S, Silver);
-	}
-	else
-	{
-		// Uploads and the final render fence have no reliable work count.
-		const float Center = Left+Span*(.1f+.8f*Pulse);
-		Hud.DrawRect(Gold.CopyWithNewOpacity(.65f), Center-Span*.1f, Track-2*S, Span*.2f, 4*S);
-		Hud.Stamp(TEXT("Star"), Center, Track, 14*S, 21*S, Light);
-	}
 }

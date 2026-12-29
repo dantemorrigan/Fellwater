@@ -14,6 +14,8 @@ public:
 	void Stamp(FName Name, float CenterX, float CenterY, float Width, float Height, FLinearColor Tint);
 
 private:
+	class UTexture2D* CanvasMark(FName Name);
+
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<class UTexture2D>> Marks;
 };
