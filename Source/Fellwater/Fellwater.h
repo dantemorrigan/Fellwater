@@ -69,6 +69,7 @@ private:
 	friend class FFellProfile;
 	friend class FMoonfallReview;
 	friend class FFellSwordReview;
+	friend class FFellGripReview;
 	friend class FWightFootworkReview;
 	friend class FWightReview;
 	friend class SFellMenu;

@@ -17,6 +17,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "ShaderCompiler.h"
@@ -74,6 +75,33 @@ void FFellSwordReview::CheckPlayer(AFellwaterWalker& Walker, APlayerController& 
 		Done = true;
 		UGameplayStatics::OpenLevel(&Walker, FName(FellLevel::Chapel), true, TEXT("quiet?PlaytestReview"));
 	}
+}
+
+void FFellSwordReview::Observe(const AFellwaterWalker& Walker, const APlayerController& Player, float Dt)
+{
+	static const bool bMeasure = FParse::Param(FCommandLine::Get(), TEXT("WindupReview"));
+	static const bool bCamera = FParse::Param(FCommandLine::Get(), TEXT("FilmReview"));
+	if (!bMeasure || Time < 0.) { return; }
+	Grips.Sample(Walker, Player, FilmFrame, Dt);
+	FilmFrame = 0;
+	if (!bCamera) { return; }
+
+	// Leave the stationary frame rate check and the walk up to the opponent alone.
+	const bool bClose = IsValid(Walker.Opponent) &&
+		FVector::Dist2D(Walker.Opponent->GetActorLocation(), Walker.GetActorLocation()) < 320.;
+	const bool bRoll = Done ? bClose : Time > 5.55;
+	FApp::SetFixedDeltaTime(1. / 60.);
+	FApp::SetUseFixedTimeStep(bRoll);
+	if (!bRoll || FScreenshotRequest::IsScreenshotRequested()) { return; }
+	FilmFrame = ++FilmLength;
+	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots/Film"));
+	FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("%05d.jpg"), FilmFrame), false, false);
+}
+
+void FFellSwordReview::Report()
+{
+	FApp::SetUseFixedTimeStep(false);
+	Grips.Report();
 }
 #endif
 
@@ -485,10 +513,10 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		// Use the stroke clock. Linked wind-ups run faster and can start late after contact.
 		struct FLoad { double Time; const TCHAR* Name; const TCHAR* Crossing; FVector Direction; };
 		static const FLoad Loads[] = {
-			{.33, TEXT("LoadRight"), TEXT("CutForehand"), -FVector::RightVector},
-			{.23, TEXT("LoadLeft"), TEXT("CutBackhand"), FVector::RightVector},
-			{.36, TEXT("LoadCrown"), TEXT("CutDescending"), -FVector::UpVector},
-			{.65, TEXT("LoadHigh"), TEXT("CutHigh"), -FVector::UpVector},
+			{.30, TEXT("LoadRight"), TEXT("CutForehand"), -FVector::RightVector},
+			{.24, TEXT("LoadLeft"), TEXT("CutBackhand"), FVector::RightVector},
+			{.44, TEXT("LoadCrown"), TEXT("CutDescending"), -FVector::UpVector},
+			{.66, TEXT("LoadHigh"), TEXT("CutHigh"), -FVector::UpVector},
 			{.46, TEXT("LoadLow"), TEXT("CutRising"), FVector::RightVector}
 		};
 		const FLoad& Load = Loads[int32(Sword.Cut)];
@@ -638,7 +666,30 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		Press(39., EKeys::W, .75);
 		CheckArm(39.48, TEXT("BankStep"));
 	}
-	if (At(Surfaces ? 40.1 : 20.2))
+	if (Windups)
+	{
+		// Carry the sword at both paces. Free the left hand for a spell from the
+		// two-handed grip, then again beside the sheathed sword.
+		if (At(20.2)) { Walker.GoToView(TEXT("Wall")); }
+		Press(20.7, EKeys::W, 2.9);
+		Press(22.1, EKeys::LeftShift, 1.5);
+		Shot(21.73, TEXT("CarryWalk"));
+		Shot(23.41, TEXT("CarryRun"));
+		Press(25., EKeys::Q, 1.9);
+		Shot(25.19, TEXT("SpellLift"));
+		Shot(25.6, TEXT("SpellOpen"));
+		Shot(26.86, TEXT("SpellCharged"));
+		Press(27.2, EKeys::LeftMouseButton);
+		Shot(27.42, TEXT("SpellThrow"));
+		Press(28.3, EKeys::Q);
+		Shot(28.61, TEXT("SpellReturn"));
+		Press(29.6, EKeys::R);
+		Press(31.5, EKeys::Q);
+		Shot(32.2, TEXT("SpellSheathed"));
+		Press(32.4, EKeys::Q);
+		Press(33., EKeys::R);
+	}
+	if (At(Surfaces ? 40.1 : Windups ? 35. : 20.2))
 	{
 		if (Windups)
 		{
@@ -649,6 +700,16 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		UE_LOG(LogTemp, Display, TEXT("SwordReview complete, stroke mask=%d/31 contacts=%d"), Seen, Contacts);
 		Walker.GoToView(TEXT("Wall"));
 		Done = true;
+		if (Windups && ChainReview)
+		{
+			// Finish against a moving opponent. The duel reports and ends the review.
+			Walker.DuelReview = MakeShared<FWightReview>();
+			Walker.Opponent = AFellWight::Spawn(Walker);
+			return;
+		}
+#if !UE_BUILD_SHIPPING
+		if (Windups) { Report(); }
+#endif
 		if (!FParse::Param(FCommandLine::Get(),TEXT("KeepPlaying")))
 		{
 			FPlatformMisc::RequestExit(false);

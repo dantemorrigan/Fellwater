@@ -62,6 +62,7 @@ private:
 	friend class FFellStory;
 	friend class FFellFinale;
 	friend class FFellSwordReview;
+	friend class FFellGripReview;
 	friend class FWightReview;
 	friend class FFellFireReview;
 	enum class ECut : uint8 { Forehand, Backhand, Descending, HighCut, Rising, Riposte, None };
@@ -78,12 +79,13 @@ private:
 	bool Parry(const FVector& A, const FVector& B, const FVector& Incoming, FVector& OnBlade);
 	void FinishPose(AFellWight& Target, double Seconds, const FTransform& Base);
 	void PlaceHands(float Dt, const FTransform& Base, double Step, double Gait);
+	void TightenGrip(double Dt);
+	double SeatFingers(UPoseableMeshComponent& Hand, int32 Side, const FTransform& Wrist, double Contact) const;
 	void FitGlove(AFellwaterWalker& Owner);
 	FTransform ReachHead(const FTransform& Hilt, const FTransform& Base);
 	void Play(USoundWave* Clip, float Volume, float Pitch) const;
 	void SlideSound(double PreviousDraw);
 	bool Heavy() const { return Cut == ECut::HighCut || Cut == ECut::Rising; }
-	const FFellCutGrip* ActiveGrip() const { return Cut < ECut::Riposte ? &CutGrip : nullptr; }
 	bool PointLeading() const { return Cut == ECut::Riposte && Elapsed >= .21; }
 
 	UPROPERTY() TObjectPtr<AFellwaterWalker> Walker;
@@ -114,6 +116,7 @@ private:
 	ECut Cut = ECut::None;
 	ECut Queued = ECut::None;
 	ECut LastImpact = ECut::None;
+	ECut LastCut = ECut::None;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Bark;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Stone;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Earth;
@@ -127,13 +130,19 @@ private:
 	bool bGrazed = false;
 	bool bShedLeaves = false;
 	bool bLinked = false;
+	bool bSeamless = false;
 	bool bFromInspection = false;
 	bool bUpperShift = false;
 	double ShiftDelay = 9.;
 	double ShiftTime = -1.;
 	double ContactPause = 0.;
 	double EntryTurn = 0.;
-	FFellCutGrip CutGrip;
+	double LastElapsed = 0.;
+	FFellCutGrip CutGrip, EntryGrip;
+	FFellDigits Tension[2];
+	double Squeeze[2] = {};
+	FTransform LastGoal = FTransform::Identity;
+	bool bFollowKeys = false; // LastGoal comes from the previous step of this motion.
 	FTransform CutEntry = FTransform::Identity;
 	FQuat PalmRotation[2] = {FQuat::Identity, FQuat::Identity};
 	bool bPalmsSeated = false;

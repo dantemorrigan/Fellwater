@@ -6,13 +6,19 @@
 class UPoseableMeshComponent;
 class AFellLeafContact;
 
-// Palm angles about the shared hilt and elbow guides from the Blender cut.
+// Palm angles about the shared hilt and elbow guides from the Blender actions.
 struct FFellCutGrip
 {
 	double UpperYaw = 0., LowerYaw = 0.;
 	double UpperPitch = 0., LowerPitch = 0.;
 	FVector RightElbow = FVector::ZeroVector;
 	FVector LeftElbow = FVector::ZeroVector;
+	double UpperSlide = 0., LowerSlide = 0.; // Creep along the leather, in centimetres.
+	double UpperHold = 1., LowerHold = 1.;   // Tension of the fingers, 1 is a clenched fist.
+	double Keyed = 1.;                       // 0 leaves the palms and elbows to the fitted pose.
+
+	void Add(const FFellCutGrip& From, const FFellCutGrip& To, double Share);
+	void BlendWith(const FFellCutGrip& Other, double Share) { Add(*this, Other, Share); }
 };
 
 // All joint targets are solved in the walker's yaw frame, in centimetres.
@@ -56,6 +62,8 @@ private:
 		bool bLoaded = true;
 	};
 
+	static FTransform KeyedHand(const FTransform& Grip, const FTransform& Base, bool bLeft, const FFellCutGrip& Cut);
+	static FTransform FittedHand(const FTransform& Grip, const FTransform& Base, bool bLeft, double Combat);
 	void Solve(const FLimb& Limb, FVector Target, const FVector& Pole, bool bArm);
 	double ArmSwing(double Phase) const;
 	void Place(int32 Index, const FTransform& Transform);

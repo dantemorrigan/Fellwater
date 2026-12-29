@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GripReview.h"
 
 class AFellwaterWalker;
 class UWorld;
@@ -15,9 +16,17 @@ public:
 	static void EndMix(UWorld* World);
 	void Tick(AFellwaterWalker& Walker, APlayerController& Player, FSwordInput& Input, float Dt);
 	bool Finished() const { return Done; }
+#if !UE_BUILD_SHIPPING
+	// Measures both hands during -WindupReview and the duel after it. -FilmReview also
+	// records numbered frames at a fixed 60 Hz, so a slow capture cannot change the motion.
+	void Observe(const AFellwaterWalker& Walker, const APlayerController& Player, float Dt);
+	void Report();
+#endif
 
 private:
 #if !UE_BUILD_SHIPPING
+	FFellGripReview Grips;
+	int32 FilmFrame = 0, FilmLength = 0;
 	void CheckPlayer(AFellwaterWalker& Walker, APlayerController& Player, FSwordInput& Input, float Dt);
 	float MinFov = 180.f, MaxFov = 0.f;
 #endif

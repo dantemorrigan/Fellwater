@@ -21,6 +21,8 @@ namespace
 		{-1.53,-1.85,3.83}, {-.90,-1.20,1.01}, {-1.37,-1.67,-.99},
 		{-.35,-1.69,-3.09}, {1.52,-3.04,1.80}
 	};
+
+	FFellDigits Even(double Weight) { return {{Weight, Weight, Weight, Weight, Weight}}; }
 }
 
 void FFellGripContact::Bind(const USkeletalMesh& Asset)
@@ -53,15 +55,16 @@ void FFellGripContact::Bind(const USkeletalMesh& Asset)
 	BoneCount = Rest.Num();
 }
 
-void FFellGripContact::Fit(UPoseableMeshComponent& Hand, double Weight, FSurfaceDistance Surface, bool bEdge) const
+void FFellGripContact::Fit(UPoseableMeshComponent& Hand, const FFellDigits& Weights, FSurfaceDistance Surface, bool bEdge) const
 {
 	auto& Pose = Hand.BoneSpaceTransforms;
-	if (!BoneCount || Pose.Num() != BoneCount || Weight <= 0.) { return; }
+	if (!BoneCount || Pose.Num() != BoneCount) { return; }
 	const auto& Skeleton = Hand.GetSkinnedAsset()->GetRefSkeleton();
 	const FTransform& Wrist = Hand.GetComponentTransform();
-	Weight = FMath::Min(Weight,1.);
 	for (int32 I = 0; I < 5; ++I)
 	{
+		const double Weight = FMath::Min(Weights[I],1.);
+		if (Weight <= 0.) { continue; }
 		const auto& Digit = Fingers[I];
 		FTransform Base = FTransform::Identity;
 		for (int32 P = Skeleton.GetParentIndex(Digit[0].Bone); P != INDEX_NONE; P = Skeleton.GetParentIndex(P))
@@ -127,8 +130,31 @@ void FFellGripContact::Fit(UPoseableMeshComponent& Hand, double Weight, FSurface
 
 void FFellGripContact::Cylinder(UPoseableMeshComponent& Hand, FVector Origin, FVector Axis, double Radius, double Weight) const
 {
+	Cylinder(Hand,Origin,Axis,Radius,Even(Weight));
+}
+
+FFellDigits FFellGripContact::Clearance(const UPoseableMeshComponent& Hand, FVector Origin, FVector Axis, double Radius) const
+{
+	FFellDigits Gaps;
+	if (!BoneCount || !Axis.Normalize()) { return Gaps; }
+	for (int32 I = 0; I < 5; ++I)
+	{
+		Gaps[I] = UE_BIG_NUMBER;
+		for (int32 J = 0; J < 3; ++J)
+		{
+			const FHinge& Hinge = Fingers[I][J];
+			const FVector Pad = Hand.GetBoneTransform(Hinge.Bone).TransformPosition(Hinge.Pad);
+			const double Distance = FVector::VectorPlaneProject(Pad-Origin,Axis).Size();
+			Gaps[I] = FMath::Min(Gaps[I],Distance-Radius-GripPads[I][J].W);
+		}
+	}
+	return Gaps;
+}
+
+void FFellGripContact::Cylinder(UPoseableMeshComponent& Hand, FVector Origin, FVector Axis, double Radius, const FFellDigits& Weights) const
+{
 	if (!Axis.Normalize() || Radius <= 0.) { return; }
-	Fit(Hand,Weight,[&](FVector Position, FVector& Normal)
+	Fit(Hand,Weights,[&](FVector Position, FVector& Normal)
 	{
 		const FVector Radial = FVector::VectorPlaneProject(Position-Origin,Axis);
 		Normal = Radial.GetSafeNormal();
@@ -139,7 +165,7 @@ void FFellGripContact::Cylinder(UPoseableMeshComponent& Hand, FVector Origin, FV
 void FFellGripContact::Box(UPoseableMeshComponent& Hand, const FTransform& Frame, double HalfExtent, double Weight) const
 {
 	if (HalfExtent <= 0.) { return; }
-	Fit(Hand,Weight,[&](FVector Position, FVector& Normal)
+	Fit(Hand,Even(Weight),[&](FVector Position, FVector& Normal)
 	{
 		const FVector Local = Frame.InverseTransformPositionNoScale(Position);
 		const FVector Offset = Local - Local.BoundToCube(HalfExtent);
@@ -162,7 +188,7 @@ void FFellGripContact::Box(UPoseableMeshComponent& Hand, const FTransform& Frame
 void FFellGripContact::Plane(UPoseableMeshComponent& Hand, FVector Point, FVector OutwardNormal, double Weight) const
 {
 	if (!OutwardNormal.Normalize()) { return; }
-	Fit(Hand,Weight,[&](FVector Position, FVector& Normal)
+	Fit(Hand,Even(Weight),[&](FVector Position, FVector& Normal)
 	{
 		Normal = OutwardNormal;
 		return Normal.Dot(Position-Point);

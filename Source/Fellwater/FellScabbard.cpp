@@ -81,7 +81,7 @@ namespace
 	}
 }
 
-void FFellScabbard::Equip(AFellwaterWalker& Owner, const TArray<FTransform>& OpenPose)
+void FFellScabbard::Equip(AFellwaterWalker& Owner, int32 HandBones)
 {
 	auto* Case = Accessory<UStaticMeshComponent>(Owner, TEXT("Sword scabbard"));
 	Case->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dale/Knight/SM_Scabbard.SM_Scabbard")));
@@ -95,7 +95,6 @@ void FFellScabbard::Equip(AFellwaterWalker& Owner, const TArray<FTransform>& Ope
 
 	auto* Leather = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dale/Knight/SM_Hanger.SM_Hanger"));
 	auto* Asset = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Dale/Knight/SK_Gauntlet.SK_Gauntlet"));
-	Open = OpenPose;
 	for (int32 I = 0; I < 2; ++I)
 	{
 		auto* Strap = Accessory<USplineMeshComponent>(Owner, I == 0 ? TEXT("Leading hanger") : TEXT("Trailing hanger"));
@@ -107,7 +106,7 @@ void FFellScabbard::Equip(AFellwaterWalker& Owner, const TArray<FTransform>& Ope
 		Strap->SetEndScale(FVector2D(1.25, .72), false);
 		Strap->RegisterComponent();
 		Straps[I] = Strap;
-		if (Asset && Asset->GetRefSkeleton().GetNum() == Open.Num())
+		if (Asset && Asset->GetRefSkeleton().GetNum() == HandBones)
 		{
 			auto* Hand = Accessory<UPoseableMeshComponent>(Owner, I == 0 ? TEXT("Drawing hand") : TEXT("Steadying hand"));
 			Hand->SetSkinnedAssetAndUpdate(Asset);
@@ -117,6 +116,15 @@ void FFellScabbard::Equip(AFellwaterWalker& Owner, const TArray<FTransform>& Ope
 			Hands[I] = Hand;
 		}
 	}
+}
+
+// The point slows down to find the mouth and the last inch is pressed home.
+// The arms make up the time in between, so stowing takes as long as the draw.
+double FFellScabbard::StowPace(double Draw)
+{
+	const double Seconds = Draw * Duration;
+	const auto Pause = [Seconds](double At, double Width) { return FMath::Exp(-FMath::Square((Seconds-At)/Width)); };
+	return 1.095 * (1. - .46*Pause(.95,.085) - .30*Pause(.335,.05));
 }
 
 bool FFellScabbard::Articulated(double Draw) const
@@ -180,6 +188,7 @@ void FFellScabbard::Pose(const FFellHarness& Rig, const FTransform& Base, double
 	const FTransform Mouth = BeltPose(Seconds, Phase, Gait).Frame();
 	if (Sheath.IsValid()) { Sheath->SetWorldTransform(Mouth * Base); }
 
+	for (FFellDigits& Hand : Extension) { Hand = {}; }
 	if (Draw >= 1.) { return; }
 
 	const double Swing = FMath::Min(Gait, 1.) * FMath::Cos(Phase);
@@ -208,21 +217,17 @@ void FFellScabbard::Pose(const FFellHarness& Rig, const FTransform& Base, double
 	if (!Articulated(Draw)) { return; }
 	Hands[0]->SetVisibility(true);
 	Hands[1]->SetVisibility(!bCasting);
+	// The little finger closes first and lets go last. The thumb locks the fist
+	// at the end. At rest the hand hangs with the fingers curling towards it.
+	constexpr double Lag[] = {.018,.006,-.006,-.018,.026};
+	constexpr double Hang[] = {.78,.74,.69,.63,.73};
 	const double Curl = .40 * Run * (1. - Ease(0., .12));
-	const double Extension[] = {
-		(.72+.25*Ease(0,.19)) * (1.-Ease(.21,.32)),
-		.74 + .22*Ease(0,.12) - .56*Ease(.14,.29) + .56*Ease(.99,1.11) - .96*Ease(1.26,1.44),
-	};
-	// PlaceHands fits the fingers to the exposed hilt before skinning.
-	for (int32 I = 0; I < 2; ++I)
+	for (int32 I = 0; I < 5; ++I)
 	{
-		if (I == 1 && bCasting) { continue; }
-		auto* Hand = Hands[I].Get();
-		Hand->SetWorldTransform(I == 0 ? Strong : Weak);
-		const auto& Rest = Hand->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
-		for (int32 J = 0; J < Rest.Num(); ++J)
-		{
-			Hand->BoneSpaceTransforms[J].Blend(Rest[J], Open[J], Extension[I] - Curl);
-		}
+		const auto Close = [&](double A, double B) { return Ease(A+Lag[I],B+Lag[I]); };
+		const auto Part = [&](double A, double B) { return Ease(A-Lag[I],B-Lag[I]); };
+		Extension[0][I] = FMath::Lerp(Hang[I],.97,Part(0.,.19)) * (1.-Close(.21,.32)) - Curl;
+		Extension[1][I] = FMath::Lerp(Hang[I],.96,Part(0.,.12)) - .56*Close(.14,.29)
+			+ .56*Part(.99,1.11) - .96*Close(1.25,1.43) - Curl;
 	}
 }

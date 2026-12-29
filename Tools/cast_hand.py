@@ -146,6 +146,28 @@ def sample_pickup():
     return '\n'.join(rows + ['};', ''])
 
 
+def sample_grips():
+    """The hilt lies 0, 15 and 30 degrees across the palm; a loose hand opens from the middle pose."""
+    def digits(name):
+        action = bpy.data.actions[name]
+        curves = action.layers[0].strips[0].channelbag(action.slots[0]).fcurves
+        angle = {(c.data_path.split('"')[1], c.array_index): degrees(c.keyframe_points[0].co.y) for c in curves}
+        if abs(angle['Thumb1', 0]) > .01:
+            raise ValueError(f'{name}: the grip keeps the thumb roll at zero')
+        return [[-angle[digit + str(n), 2] for n in (1, 2, 3)] + [angle[digit + '1', 1]]
+                for digit in ('Index', 'Middle', 'Ring', 'Little', 'Thumb')]
+
+    def row(values):
+        return 'FVector4{' + ', '.join(f'{round(v, 1) + 0:g}' for v in values) + '}'
+
+    grips = [digits(name) for name in ('21  Longsword straight', '22  Longsword diagonal', '23  Longsword long')]
+    loose = [[a - b for a, b in zip(*pair)] for pair in zip(digits('24  Longsword loosened'), grips[1])]
+    rows = ['// Cast.blend pose library via Tools/cast_hand.py. Degrees from the closed fist.',
+            'const FVector4 GripDigits[3][5] = {']
+    rows.extend('\t{' + ', '.join(map(row, grip)) + '},' for grip in grips)
+    return '\n'.join(rows + ['};', 'const FVector4 LooseDigits[5] = {' + ', '.join(map(row, loose)) + '};', ''])
+
+
 def export_tracks():
     # Only the visible scene is guaranteed to have an evaluated dependency graph.
     window = bpy.context.window
@@ -164,6 +186,7 @@ def export_tracks():
     (source / 'FellCastHand.inl').write_text(cast, encoding='utf-8')
     (source / 'FellTorchPalm.inl').write_text(palm, encoding='utf-8')
     (source / 'FellCubeHand.inl').write_text(pickup, encoding='utf-8')
+    (source / 'FellGripHand.inl').write_text(sample_grips(), encoding='utf-8')
 
 
 if __name__ == '__main__':

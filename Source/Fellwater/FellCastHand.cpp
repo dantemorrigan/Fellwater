@@ -21,6 +21,7 @@ namespace
 	};
 
 	#include "FellCastHand.inl"
+	#include "FellGripHand.inl"
 
 	FCastingKey CastingPose(double Frame)
 	{
@@ -72,6 +73,32 @@ void FFellCastHand::BindPalm(const USkeletalMesh& Asset)
 	{
 		if (Shapes[I]->GetFName() == TEXT("PalmCup")) { CupIndex = I; }
 		if (Shapes[I]->GetFName() == TEXT("ThumbFold")) { FoldIndex = I; }
+		if (Shapes[I]->GetFName() == TEXT("GripPalm")) { StraightIndex = I; }
+		if (Shapes[I]->GetFName() == TEXT("GripSlant")) { SlantIndex = I; }
+	}
+}
+
+void FFellCastHand::Wrap(UPoseableMeshComponent& Glove, double Tilt, const FFellDigits& Tension) const
+{
+	Glove.BoneSpaceTransforms = Glove.GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
+	// The library holds the hilt at 0, 15 and 30 degrees across the palm.
+	const double Slant = FMath::Clamp(Tilt/15.,-.4,2.2);
+	const int32 Row = Slant < 1. ? 0 : 1;
+	for (int32 I = 0; I < 5; ++I)
+	{
+		const FVector4 Closed = FMath::Lerp(GripDigits[Row][I],GripDigits[Row+1][I],Slant-Row);
+		BendFinger(Glove,1.,I,Closed+LooseDigits[I]*(1.-Tension[I]),0.);
+	}
+}
+
+void FFellCastHand::Unfold(UPoseableMeshComponent& Glove, TConstArrayView<FTransform> Open, const FFellDigits& Amount) const
+{
+	for (int32 I = 0; I < 5; ++I)
+	{
+		for (const FHinge& Hinge : Fingers[I])
+		{
+			Glove.BoneSpaceTransforms[Hinge.Bone].BlendWith(Open[Hinge.Bone],Amount[I]);
+		}
 	}
 }
 
@@ -88,11 +115,11 @@ void FFellCastHand::ArchPalm(UPoseableMeshComponent& Glove, double Weight, const
 	}
 }
 
-void FFellCastHand::FinishPose(UPoseableMeshComponent& Glove) const
+void FFellCastHand::FinishPose(UPoseableMeshComponent& Glove, double Press, double Tilt) const
 {
 	// Poseable meshes have no AnimInstance to transfer their corrective curves.
 	const auto& Shapes = Glove.GetSkinnedAsset()->GetMorphTargets();
-	if (Shapes.IsValidIndex(CupIndex) && Shapes.IsValidIndex(FoldIndex))
+	if (!Shapes.IsEmpty())
 	{
 		const auto& Rest = Glove.GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
 		const auto Angle = [&](int32 Bone)
@@ -102,20 +129,28 @@ void FFellCastHand::FinishPose(UPoseableMeshComponent& Glove) const
 		};
 		Glove.ActiveMorphTargets.Reset();
 		Glove.MorphTargetWeights.SetNumZeroed(Shapes.Num());
-		Glove.MorphTargetWeights[CupIndex] = 1.f - FMath::SmoothStep(12.,80.,Angle(Fingers[1][1].Bone));
-		Glove.MorphTargetWeights[FoldIndex] = FMath::SmoothStep(8.,44.,Angle(Fingers[4][0].Bone));
-		Glove.ActiveMorphTargets.Add(Shapes[CupIndex].Get(),CupIndex);
-		Glove.ActiveMorphTargets.Add(Shapes[FoldIndex].Get(),FoldIndex);
+		const auto Apply = [&](int32 Index, double Weight)
+		{
+			if (!Shapes.IsValidIndex(Index)) { return; }
+			Glove.MorphTargetWeights[Index] = float(Weight);
+			Glove.ActiveMorphTargets.Add(Shapes[Index].Get(),Index);
+		};
+		const double Slant = FMath::Clamp((Tilt-6.)/24.,0.,1.);
+		Apply(CupIndex,1.-FMath::SmoothStep(12.,80.,Angle(Fingers[1][1].Bone)));
+		Apply(FoldIndex,(1.-Press)*FMath::SmoothStep(8.,44.,Angle(Fingers[4][0].Bone)));
+		Apply(StraightIndex,Press*(1.-Slant));
+		Apply(SlantIndex,Press*Slant);
 	}
 	Glove.RefreshBoneTransforms();
 }
 
 void FFellCastHand::Pose(UPoseableMeshComponent& Glove, UFellFire& Fire, const FTransform& Eye, FTransform& Hand,
-	TConstArrayView<FTransform> SheathedOpen, double Dt, double Time, double Phase, double Gait)
+	bool bSheathed, double Dt, double Time, double Phase, double Gait)
 {
-	const bool bSheathed = !SheathedOpen.IsEmpty();
 	const double Blend = Fire.Blend();
-	const double Ready = bSheathed ? Blend : FMath::SmoothStep(0., .26, Blend);
+	// Every finger has let go before the palm lifts. On the way back the palm
+	// lies on the leather again before the first of them closes.
+	const double Ready = bSheathed ? Blend : FMath::SmoothStep(.16, .50, Blend);
 	const double Cast = Fire.ThrowTime();
 	const double Frame = Cast >= 0. ? 140. + 100. * Cast
 		: 40. * (bSheathed ? 1. : Blend) + 100. * Fire.Charge() * FMath::SmoothStep(.25, 1., Blend);
@@ -178,21 +213,16 @@ void FFellCastHand::Pose(UPoseableMeshComponent& Glove, UFellFire& Fire, const F
 	Fire.SetPalm(FMath::Lerp(Hand.GetLocation(), Center + Pull, Ready));
 	Glove.SetWorldTransform(Hand);
 
-	const auto& Rest = Glove.GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
-	ArchPalm(Glove,1.,Key.Arch);
+	// Index and thumb open first and the little finger last, all towards the
+	// hand as it is once clear of the hilt.
+	constexpr double Release[] = {0.,.03,.05,.07,.015};
+	const auto Freed = [&](double Start) { return bSheathed ? Ready : FMath::SmoothStep(Start,Start+.10,Blend); };
+	const FCastingKey Open = !bSheathed && Cast < 0. ? CastingPose(FMath::Max(Frame,12.)) : Key;
+	ArchPalm(Glove,Freed(.05),Open.Arch);
 	for (int32 I = 0; I < 5; ++I)
 	{
-		FellHandMotion::Relax(Key.Digits[I],I,Time,Loose);
-		BendFinger(Glove,1.,I,Key.Digits[I],Key.ThumbRoll);
+		FVector4 Digit = Open.Digits[I];
+		FellHandMotion::Relax(Digit,I,Time,Loose);
+		BendFinger(Glove,Freed(Release[I]),I,Digit,Open.ThumbRoll);
 	}
-	if (bSheathed)
-	{
-		for (int32 I = 0; I < Rest.Num(); ++I)
-		{
-			FTransform Relaxed;
-			Relaxed.Blend(Rest[I],SheathedOpen[I],.74f);
-			Glove.BoneSpaceTransforms[I].BlendWith(Relaxed,1.-Ready);
-		}
-	}
-	FinishPose(Glove);
 }

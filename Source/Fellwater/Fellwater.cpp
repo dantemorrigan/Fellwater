@@ -337,10 +337,17 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 			GoToView(TEXT("Wall"));
 			FootworkReview = MakeShared<FWightFootworkReview>();
 		}
-		else if (ReviewFlag(TEXT("SwordReview")) || ReviewFlag(TEXT("FellAudioReview")) || ReviewFlag(TEXT("WightReview"))
-			|| (GetWorld()->WorldType == EWorldType::Game && FFellSwordReview::RecordMix()))
+		else if (!GetWorld()->URL.HasOption(TEXT("Story")) &&
+			(ReviewFlag(TEXT("SwordReview")) || ReviewFlag(TEXT("FellAudioReview")) || ReviewFlag(TEXT("WightReview"))
+			|| (GetWorld()->WorldType == EWorldType::Game && FFellSwordReview::RecordMix())))
 		{
 			GoToView(TEXT("Wall"));
+			if (ReviewFlag(TEXT("WindupReview")))
+			{
+				// Frame rates only compare under the player's own graphics settings.
+				LoadSettings();
+				Warmup = MakeShared<FFellWarmup>();
+			}
 			if (ReviewFlag(TEXT("SwordReview")) || FFellSwordReview::RecordMix())
 			{
 				Review = MakeShared<FFellSwordReview>();
@@ -493,6 +500,9 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	{
 		ReadControls(*Player, DeltaSeconds, Combat);
 	}
+#if !UE_BUILD_SHIPPING
+	if (Review) { Review->Observe(*this, *Player, DeltaSeconds); }
+#endif
 	if (!(Story && bBlackwater))
 	{
 		Sword->Advance(DeltaSeconds, Combat, GetActorLocation() + FVector(0,0,EyeOffset) + Head.Offset, Head.Steps, Head.Gait);

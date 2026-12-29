@@ -28,7 +28,7 @@ def check_hand(mesh):
         raise RuntimeError('Check glove scale in centimetres before saving')
     if mesh.get_editor_property('physics_asset'):
         raise RuntimeError('The gauntlet should not have a physics asset')
-    if set(morphs) != {'PalmCup', 'ThumbFold'}:
+    if set(morphs) != {'PalmCup', 'ThumbFold', 'GripPalm', 'GripSlant'}:
         raise RuntimeError(f'Check corrective shapes in the FBX export: {morphs}')
     if 'Palm' not in bones:
         raise RuntimeError('Missing Palm bone')

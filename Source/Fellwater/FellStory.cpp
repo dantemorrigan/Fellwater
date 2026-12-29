@@ -615,17 +615,21 @@ void FFellStory::Pose(const FTransform& Base, FTransform& Right, FTransform& Lef
 			double StartTime, double EndTime, double Extension)
 		{
 			Hand.SetWorldTransform(Wrist);
-			const auto& Rest = Hand.GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
+			// Close towards the same wrap as the combat grip, which takes over at 3.65 s.
+			const double Across = Wrist.GetRotation().GetAxisX().Dot(Grip.GetUnitAxis(EAxis::Z));
+			const double Tilt = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Across,-1.,1.)));
+			Blade.CastHand.Wrap(Hand,Tilt,Blade.Tension[Side]);
 			const double Progress = (Steel-StartTime)/(EndTime-StartTime);
-			for (int32 I = 0; I < Rest.Num(); ++I)
+			const double Seat = FMath::SmoothStep(.59,1.,Progress);
+			Blade.CastHand.GripContact.Cylinder(Hand,Grip.GetLocation(),Grip.GetUnitAxis(EAxis::Z),
+				FFellGripContact::SwordRadius[Side],Seat);
+			for (int32 I = 0; I < Hand.BoneSpaceTransforms.Num(); ++I)
 			{
 				const double Delay = 2.*Blade.FingerDelay[I];
 				const double Open = Extension*(1.-FMath::SmoothStep(Delay,.68+Delay,Progress));
-				Hand.BoneSpaceTransforms[I].Blend(Rest[I],Blade.FingersOpen[I],Open);
+				Hand.BoneSpaceTransforms[I].BlendWith(Blade.FingersOpen[I],Open);
 			}
-			Blade.CastHand.GripContact.Cylinder(Hand,Grip.GetLocation(),Grip.GetUnitAxis(EAxis::Z),
-				FFellGripContact::SwordRadius[Side],FMath::SmoothStep(.59,1.,Progress));
-			Blade.CastHand.FinishPose(Hand);
+			Blade.CastHand.FinishPose(Hand,Seat,Tilt);
 		};
 		Close(*Main,Right,0,.64,.82,.80);
 		Close(*Off,Left,1,2.21,2.43,.74);

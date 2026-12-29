@@ -5,11 +5,13 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
+#include "FellLevel.h"
 #include "FellSword.h"
 #include "FellSwordReview.h"
 #include "Fellwater.h"
 #include "FellWight.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
@@ -147,6 +149,16 @@ void FWightReview::End(APlayerController& Player, const TCHAR* Result)
 		Result, X, Y, Frames, Seconds, Frames / FMath::Max(.001, Seconds), int32(bHeldGuard), int32(bParried),
 		Cuts, Hits, int32(bExecuted), Captures.Num());
 	if (FFellSwordReview::RecordMix()) { FFellSwordReview::EndMix(Player.GetWorld()); }
+#if !UE_BUILD_SHIPPING
+	const auto* Walker = Cast<AFellwaterWalker>(Player.GetPawn());
+	if (Walker && Walker->Review) { Walker->Review->Report(); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("HandReview")))
+	{
+		// Go on to the cube, the pickup, the torch and the door in the same session.
+		UGameplayStatics::OpenLevel(&Player, FName(FellLevel::Valley), true, TEXT("Story"));
+		return;
+	}
+#endif
 	FPlatformMisc::RequestExit(false);
 }
 
