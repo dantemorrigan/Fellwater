@@ -8,6 +8,8 @@ public class Fellwater : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
 		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "PhysicsCore", "RenderCore", "RHI", "Slate", "SlateCore", "ProceduralMeshComponent" });
+		// Keep the hand and flashlight credits readable alongside a packaged build.
+		RuntimeDependencies.Add("$(ProjectDir)/ArtSource/Drive/Hands/SOURCES.md", StagedFileType.NonUFS);
 
 		string Nvidia = Path.Combine(ModuleDirectory, "..", "..", "Plugins", "NVIDIA");
 		bool HasStreamline = Target.Platform == UnrealTargetPlatform.Win64

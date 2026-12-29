@@ -453,6 +453,7 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 		if (Visitor && Encounter >= Manifest) { CarryCube(Eye); }
 		Walker->FitSleeves();
 	}
+	Car.AnimateGrips(Draw,Take);
 	if (Take < 2.55f) { return false; }
 	Brush.Reset();
 	return true;
@@ -725,38 +726,38 @@ void FFellForest::CarryCube(const FTransform& Eye)
 {
 	const float Lift = FMath::SmoothStep(.09f,.53f,Take);
 	const float Flash = FMath::SmoothStep(1.12f,1.97f,Take);
-	// Frame 21 is the grip point. Correct the reach for this part of the
-	// slope, then transfer ownership without moving the cube through air.
+	// Match the meadow pickup: approach over an edge, close the fingers,
+	// then roll the wrist with the load. Keep the offered cube still until
+	// the grip is seated. The Hollow clears its palm by frame 20.
 	const FVector Palm = OnPalm();
-	const FTransform Contact = Car.Pose(TEXT("Reach"),.7f)*Eye;
-	FTransform Grip = Car.Pose(TEXT("Reach"),FMath::Max(0.f,Take))*Eye;
-	const double Withdraw = FMath::SmoothStep(.70f,1.24f,Take);
+	const FQuat Presented = Visitor->Transform().GetRotation() * FRotator(0.,-156.,0.).Quaternion();
+	const double Side = 90.*FMath::RoundToDouble((Eye.Rotator().Yaw-Presented.Rotator().Yaw)/90.);
+	const FQuat Edge = FRotator(0.,Side,0.).Quaternion();
+	const FQuat Contact = Presented*Edge;
+	const double Approach = FMath::SmoothStep(.05f,.49f,Take);
+	const double Seat = FMath::SmoothStep(.39f,.62f,Take);
+	const double Withdraw = FMath::SmoothStep(.70f,1.26f,Take);
 	const double Align = FMath::SmoothStep(1.04f,1.81f,Take);
-	const FVector Anchor = Take < .7f ? Grip.GetLocation() : Contact.GetLocation();
-	Grip.AddToTranslation((Palm-Anchor)*Lift*(1.-Withdraw));
-	// Keep the fingertips below the lower edge as the two hands slide
-	// past one another. The player closes the remaining gap at frame 21.
-	const FVector Aside = FFellForestHollow::ExchangeSlide(.7f)-FFellForestHollow::ExchangeSlide(Take);
-	Grip.AddToTranslation(Visitor->Transform().TransformVector(Aside)*FMath::SmoothStep(.08f,.38f,Take));
-	const bool Fitted = Car.Find(TEXT("SkinReach")) != nullptr;
-	const double Seat = FMath::SmoothStep(.645f,.685f,Take);
-	Grip.AddToTranslation(FVector(0.,0.,-(Fitted ? 2.72 : 3.62)*Lift*(1.-Seat)));
-	const FQuat Level = FRotator(0.,Eye.Rotator().Yaw,0.).Quaternion();
-	Grip.SetRotation(FQuat::Slerp(Grip.GetRotation(),Level,Lift*(1.-Withdraw)));
-	Grip.AddToTranslation(Eye.GetRotation().RotateVector(FVector(-20.*Pull(),6.*Align,
-		5.83*Align+4.7*FMath::Sin(UE_DOUBLE_PI*Withdraw))));
+	const FTransform Track = Car.Pose(TEXT("Reach"),FMath::Max(0.f,Take))*Eye;
+	const FVector Above = Palm+Contact.RotateVector(FVector(-3.,-3.,8.)*(1.-Seat));
+	const FVector ReachPoint = FMath::Lerp(Track.GetLocation(),Above,Approach)
+		+ Contact.RotateVector(FVector(-7.,-14.,15.))*(4.*Approach*(1.-Approach));
+	const FVector LiftArc = Eye.GetRotation().RotateVector(FVector(-20.*Pull(),6.*Align,
+		5.83*Align+5.4*FMath::Sin(UE_DOUBLE_PI*Withdraw)));
+	const FVector Held = FMath::Lerp(ReachPoint,Track.GetLocation(),Withdraw)+LiftArc;
+	const FQuat Over = FRotator(0.,0.,180.).Quaternion();
+	const FQuat Settle = Eye.GetRotation()*FRotator(5.,13.,-164.).Quaternion();
+	const FQuat Roll = FQuat::Slerp(Contact,Settle,FMath::SmoothStep(.73f,1.47f,Take));
 	if (Take >= 0.f && Reach.IsValid())
 	{
 		Reach->SetHiddenInGame(false);
 		Reach->SetVisibility(true);
-		FTransform Receiver = Grip;
-		if (!Fitted) { Receiver.AddToTranslation(Grip.GetRotation().RotateVector(FVector(0.,0.,-.77*Seat))); }
-		Reach->SetWorldTransform(Receiver);
+		const FQuat Wrist = FQuat::Slerp(Track.GetRotation()*FRotator(0.,0.,115.).Quaternion(),Roll*Over,Approach);
+		Reach->SetWorldTransform(FTransform(Wrist,Held));
 	}
 	const float Reveal = FMath::SmoothStep(Manifest,Manifest+.43f,Encounter);
-	const FVector Center = Take < .7f ? Palm - FVector(0.,0.,.5*FellCubeMotion::SideCm*(1.-Reveal)) : Grip.GetLocation();
-	const FQuat Presented = Visitor->Transform().GetRotation() * FRotator(0.,-156.,0.).Quaternion();
-	const FQuat Turn = FQuat::Slerp(Presented,Grip.GetRotation(),Lift);
+	const FVector Center = Take < .7f ? Palm - FVector(0.,0.,.5*FellCubeMotion::SideCm*(1.-Reveal)) : Held;
+	const FQuat Turn = Take < .7f ? Presented : Roll*Edge.Inverse();
 	// The closed fist was supporting the gait. The ember resolves into
 	// a cube only once the palm is clear of the ground.
 	const FTransform Pose(Turn,Center,FVector(.01*FellCubeMotion::SideCm*FMath::Max(.001f,Reveal)));

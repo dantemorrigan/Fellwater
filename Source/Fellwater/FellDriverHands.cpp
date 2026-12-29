@@ -26,43 +26,29 @@ void FFellDriverHands::TaperCuff(FVector3f& Point, FVector3f& Normal, const FVec
 	Normal += Forward*(Slope*Normal.Dot(Radial.GetSafeNormal()));
 }
 
-FString FFellDriverHands::SelectTake(const FString& Folder,TSharedPtr<FFellDriverHands>& Out)
-{
-#if !UE_BUILD_SHIPPING
-	const FString Fit = FPaths::ProjectSavedDir()/TEXT("ArmFit");
-	const FString File = Fit/TEXT("Sedan.bin");
-	if (!FParse::Param(FCommandLine::Get(),TEXT("StockHands")) && FPaths::FileExists(File))
-	{
-		auto Take = MakeShared<FFellDriverHands>();
-		if (Take->Read(Fit))
-		{
-			Out = Take;
-			UE_LOG(LogTemp,Display,TEXT("Highway: local hand rig, %d frames, %d vertices per frame"),
-				Take->Frames,Take->Left.Count+Take->Right.Count);
-			return File;
-		}
-		UE_LOG(LogTemp,Warning,TEXT("Highway: incomplete fitting take, using stock hands"));
-	}
-#endif
-	return Folder/TEXT("Sedan.bin");
-}
-
 bool FFellDriverHands::Read(const FString& Folder)
 {
 	TArray<uint8> Bytes;
-	if (!FFileHelper::LoadFileToArray(Bytes,*(Folder/TEXT("Fingers.bin"))) || Bytes.Num() < 16 ||
-		FMemory::Memcmp(Bytes.GetData(),"FNG1",4)) { return false; }
+	if (!FFileHelper::LoadFileToArray(Bytes,*(Folder/TEXT("Fingers.bin"))) || Bytes.Num() < 32 ||
+		FMemory::Memcmp(Bytes.GetData(),"FNG2",4)) { return false; }
 	FMemoryReader Reader(Bytes);
 	Reader.Seek(4);
-	Reader << Frames << Left.Count << Right.Count;
-	if (Frames < 2 || Frames > 900 || Left.Count < 1 || Right.Count < 1 ||
-		Left.Count > 20000 || Right.Count > 20000) { return false; }
-	const int32 Count = (Left.Count+Right.Count)*Frames;
+	int32 DriveFrames = 0;
+	Reader << DriveFrames << Torch.Frames << Cube.Frames << Left.Count << Right.Count << Torch.Count << Cube.Count;
+	if (DriveFrames < 2 || DriveFrames > 900) { return false; }
+	// Two wrist-relative poses follow the ignition on each side.
+	Left.Frames = Right.Frames = DriveFrames+2;
+	int32 Count = 0;
+	for (FHand* Hand : { &Left, &Right, &Torch, &Cube })
+	{
+		if (Hand->Count < 3 || Hand->Count > 20000 || Hand->Frames < 2 || Hand->Frames > 902) { return false; }
+		Hand->Offset = Count;
+		Count += Hand->Count*Hand->Frames;
+	}
 	static_assert(sizeof(FSample) == 24);
-	if (Count*24 != Bytes.Num()-16) { return false; }
-	Right.Offset = Left.Count;
+	if (int64(Count)*int64(sizeof(FSample)) != Bytes.Num()-32) { return false; }
 	Samples.SetNumUninitialized(Count);
-	Reader.Serialize(Samples.GetData(),Count*24);
+	Reader.Serialize(Samples.GetData(),Count*sizeof(FSample));
 
 	auto* Base = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/M_Traveler.M_Traveler"));
 	if (!Base) { return false; }
@@ -70,14 +56,15 @@ bool FFellDriverHands::Read(const FString& Folder)
 	if (!Housing) { return false; }
 	Material = UMaterialInstanceDynamic::Create(Base,GetTransientPackage());
 	Lamp = UMaterialInstanceDynamic::Create(Housing,GetTransientPackage());
-	const FString Detail = Folder/TEXT("4K");
-	const bool High = FPaths::FileExists(Detail/TEXT("armColor.png")) &&
-		FPaths::FileExists(Detail/TEXT("NormalDX.png")) && FPaths::FileExists(Detail/TEXT("Surface.png"));
 	auto Map = [&](const TCHAR* File,const TCHAR* Pin,TextureCompressionSettings Type)
 	{
 		const bool IsLamp = FStringView(File).StartsWith(TEXT("Torch/"));
-		auto* Tex = FImageUtils::ImportFileAsTexture2D((High && !IsLamp ? Detail : Folder)/File);
-		if (!Tex) { return false; }
+		auto* Tex = FImageUtils::ImportFileAsTexture2D(Folder/File);
+		if (!Tex)
+		{
+			UE_LOG(LogTemp,Error,TEXT("Driver: missing or unreadable map %s"),File);
+			return false;
+		}
 		if (Type != TC_Default)
 		{
 			Tex->SRGB = false;
@@ -98,66 +85,31 @@ bool FFellDriverHands::Read(const FString& Folder)
 		Map(TEXT("Torch/Emissive.png"),TEXT("Lens"),TC_Default);
 }
 
-void FFellDriverHands::Bind(UProceduralMeshComponent& Mesh,FName Name)
+bool FFellDriverHands::Bind(UProceduralMeshComponent& Mesh,FName Name)
 {
 	const bool IsLamp = Name == TEXT("TorchHeld") || Name == TEXT("BeltLight");
 	Mesh.SetMaterial(0,IsLamp ? Lamp.Get() : Material.Get());
-	auto& Points = Mesh.GetProcMeshSection(0)->ProcVertexBuffer;
-	FHand Grip;
-	FHand& Hand = Name == TEXT("L_Skin") ? Left : Name == TEXT("R_Skin") ? Right : Grip;
-	if (&Hand != &Grip && Points.Num() != Hand.Count)
+	const auto& Points = Mesh.GetProcMeshSection(0)->ProcVertexBuffer;
+	FHand Housing;
+	FHand& Hand = IsLamp ? Housing : Name == TEXT("L_Skin") ? Left : Name == TEXT("R_Skin") ? Right :
+		Name == TEXT("SkinFlashlight") ? Torch : Cube;
+	if (IsLamp) { Hand.Count = Points.Num(); }
+	if (Points.Num() != Hand.Count)
 	{
-		UE_LOG(LogTemp,Error,TEXT("Highway: inconsistent hand take for %s"),*Name.ToString());
-		return;
+		UE_LOG(LogTemp,Error,TEXT("Driver: %s has %d vertices, animation expects %d"),*Name.ToString(),Points.Num(),Hand.Count);
+		return false;
 	}
 	Hand.Mesh = &Mesh;
-	Hand.Vertices.Reserve(Points.Num());
-	Hand.Normals.Reserve(Points.Num());
-	if (&Hand == &Grip) { Hand.Count = Points.Num(); }
+	Hand.Vertices.Reserve(Hand.Count);
+	Hand.Normals.Reserve(Hand.Count);
 	for (const auto& Vertex : Points)
 	{
 		Hand.Vertices.Add(Vertex.Position);
 		Hand.Normals.Add(Vertex.Normal);
 	}
-	if (!IsLamp) { Refine(Hand); }
-	Hand.Tangents.SetNum(Hand.Vertices.Num());
+	Hand.Tangents.SetNum(Hand.Count);
 	Shade(Hand);
-}
-
-// One shared midpoint per UV edge. Keep the baked finger tracks intact
-// and evaluate the curved edge from their deformed normals after skinning.
-void FFellDriverHands::Refine(FHand& Hand)
-{
-	FProcMeshSection Section = *Hand.Mesh->GetProcMeshSection(0);
-	auto& Vertices = Section.ProcVertexBuffer;
-	const auto Original = MoveTemp(Section.ProcIndexBuffer);
-	auto& Triangles = Section.ProcIndexBuffer;
-	Triangles.Reserve(Original.Num()*4);
-	TMap<FIntPoint,uint32> Midpoints;
-	auto Middle = [&](uint32 From, uint32 To)
-	{
-		const FIntPoint Edge(FMath::Min(From,To),FMath::Max(From,To));
-		if (const uint32* Found = Midpoints.Find(Edge)) { return *Found; }
-		FProcMeshVertex V = Vertices[From];
-		V.UV0 = (V.UV0+Vertices[To].UV0)*.5;
-		V.Position = (V.Position+Vertices[To].Position)*.5;
-		V.Normal = (V.Normal+Vertices[To].Normal).GetSafeNormal();
-		const uint32 Index = Vertices.Add(V);
-		Midpoints.Add(Edge,Index);
-		Hand.Edges.Add(Edge);
-		return Index;
-	};
-	for (int32 I=0; I<Original.Num(); I+=3)
-	{
-		const uint32 A = Original[I], B = Original[I+1], C = Original[I+2];
-		const uint32 AB = Middle(A,B), BC = Middle(B,C), CA = Middle(C,A);
-		Triangles.Append({A,AB,CA, AB,B,BC, CA,BC,C, AB,BC,CA});
-	}
-	Hand.Vertices.SetNum(Vertices.Num());
-	Hand.Normals.SetNum(Vertices.Num());
-	Hand.Mesh->SetProcMeshSection(0,Section);
-	UE_LOG(LogTemp,Display,TEXT("Highway: fitted hand %d to %d vertices, %d triangles"),
-		Hand.Count,Vertices.Num(),Triangles.Num()/3);
+	return true;
 }
 
 void FFellDriverHands::SetLamp(float Power)
@@ -167,16 +119,6 @@ void FFellDriverHands::SetLamp(float Power)
 
 void FFellDriverHands::Shade(FHand& Hand)
 {
-	for (int32 I=0; I<Hand.Edges.Num(); ++I)
-	{
-		const FIntPoint E = Hand.Edges[I];
-		const FVector A = Hand.Vertices[E.X], B = Hand.Vertices[E.Y];
-		const FVector N = Hand.Normals[E.X], M = Hand.Normals[E.Y];
-		const FVector Curve = ((B-A).Dot(M)*M-(B-A).Dot(N)*N)*.125;
-		// Limit the correction to 0.65 mm to preserve the grip on the rim and key.
-		Hand.Vertices[Hand.Count+I] = (A+B)*.5+Curve.GetClampedToMaxSize(.065);
-		Hand.Normals[Hand.Count+I] = (N+M).GetSafeNormal();
-	}
 	auto& Section = *Hand.Mesh->GetProcMeshSection(0);
 	const auto& UV = Section.ProcVertexBuffer;
 	const auto& Indices = Section.ProcIndexBuffer;
@@ -204,23 +146,41 @@ void FFellDriverHands::Shade(FHand& Hand)
 	Hand.Mesh->UpdateMeshSection(0,Hand.Vertices,Hand.Normals,{},{},Hand.Tangents);
 }
 
+void FFellDriverHands::Pose(FHand& Hand,float Frame)
+{
+	if (!Hand.Mesh.IsValid() || !Hand.Mesh->IsVisible()) { return; }
+	Frame = FMath::Clamp(Frame,0.f,float(Hand.Frames-1));
+	if (FMath::IsNearlyEqual(Frame,Hand.LastFrame)) { return; }
+	Hand.LastFrame = Frame;
+	const int32 Index = FMath::Min(Hand.Frames-2,FMath::FloorToInt(Frame));
+	const FSample* A = Samples.GetData()+Hand.Offset+Index*Hand.Count;
+	const FSample* B = A+Hand.Count;
+	for (int32 I=0; I<Hand.Count; ++I)
+	{
+		Hand.Vertices[I] = FVector(FMath::Lerp(A[I].Point,B[I].Point,Frame-Index));
+		Hand.Normals[I] = FVector(FMath::Lerp(A[I].Normal,B[I].Normal,Frame-Index)).GetSafeNormal();
+	}
+	Shade(Hand);
+}
+
 void FFellDriverHands::Animate(float Time)
 {
-	const float Frame = FMath::Clamp(Time*30.f,0.f,float(Frames-1));
-	const int32 Index = FMath::Min(Frames-2,FMath::FloorToInt(Frame));
-	const int32 Stride = Left.Count+Right.Count;
-	for (FHand* Hand : { &Left,&Right })
-	{
-		if (!Hand->Mesh.IsValid()) { continue; }
-		const FSample* A = Samples.GetData()+Index*Stride+Hand->Offset;
-		const FSample* B = A+Stride;
-		for (int32 I=0; I<Hand->Count; ++I)
-		{
-			Hand->Vertices[I] = FVector(FMath::Lerp(A[I].Point,B[I].Point,Frame-Index));
-			Hand->Normals[I] = FVector(FMath::Lerp(A[I].Normal,B[I].Normal,Frame-Index)).GetSafeNormal();
-		}
-		Shade(*Hand);
-	}
+	const float Frame = FMath::Min(Time*30.f,float(Left.Frames-3));
+	Pose(Left,Frame);
+	Pose(Right,Frame);
+}
+
+void FFellDriverHands::OnFoot(float Draw,float Take,double Steps,double Gait)
+{
+	// The trailing hand closes a little more. Quantise the subtle change
+	// to avoid updating two full tangent buffers for sub-pixel motion.
+	const float Weight = FMath::Clamp(float(Gait),0.f,1.f);
+	const float Swing = .5f*FMath::Sin(float(Steps)*UE_PI);
+	const float Rest = float(Left.Frames-2);
+	if (Take < 0.f) { Pose(Left,Rest+FMath::RoundToFloat(12.f*Weight*(.5f+Swing))/12.f); }
+	else { Pose(Cube,Take*30.f); }
+	if (Draw < 0.f) { Pose(Right,Rest+FMath::RoundToFloat(12.f*Weight*(.5f-Swing))/12.f); }
+	else { Pose(Torch,Draw*30.f); }
 }
 
 void FFellDriverHands::Follow(UProceduralMeshComponent* Hand,UProceduralMeshComponent* Prop)

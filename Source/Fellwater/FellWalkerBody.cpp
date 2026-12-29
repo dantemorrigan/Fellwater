@@ -12,47 +12,6 @@
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
 
-namespace
-{
-	// The distributed props have their own hand, sleeve and fasteners in a
-	// single mesh. Drop only connected garment pieces, keeping fingers and
-	// the lamp intact. The separate 4K take already has hand-only sections.
-	void RemoveBakedSleeve(UProceduralMeshComponent* Prop, bool SeparateHands)
-	{
-		if (!Prop || !Prop->GetProcMeshSection(0)) { return; }
-		if (SeparateHands) { Prop->SetMeshSectionVisible(0,false); return; }
-		FProcMeshSection Part = *Prop->GetProcMeshSection(0);
-		auto& Tri = Part.ProcIndexBuffer;
-		const auto& V = Part.ProcVertexBuffer;
-		TArray<int32> Parent;
-		Parent.Reserve(V.Num());
-		for (int32 I=0; I<V.Num(); ++I) { Parent.Add(I); }
-		auto Island = [&](int32 I)
-		{
-			while (Parent[I] != I) { I = Parent[I] = Parent[Parent[I]]; }
-			return I;
-		};
-		for (int32 I=0; I<Tri.Num(); I+=3)
-		{
-			const int32 Root = Island(Tri[I]);
-			Parent[Island(Tri[I+1])] = Root;
-			Parent[Island(Tri[I+2])] = Root;
-		}
-		TArray<FBox> Bounds;
-		Bounds.Init(FBox(ForceInit),V.Num());
-		for (int32 I=0; I<V.Num(); ++I) { Bounds[Island(I)] += V[I].Position; }
-		int32 Keep = 0;
-		for (int32 I=0; I<Tri.Num(); I+=3)
-		{
-			const FBox& Box = Bounds[Island(Tri[I])];
-			if (Box.Min.Z < -12.25 || Box.Max.Z < -9.6) { continue; }
-			for (int32 J=0; J<3; ++J) { Tri[Keep++] = Tri[I+J]; }
-		}
-		Tri.SetNum(Keep,EAllowShrinking::No);
-		Prop->SetProcMeshSection(0,Part);
-	}
-}
-
 FFellWalkerBody::FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car)
 	: Knight(Owner), Lamp(Car.Find(TEXT("BeltLight")))
 {
@@ -64,8 +23,7 @@ FFellWalkerBody::FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car)
 	Mesh->SetVisibleInRayTracing(false);
 	Mesh->SetOnlyOwnerSee(true);
 	Mesh->SetVisibility(false);
-	bFitted = Car.Find(TEXT("SkinFlashlight")) != nullptr;
-	if (!Load(*Mesh,bFitted))
+	if (!Load(*Mesh))
 	{
 		UE_LOG(LogTemp,Error,TEXT("Blackwater: unable to load the traveler rig or material"));
 		Mesh->DestroyComponent();
@@ -75,49 +33,55 @@ FFellWalkerBody::FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car)
 	Body = Mesh;
 	Cuffs[0] = Car.Find(TEXT("L_Coat"));
 	Cuffs[1] = Car.Find(TEXT("R_Coat"));
-	KeyHand = Car.Find(bFitted ? TEXT("R_Skin") : TEXT("R_Palm"));
-	// Keep the authored wrist transforms alive for steering and the key.
+	Hands[0] = Car.Find(TEXT("L_Skin"));
+	Hands[1] = Car.Find(TEXT("R_Skin"));
+	TorchGrip = Car.Find(TEXT("Flashlight"));
+	CubeGrip = Car.Find(TEXT("Reach"));
+	// Keep the authored transforms for steering, ignition and prop tracking.
 	for (const TCHAR* Name : {TEXT("L_Coat"), TEXT("R_Coat"), TEXT("L_Shoulder"), TEXT("R_Shoulder"),
-		TEXT("KneeLeft"), TEXT("KneeRight")})
+		TEXT("KneeLeft"), TEXT("KneeRight"), TEXT("Flashlight"), TEXT("Reach")})
 	{
 		if (auto* Old = Car.Find(Name)) { Old->SetMeshSectionVisible(0,false); }
 	}
-	TorchGrip = Car.Find(TEXT("Flashlight"));
-	CubeGrip = Car.Find(TEXT("Reach"));
-	RemoveBakedSleeve(TorchGrip.Get(),bFitted);
-	RemoveBakedSleeve(CubeGrip.Get(),bFitted);
 	UE_LOG(LogTemp,Display,TEXT("Blackwater: traveler loaded, idle=%d walk=%d run=%d belt=%d"),
 		Idle.Keys.Num(),Walk.Keys.Num(),Run.Keys.Num(),Lamp.IsValid());
 }
 
-void FFellWalkerBody::FitGlove(FSection& Part, int32 Wrist)
+void FFellWalkerBody::FitSleeve(FSection& Part, TArray<int32>& Triangles, int32 Wrist)
 {
-	// Match the local close-up hands in bind space. Each sleeve has its
-	// own UV islands, but the wrists mirror across the sagittal plane.
+	// Cut and gather in bind space. A bent elbow can bring unrelated
+	// upper sleeve vertices past the wrist plane in the animated pose.
 	const FVector3f Along = (Bind[Wrist]-Bind[Wrist-1]).GetSafeNormal();
-	const float Side = FMath::Sign(Bind[Wrist].Y);
-	for (FVertex& V : Part.Rest)
+	TArray<int32> Remap;
+	Remap.Init(INDEX_NONE,Part.Rest.Num());
+	TArray<FVertex> Sleeve;
+	Sleeve.Reserve(Part.Rest.Num());
+	int32 Keep = 0;
+	for (int32 T=0; T<Triangles.Num(); T+=3)
 	{
-		const FVector3f P = V.Position-Bind[Wrist];
-		const float Cuff = P.Dot(Along)-1.7f;
-		if (Cuff <= 0.f) { continue; }
-		// Follow the knuckles down from the little finger. The thumb
-		// branches inwards and has a separate, shorter opening.
-		const float Thumb = FMath::SmoothStep(4.25f,6.1f,P.X-.79f*Side*P.Y);
-		const float Knuckles = 11.3f + 2.1f*FMath::SmoothStep(-1.f,3.2f,P.X);
-		const float Edge = FMath::Lerp(Knuckles,9.2f,Thumb) + P.Z;
-		if (Edge <= 0.f) { continue; }
-		const float Inset = FMath::Min(Cuff,Edge);
-		const float Seam = 1.f-FMath::SmoothStep(.18f,.65f,FMath::Abs(Inset-.65f));
-		// M_Traveler multiplies the warm skin albedo by this linear tint.
-		V.R = uint8(6.f + 12.f*Seam);
-		V.G = uint8(14.f + 24.f*Seam);
-		V.B = uint8(21.f + 32.f*Seam);
-		V.Position += V.Normal*(.11f + .08f*Seam);
+		const FVector3f Center = (Part.Rest[Triangles[T]].Position+Part.Rest[Triangles[T+1]].Position+
+			Part.Rest[Triangles[T+2]].Position)/3.f;
+		if ((Center-Bind[Wrist]).Dot(Along) > 1.5f) { continue; }
+		for (int32 J=0; J<3; ++J)
+		{
+			const int32 Source = Triangles[T+J];
+			int32& Target = Remap[Source];
+			if (Target == INDEX_NONE)
+			{
+				Target = Sleeve.Add(Part.Rest[Source]);
+				FVertex& V = Sleeve[Target];
+				FFellDriverHands::TaperCuff(V.Position,V.Normal,Bind[Wrist],Along);
+				V.Normal.Normalize();
+				V.Tangent = FVector3f::VectorPlaneProject(V.Tangent,V.Normal).GetSafeNormal();
+			}
+			Triangles[Keep++] = Target;
+		}
 	}
+	Triangles.SetNum(Keep,EAllowShrinking::No);
+	Part.Rest = MoveTemp(Sleeve);
 }
 
-bool FFellWalkerBody::Load(UProceduralMeshComponent& Mesh, bool bGloves)
+bool FFellWalkerBody::Load(UProceduralMeshComponent& Mesh)
 {
 	auto* Leather = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/M_Traveler.M_Traveler"));
 	TArray<uint8> Bytes;
@@ -158,13 +122,18 @@ bool FFellWalkerBody::Load(UProceduralMeshComponent& Mesh, bool bGloves)
 		FSection& Part = Sections[I];
 		Part.Rest.SetNumUninitialized(Vertices);
 		Data.Serialize(Part.Rest.GetData(),Vertices*sizeof(FVertex));
-		if (bGloves && I > 0) { FitGlove(Part,I == 1 ? 15 : 19); }
 		TArray<int32> Triangles;
 		Triangles.SetNumUninitialized(Indices);
 		Data.Serialize(Triangles.GetData(),Indices*sizeof(int32));
 		for (int32 Index : Triangles)
 		{
 			if (!Part.Rest.IsValidIndex(Index)) { return false; }
+		}
+		if (I > 0)
+		{
+			FitSleeve(Part,Triangles,I == 1 ? 15 : 19);
+			Vertices = Part.Rest.Num();
+			if (Vertices < 3) { return false; }
 		}
 		TArray<FVector2D> UV;
 		TArray<FColor> Colors;
@@ -189,25 +158,6 @@ bool FFellWalkerBody::Load(UProceduralMeshComponent& Mesh, bool bGloves)
 		}
 		Mesh.CreateMeshSection(I,Part.Positions,Triangles,Part.Normals,UV,Colors,Part.Tangents,false);
 		Mesh.SetMaterial(I,Leather);
-		if (I > 0)
-		{
-			// A second index buffer ends at the jacket cuff. The same vertices
-			// and weights keep it welded to the shoulder during a close-up.
-			const int32 Wrist = I == 1 ? 15 : 19;
-			const FVector3f Along = (Bind[Wrist]-Bind[Wrist-1]).GetSafeNormal();
-			int32 Keep = 0;
-			for (int32 T=0; T<Triangles.Num(); T+=3)
-			{
-				const FVector3f Center = (Part.Rest[Triangles[T]].Position+Part.Rest[Triangles[T+1]].Position+
-					Part.Rest[Triangles[T+2]].Position)/3.f;
-				if ((Center-Bind[Wrist]).Dot(Along) > 1.5f) { continue; }
-				for (int32 J=0; J<3; ++J) { Triangles[Keep++] = Triangles[T+J]; }
-			}
-			Triangles.SetNum(Keep,EAllowShrinking::No);
-			Mesh.CreateMeshSection(I+2,Part.Positions,Triangles,Part.Normals,UV,Colors,Part.Tangents,false);
-			Mesh.SetMaterial(I+2,Leather);
-			Mesh.SetMeshSectionVisible(I+2,false);
-		}
 	}
 	return !Data.IsError() && Data.AtEnd();
 }
@@ -284,7 +234,7 @@ void FFellWalkerBody::ReachKey(const FTransform& Chassis, const FVector& Wrist, 
 {
 	// At the ignition the fingers are constrained to the key. Solve back
 	// from that grip, letting the shoulder drop instead of kinking the wrist.
-	const FTransform Hand = KeyHand->GetComponentTransform().GetRelativeTransform(Chassis);
+	const FTransform Hand = Hands[1]->GetComponentTransform().GetRelativeTransform(Chassis);
 	const FVector Collar(Skinning.Bone[16].TransformPosition(Bind[16]));
 	const FVector Shoulder(Skinning.Bone[17].TransformPosition(Bind[17]));
 	const FVector Elbow(Skinning.Bone[18].TransformPosition(Bind[18]));
@@ -307,17 +257,30 @@ void FFellWalkerBody::ReachKey(const FTransform& Chassis, const FVector& Wrist, 
 	Place(19,Wrist,FQuat(-Back,Roll)*Bend);
 }
 
-void FFellWalkerBody::Dress(bool Left, bool Right)
+void FFellWalkerBody::UpdateSleeves(bool Visible)
 {
-	for (int32 I=1; I<=2; ++I)
+	Body->SetVisibility(Visible);
+	if (Visible && !bSeated) { Body->SetWorldTransform(BodyFrame); }
+	for (int32 Side=0; Side<2; ++Side)
 	{
-		const bool Sleeve = I == 1 ? Left : Right;
-		if (Body->IsMeshSectionVisible(I) == Sleeve)
-		{
-			Body->SetMeshSectionVisible(I,!Sleeve);
-			Body->SetMeshSectionVisible(I+2,Sleeve);
-		}
-		Skin(*Body.Get(),I,Sleeve);
+		if (Visible) { Skin(*Body.Get(),Side+1); }
+		// In the car, the wheel and ignition tracks own both transforms.
+		if (bSeated || !Hands[Side].IsValid()) { continue; }
+		const bool Free = Visible && !(Side == 0 ? bTaking : bDrawing);
+		Hands[Side]->SetVisibility(Free);
+		if (!Free) { continue; }
+
+		const int32 Joint = Side == 0 ? 15 : 19;
+		const FVector Wrist(Skinning.Bone[Joint].TransformPosition(Bind[Joint]));
+		const FVector Elbow(Skinning.Bone[Joint-1].TransformPosition(Bind[Joint-1]));
+		const FVector Along = (Wrist-Elbow).GetSafeNormal();
+		// Local X points down the fingers and Z towards the thumb. Swing
+		// the whole frame with the forearm so the thumb stays continuous
+		// when a running arm swings through horizontal.
+		const FQuat Swing = FQuat::FindBetweenNormals(-FVector::UpVector,Along);
+		const FVector Thumb = Swing.RotateVector(FVector::ForwardVector);
+		const FTransform Hand(FRotationMatrix::MakeFromXZ(Along,Thumb).ToQuat(),Wrist);
+		Hands[Side]->SetWorldTransform(Hand*BodyFrame);
 	}
 }
 
@@ -366,11 +329,10 @@ void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame)
 		LastWrist[I] = Wrist[I];
 	}
 	const double Reach = FMath::SmoothStep(.39f,.80f,Frame)*(1.-FMath::SmoothStep(1.48f,1.82f,Frame));
-	if (Reach > 0. && KeyHand.IsValid()) { ReachKey(Chassis,Wrist[1],ToElbow,Reach); }
+	if (Reach > 0. && Hands[1].IsValid()) { ReachKey(Chassis,Wrist[1],ToElbow,Reach); }
 	Skin(*Body.Get(),0);
 	bSeated = true;
-	Dress(true,true);
-	Body->SetVisibility(true);
+	UpdateSleeves(true);
 }
 
 void FFellWalkerBody::FitSleeves()
@@ -380,34 +342,24 @@ void FFellWalkerBody::FitSleeves()
 	// barrel has a different axis from the left palm receiving the cube.
 	if (TorchGrip.IsValid())
 	{
-		const FVector Grip = bFitted ? FVector(-.85,2.,-9.4) : FVector(.6,2.8,-9.6);
+		const FVector Grip(-.85,2.,-9.4);
 		const FVector World = TorchGrip->GetComponentTransform().TransformPosition(Grip);
 		AimArm(17,BodyFrame.InverseTransformPosition(World));
 	}
 	if (bTaking && CubeGrip.IsValid())
 	{
-		const FVector Grip = bFitted ? FVector(-9.2,-.6,-7.) : FVector(-11.,-1.2,-7.3);
+		const FVector Grip(-9.2,-.6,-7.);
 		const FVector World = CubeGrip->GetComponentTransform().TransformPosition(Grip);
 		AimArm(13,BodyFrame.InverseTransformPosition(World));
 	}
 	Skin(*Body.Get(),0);
-	Dress(bTaking,true);
-	Body->SetWorldTransform(BodyFrame);
-	Body->SetVisibility(true);
+	UpdateSleeves(true);
 }
 
-float FFellWalkerBody::Skin(UProceduralMeshComponent& Mesh, int32 Section, bool Sleeve)
+float FFellWalkerBody::Skin(UProceduralMeshComponent& Mesh, int32 Section)
 {
 	FSection& Part = Sections[Section];
 	float Sole = MAX_flt;
-	const bool FitCuff = bSeated && bFitted && Sleeve;
-	FVector3f Wrist, Forward;
-	if (FitCuff)
-	{
-		const int32 Joint = Section == 1 ? 15 : 19;
-		Wrist = Skinning.Bone[Joint].TransformPosition(Bind[Joint]);
-		Forward = (Wrist-Skinning.Bone[Joint-1].TransformPosition(Bind[Joint-1])).GetSafeNormal();
-	}
 	for (int32 I=0; I<Part.Rest.Num(); ++I)
 	{
 		const FVertex& V = Part.Rest[I];
@@ -420,13 +372,12 @@ float FFellWalkerBody::Skin(UProceduralMeshComponent& Mesh, int32 Section, bool 
 			Normal += Bone.TransformVectorNoScale(V.Normal)*W;
 			Tangent += Bone.TransformVectorNoScale(V.Tangent)*W;
 		}
-		if (FitCuff) { FFellDriverHands::TaperCuff(Point,Normal,Wrist,Forward); }
 		Part.Positions[I] = FVector(Point);
 		Part.Normals[I] = FVector(Normal.GetSafeNormal());
 		Part.Tangents[I].TangentX = FVector(Tangent.GetSafeNormal());
 		Sole = FMath::Min(Sole,Point.Z);
 	}
-	Mesh.UpdateMeshSection(Section+(Sleeve ? 2 : 0),Part.Positions,Part.Normals,{},{},Part.Tangents);
+	Mesh.UpdateMeshSection(Section,Part.Positions,Part.Normals,{},{},Part.Tangents);
 	return Sole;
 }
 
@@ -509,14 +460,12 @@ void FFellWalkerBody::Tick(float Dt, double Steps, double Gait, bool HasTorch, b
 		if (!HasTorch)
 		{
 			const bool Visible = View.Pitch < (Gait > 1. ? 8. : -5.) || FMath::Abs(Hips) > 50.;
-			Mesh->SetVisibility(Visible);
 			if (Visible)
 			{
 				const float Sole = Skin(*Mesh,0);
 				if (!Standing) { BodyFrame.AddToTranslation(FVector(0.,0.,-FMath::Min(3.f,Sole))); }
-				Dress(false,false);
-				Mesh->SetWorldTransform(BodyFrame);
 			}
+			UpdateSleeves(Visible);
 		}
 	}
 	const FTransform Belt(FRotator(-70.,10.,7.),FVector(17.,19.,96.));

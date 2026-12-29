@@ -17,11 +17,11 @@ an AI-assisted model dedicated to the public domain under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The [source GLB](https://cdn.3dassets.dev/assets/32499/v1/model.glb)
 has SHA-256 `1FC53F2BA300DCC17A3B6E1514AFAAAB2AA0FB3B695FEA0D780864B9FBF52FBB`.
-The editable scene includes the adapted parts. The FBX hands and torch
-supplied for local evaluation are separate from these project assets.
+The editable scene includes the adapted parts. See the [driver and
+flashlight credits](Hands/SOURCES.md) for the two CC BY 4.0 models.
 
 The body panels, lighting housings, wheels around the retained tyres,
-cabin controls, traveller, torch and motion were modelled and keyed for
+cabin controls and original blocking poses were modelled and keyed for
 this sequence with the Blender Python API. The cream and orange bodywork
 follows the supplied reference. The embossed plates use Blender's built-in
 typeface. No manufacturer branding is required.
@@ -79,13 +79,31 @@ channel with the right hand. The door closes at 7.03 s. The exit camera
 finishes at (−30, −174, 165) cm relative to the car at yaw −174°, looking
 past the boot toward the trail.
 
-Save the scene, then run `Tools/drive_art_export.py` in the Blender Text
-Editor. It writes `Content/Drive/Sedan.bin`. Each tagged empty owns its
+For cabin edits, save the scene, then run `Tools/drive_art_export.py` in
+the Blender Text Editor. It writes the **base** `Content/Drive/Sedan.bin`.
+Always finish with the driver export below. Each tagged empty owns its
 directly parented geometry and a rigid transform track. The export
 converts Blender +Y to Unreal −Y. UV0 carries roughness and metallic except
 on mirrors, where it carries reflection coordinates. The optional point
 colour layer `Patina` overrides material swatches for wear and skin tone.
 
+### Driver export
+
+Open `Hands/Driver.blend` in Blender 5.3. The left and right FBX rigs
+drive the gloves at the wheel. The key bow, ring and blade share the
+ignition axis. Frames 29–39 hold the pinch in key space. The two
+wrist-relative poses for the walking rig are at 245 and 255, beyond the
+shot range. Show the hidden `SkinFlashlight` and `SkinReach` meshes to
+edit the hand actions at frames 0–8 and 0–21. The 10 cm contact guide
+belongs to the cube rig and is excluded from export. Unreal turns that
+grip over the offered cube before lifting it.
+
+Run `Tools/export_driver_hands.py` from the Text Editor. It replaces only
+the driver, key, associated sight line and hand prop tracks in the base
+shot and writes `Content/Drive/Hands/Fingers.bin`. Keep both files together.
+The meshes and animation samples share the evaluated UV seam order.
+The 30 fps export includes one subdivision level and grip constraints.
+The packaged game uses the maps in `Content/Drive/Hands` directly.
 
 ## Surface finish
 

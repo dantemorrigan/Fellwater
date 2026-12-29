@@ -196,7 +196,13 @@ bool FFellSedan::LoadCar()
 	if (!FFileHelper::LoadFileToArray(Bytes,*(Folder/TEXT("Highway.bin"))) || Bytes.Num() != 5473*sizeof(FVector3f)) { return false; }
 	Road.SetNumUninitialized(5473);
 	FMemory::Memcpy(Road.GetData(),Bytes.GetData(),Bytes.Num());
-	const FString Shot = FFellDriverHands::SelectTake(Folder,Hands);
+	Hands = MakeShared<FFellDriverHands>();
+	if (!Hands->Read(Folder/TEXT("Hands")))
+	{
+		UE_LOG(LogTemp,Error,TEXT("Driver: incomplete Drive/Hands animation or materials. Restore the fitted assets with Git LFS."));
+		return false;
+	}
+	const FString Shot = Folder/TEXT("Sedan.bin");
 	if (!FFileHelper::LoadFileToArray(Bytes,*Shot) || Bytes.Num() < 12 ||
 		FMemory::Memcmp(Bytes.GetData(),"CAR1",4)) { return false; }
 	FMemoryReader In(Bytes);
@@ -290,9 +296,9 @@ bool FFellSedan::LoadCar()
 				Paint->SetScalarParameterValue(TEXT("Backlight"),.52f);
 			}
 			Mesh->SetVisibility(!OnFootOnly);
-			if (Hands && (Lamp || Text.StartsWith(TEXT("Skin")) || Text.EndsWith(TEXT("_Skin"))))
+			if (Lamp || Text.StartsWith(TEXT("Skin")) || Text.EndsWith(TEXT("_Skin")))
 			{
-				Hands->Bind(*Mesh,Name);
+				if (!Hands->Bind(*Mesh,Name)) { return false; }
 			}
 			Mesh->RegisterComponent();
 		}
@@ -306,8 +312,17 @@ bool FFellSedan::LoadCar()
 			Part.Samples.Emplace(Q,FVector(T[0],T[1],T[2]));
 		}
 	}
-	UE_LOG(LogTemp,Display,TEXT("Highway: loaded %d animated groups, %d frames, %d road stations"),Groups,Frames,Road.Num());
-	return In.AtEnd() && Parts.Contains(TEXT("Eye")) && Find(TEXT("Flashlight"));
+	for (const TCHAR* Required : {TEXT("L_Skin"),TEXT("R_Skin"),TEXT("L_Coat"),TEXT("R_Coat"),
+		TEXT("SkinFlashlight"),TEXT("SkinReach"),TEXT("Flashlight"),TEXT("Reach"),TEXT("TorchHeld"),TEXT("BeltLight")})
+	{
+		if (!Find(Required))
+		{
+			UE_LOG(LogTemp,Error,TEXT("Driver: missing %s in Drive/Sedan.bin. Re-export Driver.blend."),Required);
+			return false;
+		}
+	}
+	UE_LOG(LogTemp,Display,TEXT("Highway: loaded %d animated groups, %d frames, %d road stations, Drive/Hands FNG2"),Groups,Frames,Road.Num());
+	return !In.IsError() && In.AtEnd() && Parts.Contains(TEXT("Eye"));
 }
 
 UProceduralMeshComponent* FFellSedan::Find(FName Name) const
@@ -595,16 +610,18 @@ float FFellSedan::ExitFade() const
 		(1.f-FMath::SmoothStep(.04f,.64f,OutsideTime));
 }
 
+void FFellSedan::AnimateGrips(float Draw,float Take) const
+{
+	Hands->Follow(Find(TEXT("SkinFlashlight")),Find(TEXT("Flashlight")));
+	Hands->Follow(Find(TEXT("SkinReach")),Find(TEXT("Reach")));
+	Hands->Follow(Find(TEXT("TorchHeld")),Find(TEXT("Flashlight")));
+	Hands->OnFoot(Draw,Take,Driver.Head.Steps,Driver.Head.Gait);
+}
+
 void FFellSedan::OnFoot(float Dt,float LightPower)
 {
 	OutsideTime += Dt;
-	if (Hands)
-	{
-		Hands->Follow(Find(TEXT("SkinFlashlight")),Find(TEXT("Flashlight")));
-		Hands->Follow(Find(TEXT("SkinReach")),Find(TEXT("Reach")));
-		Hands->Follow(Find(TEXT("TorchHeld")),Find(TEXT("Flashlight")));
-		Hands->SetLamp(LightPower);
-	}
+	Hands->SetLamp(LightPower);
 	const FVector Viewer = Driver.GetPawnViewLocation();
 	if (FVector::DistSquared(Viewer,Body.GetLocation()) < 600.*600.)
 	{
