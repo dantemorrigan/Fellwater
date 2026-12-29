@@ -168,7 +168,7 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 			}
 			return {};
 		}
-		if (CanMove()) { Knight.ReadControls(Pad,Dt,Input); }
+		if (!bTravel && Forest->EncounterTime() < 0.f) { Knight.ReadControls(Pad,Dt,Input); }
 		if (Forest->Tick(Pad,Dt,Use))
 		{
 			bTravel = true;

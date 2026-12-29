@@ -72,6 +72,7 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 	}
 
 	ClearBend();
+	Entry = OnTrail(FVector(6110.,-129.,385.));
 	Flashlight = Car.Find(TEXT("Flashlight"));
 	Reach = Car.Find(TEXT("Reach"));
 	Walker = MakeShared<FFellWalkerBody>(Knight,Car);
@@ -108,7 +109,7 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 	// Cool light from the gap over the bank keeps the head visible
 	// during the moment when the beam swings away.
 	Rim = Bounce(462.f,FLinearColor(.48f,.71f,.93f));
-	Rim->SetWorldLocation(FVector(3230.,-102.,238.));
+	Rim->SetWorldLocation(Entry+FVector(87.,83.,193.));
 	Rim->SetSourceRadius(81.f);
 	Rim->SetVolumetricScatteringIntensity(.16f);
 
@@ -142,53 +143,93 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 
 void FFellForest::ClearBend()
 {
-	// Check only the five trees flanking the beam and the handoff. Use
-	// the leaf vertices rather than the much larger whole-tree bounds.
-	const FVector2D Trunks[] = {{2367,-538},{2683,-568},{2713,102},{3035,-538},{3045,207}};
+	// Sample the same line as the winding Blackwater path. Work in world
+	// height above the actual tread, which rises nearly five metres.
+	const FVector2D Stations[] = {{2200,-20},{2300,-67},{2700,-225},{3000,-256},{3400,-180},
+		{3800,-153},{4200,-50},{4600,130},{5000,205},{5400,135},{5900,-60},{6250,-170}};
+	TArray<FVector> Trail;
+	int32 Segment = 1;
+	for (double X=2200.; X<=6250.; X+=50.)
+	{
+		while (X > Stations[Segment].X) { ++Segment; }
+		const FVector2D A = Stations[Segment-1], B = Stations[Segment];
+		const double Y = FMath::Lerp(A.Y,B.Y,(X-A.X)/(B.X-A.X));
+		Trail.Add(OnTrail(FVector(X,Y,175.)));
+	}
+	auto Tread = [&](double X) -> const FVector&
+	{
+		return Trail[FMath::Clamp(FMath::RoundToInt((X-2200.)/50.),0,Trail.Num()-1)];
+	};
 	int32 Moved = 0;
 	for (TActorIterator<AActor> It(Knight.GetWorld()); It; ++It)
 	{
 		TInlineComponentArray<UInstancedStaticMeshComponent*> Groups(*It);
 		for (auto* Group : Groups)
 		{
-			const UStaticMesh* Tree = Group->GetStaticMesh();
-			if (!Tree || !Tree->GetName().StartsWith(TEXT("spruce_"))) { continue; }
-			const auto* Data = Tree->GetRenderData();
+			const UStaticMesh* Mesh = Group->GetStaticMesh();
+			if (!Mesh) { continue; }
+			const FString Name = Mesh->GetName();
+			const bool Tree = Name.StartsWith(TEXT("spruce_")) || Name.StartsWith(TEXT("tree_small"));
+			const bool Wood = Name.StartsWith(TEXT("SM_BrokenPine")) || Name == TEXT("SM_MossyLog")
+				|| Name == TEXT("SM_FallenFirTree") || Name.StartsWith(TEXT("SM_ForestRoots"));
+			if (!Tree && !Wood && !Name.StartsWith(TEXT("SM_Icelandic")) && Name != TEXT("SM_MossyEmbankmentB")) { continue; }
+			const auto* Data = Mesh->GetRenderData();
 			const auto* Lod = Data ? Data->GetCurrentFirstLOD(0) : nullptr;
 			if (!Lod) { continue; }
 			const auto& Branches = Lod->VertexBuffers.PositionVertexBuffer;
+			const bool Readable = Branches.GetAllowCPUAccess() && Branches.GetVertexData();
+			const FBox Local = Mesh->GetBoundingBox();
+			bool Changed = false;
 			for (int32 I=0; I<Group->GetInstanceCount(); ++I)
 			{
 				FTransform Pose;
 				if (!Group->GetInstanceTransform(I,Pose,true)) { continue; }
 				const FVector Root = Pose.GetLocation();
-				bool OnBend = false;
-				for (const FVector2D& Trunk : Trunks)
-				{
-					if ((FVector2D(Root)-Trunk).SizeSquared() < 4.) { OnBend = true; break; }
-				}
-				if (!OnBend) { continue; }
-				const double Side = FMath::Sign(Root.Y);
+				if (Root.X < 1600. || Root.X > 6970. || FMath::Abs(Root.Y) > 1100.) { continue; }
+				const FVector& Center = Tread(Root.X);
+				const FBox Bounds = Local.TransformBy(Pose);
+				if (Bounds.Max.X < 2200. || Bounds.Min.X > 6250. || Bounds.Max.Z < Center.Z+6.
+					|| Bounds.Min.Z > Center.Z+260. || Bounds.Min.Y > Center.Y+400. || Bounds.Max.Y < Center.Y-400.) { continue; }
+				const double Side = Root.Y < Center.Y ? -1. : 1.;
 				double Clearance = 0.;
-				if (Branches.GetAllowCPUAccess() && Branches.GetVertexData())
+				auto Check = [&](const FVector& P)
+				{
+					if (P.X < 2200. || P.X > 6250.) { return; }
+					const FVector& Path = Tread(P.X);
+					if (P.Z < Path.Z+(Tree ? -20. : 4.) || P.Z > Path.Z+236.) { return; }
+					const double Width = P.X > 5160. ? 134. : 86.;
+					Clearance = FMath::Max(Clearance,Width-Side*(P.Y-Path.Y));
+				};
+				if (Readable)
 				{
 					for (uint32 J=0; J<Branches.GetNumVertices(); ++J)
 					{
-						const FVector P = Pose.TransformPosition(FVector(Branches.VertexPosition(J)));
-						if (P.X < 2210. || P.X > 3390. || P.Z < -19. || P.Z > 216.) { continue; }
-						const double Trail = P.X < 2700. ? -225.+.395*(2700.-P.X) : -225.-.11*(P.X-2700.);
-						Clearance = FMath::Max(Clearance,110.-Side*(P.Y-Trail));
+						Check(Pose.TransformPosition(FVector(Branches.VertexPosition(J))));
 					}
 				}
-				else if (Root.X < 2800.) { Clearance = 95.; }
+				else if (Tree)
+				{
+					// Cooked meshes can have no CPU vertex buffer. Reserve the
+					// bottom skirt, not the projected area of the upper canopy.
+					const double Radius = FMath::Min(235.,Bounds.GetExtent().Y*.82);
+					Check(FVector(Root.X,Root.Y-Side*Radius,Center.Z+105.));
+				}
+				else if (Bounds.Min.Z < Center.Z+217.)
+				{
+					for (double X=Bounds.Min.X; X<=Bounds.Max.X; X+=25.)
+					{
+						Check(FVector(X,Side>0 ? Bounds.Min.Y : Bounds.Max.Y,Bounds.Max.Z));
+					}
+				}
 				if (Clearance <= 0.) { continue; }
-				const FVector Shift(0.,Side*Clearance,0.);
+				const FVector Shift(0.,Side*(Clearance+6.),0.);
 				Pose.SetLocation(Root+Shift+FVector(0.,0.,OnTrail(Root+Shift).Z-OnTrail(Root).Z));
-				if (Group->UpdateInstanceTransform(I,Pose,true,true,true)) { ++Moved; }
+				if (Group->UpdateInstanceTransform(I,Pose,true,false,true)) { ++Moved; Changed = true; }
 			}
+			if (Changed) { Group->MarkRenderStateDirty(); }
 		}
 	}
-	UE_LOG(LogTemp,Display,TEXT("Blackwater: adjusted %d low crowns on the approach"),Moved);
+	UE_LOG(LogTemp,Display,TEXT("Blackwater: adjusted %d crowns and solid props along the trail"),Moved);
 }
 
 void FFellForest::GatherClouds(float Amount)
@@ -237,7 +278,6 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 		{
 			Draw = 0.f;
 			Hint = FText::GetEmpty();
-			PrepareVisitor();
 			UE_LOG(LogTemp, Display, TEXT("Blackwater: drawing flashlight"));
 		}
 	}
@@ -250,29 +290,44 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 			Knight.Pulse(.04f,.18f,.07f);
 		}
 	}
-	// The drooping fir over the previous bend must stay behind the
-	// player when the camera tilts down to the outstretched hand.
-	if (CanMove() && Here.X >= 2800. && !Knight.GetCharacterMovement()->IsFalling())
+	// Stop only at the narrow crest beyond the windfall. Drawing the light
+	// anywhere else on the path must never put a figure in its beam.
+	if (CanMove() && Here.X >= 5380. && !Knight.GetCharacterMovement()->IsFalling())
 	{
-		if (Here.X <= 2980. && FMath::Abs(Here.Y + 245.) <= 78. && (Draw < 0.f || Visitor.IsValid()))
+		if (Here.X <= 5540. && FMath::Abs(Here.Y - (135.-.36*(Here.X-5400.))) <= 94.)
 		{
-			// A sprint can reach the bend before the flashlight tutorial.
 			bAtBend = true;
-			Knight.StopJumping();
-			Knight.ConsumeMovementInputVector();
 			Knight.GetCharacterMovement()->StopMovementImmediately();
 		}
-		else if (Draw >= 1.4f && Visitor.IsValid()) { Hint = LOCTEXT("Trail", "Return to the bend in the trail"); }
+		else if (Draw >= 1.4f) { Hint = LOCTEXT("Trail", "Return to the bend in the trail"); }
 	}
-	if (bAtBend && Draw >= 1.4f && Encounter < 0.f && Visitor.IsValid()) { BeginApproach(); }
-	// The player may reach the bend before drawing the light, or approach it with the beam already on.
-	const float Quiet = Encounter >= 0.f ? 1.f :
-		FMath::SmoothStep(2410.f,2800.f,float(Here.X))*FMath::SmoothStep(.1f,1.4f,Draw);
-	Knight.Soundscape->StoryAmbience = .74f - .26f*Cover - .12f*Quiet;
-	if (Visitor && Encounter < 0.f)
+	// Keep mouse and stick look available throughout the off-screen steps.
+	if (bAtBend && Encounter < 0.f)
 	{
-		Visitor->Pose(Entry,Knight.GetPawnViewLocation(),Draw,0.f,0.f);
+		Knight.StopJumping();
+		Knight.ConsumeMovementInputVector();
 	}
+	if (bAtBend && Draw >= 1.4f && Encounter < 0.f)
+	{
+		if (Rustle < 0.f)
+		{
+			Rustle = 0.f;
+			FellJourneyAudio::At(Knight,TEXT("Twig"),Entry+FVector(196.,-155.,52.),.79f);
+			UE_LOG(LogTemp,Display,TEXT("Blackwater: first sound at %s after %.2fs with torch, visitor=%d"),
+				*Here.ToCompactString(),Draw,int32(Visitor.IsValid()));
+		}
+		const float Previous = Rustle;
+		Rustle += Dt;
+		if (Previous < .91f && Rustle >= .91f) { FellJourneyAudio::Steps(Knight,Entry+FVector(123.,-82.,8.),.26f,3); }
+		if (Previous < 2.24f && Rustle >= 2.24f) { FellJourneyAudio::Steps(Knight,Entry+FVector(52.,-26.,8.),.37f,1); }
+		if (Rustle >= 3.65f)
+		{
+			PrepareVisitor();
+			if (Visitor) { BeginApproach(); }
+		}
+	}
+	const float Quiet = FMath::SmoothStep(4800.f,5380.f,float(Here.X))*FMath::SmoothStep(.1f,1.4f,Draw);
+	Knight.Soundscape->StoryAmbience = .74f - .26f*Cover - .12f*Quiet;
 	if (Encounter >= 0.f)
 	{
 		Approach(Pad, Dt);
@@ -312,6 +367,7 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 		FMinimalViewInfo View;
 		Knight.CalcCamera(0,View);
 		const FTransform Eye(View.Rotation,View.Location);
+		UpdateGrip(Dt);
 		UpdateTorch(Eye);
 		if (Visitor && Encounter >= Manifest) { CarryCube(Eye); }
 	}
@@ -325,16 +381,46 @@ float FFellForest::LightPower() const
 	return FMath::SmoothStep(1.05f,1.12f,Draw)*(1.f - FMath::SmoothStep(0.f,.74f,Take));
 }
 
+void FFellForest::UpdateGrip(float Dt)
+{
+	// The head already rides the footfalls. Let the loaded wrist lag behind
+	// the same pair of strides, including turns and the last step to rest.
+	const auto& Head = Knight.Head;
+	const FRotator Aim = Knight.GetControlRotation();
+	const FRotator Rate = (Aim-LastAim).GetNormalized()*(1./FMath::Max(.008f,Dt));
+	LastAim = Aim;
+	const double Phase = Head.Steps*UE_DOUBLE_PI;
+	const double Walk = FMath::Min(1.32,Head.Gait);
+	const double Side = Walk*FMath::Sin(Phase-.4);
+	const double Land = Walk*FMath::Cos(2.*Phase-.24);
+	const double Breath = FMath::Sin(2.01*Draw)*(.34-.16*Walk);
+	const double Turn = FMath::Clamp(Rate.Yaw/132.,-1.,1.);
+	const double Nod = FMath::Clamp(Rate.Pitch/106.,-1.,1.);
+	const double Gain = FMath::SmoothStep(.8f,1.4f,Draw)*(1.-FMath::SmoothStep(0.f,.49f,Take));
+	const FVector Offset(.76*Land-.44*Side,1.84*Side-1.34*Turn,Breath-1.62*Land-.88*Nod);
+	const FVector Angles(Breath-2.15*Land-1.56*Nod,1.13*Side-2.08*Turn,-1.84*Side-.62*Turn);
+	auto Settle = [Dt,Gain](FVector& Value,FVector& Velocity,FVector Goal,double Frequency)
+	{
+		Goal *= Gain;
+		const FVector Gap = Value-Goal;
+		const FVector Spring = Velocity+Frequency*Gap;
+		const double Decay = FMath::Exp(-Frequency*Dt);
+		Value = Goal+(Gap+Spring*Dt)*Decay;
+		Velocity = (Velocity-Spring*(Frequency*Dt))*Decay;
+	};
+	Settle(GripOffset,GripSpeed,Offset,21.);
+	Settle(Swing,SwingSpeed,Angles,18.);
+}
+
 void FFellForest::UpdateTorch(const FTransform& Eye)
 {
 	const float Flinch = FMath::Clamp(Encounter - Fright,0.f,.8f);
 	const float Frame = FMath::Min(Draw,1.4f) + Flinch;
 	FTransform Hand = Car.Pose(TEXT("Flashlight"),Frame);
-	const double Sway = FMath::Sin(Draw*2.6) * .26;
 	const double Lower = FMath::SmoothStep(.01f,.96f,Take);
-	Hand.AddToTranslation(FVector(0.,Sway,-Lower*12.+.67*Sway));
+	Hand.AddToTranslation(GripOffset+FVector(0.,0.,-Lower*12.));
 	const double AimWeight = FMath::SmoothStep(.56f,1.23f,Draw);
-	Hand.SetRotation(FRotator(Sway - Lower*28. + 2.8*AimWeight,-.72*Sway - 3.6*AimWeight,0.).Quaternion()*Hand.GetRotation());
+	Hand.SetRotation(FRotator(Swing.X - Lower*28. + 2.8*AimWeight,Swing.Y - 3.6*AimWeight,Swing.Z).Quaternion()*Hand.GetRotation());
 	// Lift away from the belt in body space before taking over with the
 	// eye-relative pose. Looking down should not move the holster.
 	const float Lift = FMath::SmoothStep(0.f,.63f,Draw);
@@ -354,13 +440,25 @@ void FFellForest::UpdateTorch(const FTransform& Eye)
 	const float Power = LightPower();
 	const float Range = Visitor ? float(FVector::Dist2D(Lens,Visitor->Transform().GetLocation())) : 1000.f;
 	Beam->SetWorldLocationAndRotation(Lens,WorldHand.GetRotation());
+#if !UE_BUILD_SHIPPING
+	if (CanMove() && Draw >= 1.4f && Flashlight.IsValid())
+	{
+		GripRange += GripOffset;
+		const FVector Tip = Flashlight->GetComponentTransform().TransformPosition(FVector(14.,0.,0.));
+		LensError = FMath::Max(LensError,FVector::Distance(Beam->GetComponentLocation(),Tip));
+	}
+#endif
 	// Keep the first glimpse in silhouette. The beam picks out the
 	// face only after the Hollow crosses the bank into the clearing.
 	const float Reveal = FMath::SmoothStep(WalkStart-.45f,WalkStart+3.6f,Encounter);
-	Beam->SetAttenuationRadius(FMath::Lerp(442.f,1780.f,Reveal));
+	const float Hike = 1.f-FMath::SmoothStep(4680.f,5340.f,float(Knight.GetActorLocation().X));
+	Beam->SetAttenuationRadius(FMath::Lerp(438.f+672.f*Hike,1780.f,Reveal));
 	Beam->SetIntensity(Power*FMath::Lerp(3.3f,208.f,FMath::SmoothStep(88.f,610.f,Range)));
-	Rim->SetWorldLocation(FMath::Lerp(Entry+FVector(87.,83.,193.),FVector(3230.,-102.,238.),double(Reveal)));
-	Rim->SetIntensity((7.f+8.f*Reveal)*Power);
+	if (Visitor)
+	{
+		Rim->SetWorldLocation(Visitor->Transform().GetLocation()+FVector(87.,106.,185.));
+		Rim->SetIntensity((7.f+8.f*Reveal)*Power*FMath::SmoothStep(.35f,2.63f,Encounter));
+	}
 	// Let the bounce rake the leather at the wrist. The exposed fingertips
 	// remain farther from the source than the dark cuff.
 	Spill->SetWorldLocation(WorldHand.TransformPosition(FVector(-21.,-8.,1.)));
@@ -381,11 +479,8 @@ FVector FFellForest::OnTrail(FVector Position) const
 
 void FFellForest::PrepareVisitor()
 {
-	// Give the figure a physical position in the bracken before the player
-	// can sweep the flashlight across the bend.
-	Entry = OnTrail(FVector(3440., -347., 0.));
 	Visitor = MakeShared<FFellForestHollow>();
-	if (!Visitor->Create(Knight,Entry))
+	if (!Visitor->Create(Knight,Entry,Terrain.Get()))
 	{
 		UE_LOG(LogTemp, Error, TEXT("Blackwater: cannot bind the Hollow to its idle and stalk clips"));
 		Visitor.Reset();
@@ -397,14 +492,49 @@ void FFellForest::PrepareVisitor()
 void FFellForest::BeginApproach()
 {
 	const FVector Here = Knight.GetActorLocation();
-	const FVector Path = (FVector(3180.,-249.,0.) - Here).GetSafeNormal2D();
+	Bend = OnTrail(FVector(5840.,-40.,330.));
+	const FVector Path = (Bend-Here).GetSafeNormal2D();
 	// The Hollow's long arms put the offered cube 129 cm ahead of its root.
 	Mark = OnTrail(Here + Path*184.);
+	// Quadratic arc length from the chord and control polygon. The
+	// measured stride is adjusted for where the player stopped.
+	const double Chord = FVector::Dist2D(Entry,Mark);
+	const double Polygon = FVector::Dist2D(Entry,Bend)+FVector::Dist2D(Bend,Mark);
+	Visitor->SetWalkLength((2.*Chord+Polygon)/3.);
+#if !UE_BUILD_SHIPPING
+	if (GripRange.IsValid)
+	{
+		UE_LOG(LogTemp,Display,TEXT("Blackwater: moving grip travel %s cm, peak lens error %.3f cm"),
+			*GripRange.GetSize().ToCompactString(),LensError);
+	}
+	FCollisionQueryParams Test(SCENE_QUERY_STAT(HollowRoute),false,&Knight);
+	if (Terrain.IsValid()) { Test.AddIgnoredComponent(Terrain.Get()); }
+	FVector Last = Entry+FVector(0.,0.,102.);
+	int32 Blocks = 0;
+	for (int32 I=1; I<=24; ++I)
+	{
+		const FVector Current = WalkPoint(I/24.)+FVector(0.,0.,102.);
+		FHitResult Hit;
+		if (Knight.GetWorld()->SweepSingleByChannel(Hit,Last,Current,FQuat::Identity,ECC_Pawn,
+			FCollisionShape::MakeCapsule(56.f,89.f),Test) && Blocks++ == 0)
+		{
+			UE_LOG(LogTemp,Warning,TEXT("Blackwater: obstruction %s at %s"),
+				*GetNameSafe(Hit.GetComponent()),*Hit.ImpactPoint.ToCompactString());
+		}
+		Last = Current;
+	}
+	UE_LOG(LogTemp,Display,TEXT("Blackwater: approach %.1f cm, blocked sweeps %d/24"),Chord,Blocks);
+#endif
 	Brush = MakeShared<FFellUnderbrush>(Knight);
 	Look = Knight.GetControlRotation().Quaternion();
 	Encounter = 0.f;
 	FellJourneyAudio::Play(Knight,TEXT("Dread"),.52f);
 	UE_LOG(LogTemp, Display, TEXT("Blackwater: visitor stepping from %s towards %s"), *Entry.ToCompactString(), *Mark.ToCompactString());
+}
+
+FVector FFellForest::WalkPoint(double Alpha) const
+{
+	return OnTrail(FMath::Lerp(FMath::Lerp(Entry,Bend,Alpha),FMath::Lerp(Bend,Mark,Alpha),Alpha));
 }
 
 FVector FFellForest::OnPalm() const
@@ -415,7 +545,7 @@ FVector FFellForest::OnPalm() const
 
 FVector FFellForest::FocusPoint() const
 {
-	if (!Visitor.IsValid()) { return FVector(2800.,-245.,76.); }
+	if (!Visitor.IsValid()) { return Entry; }
 	// Track the slow rise from all fours without copying every footfall
 	// and lateral swing of the creature's head into the player's camera.
 	const double Stand = FMath::SmoothStep(Arrive-.65f,Arrive,Encounter);
@@ -438,8 +568,7 @@ void FFellForest::Approach(APlayerController& Pad, float Dt)
 	// Ease into the measured walk, then come to rest as the hand rises.
 	const double Step = FMath::Clamp((double(Encounter)-WalkStart)/(Arrive-WalkStart),0.,1.);
 	const double Alpha = Step*Step*(3.-2.*Step);
-	const FVector Bend(3150.,-204.,FMath::Lerp(Entry.Z,Mark.Z,.5));
-	const FVector Feet = OnTrail(FMath::Lerp(FMath::Lerp(Entry,Bend,Alpha), FMath::Lerp(Bend,Mark,Alpha), Alpha));
+	const FVector Feet = WalkPoint(Alpha);
 	const float Walking = FMath::SmoothStep(WalkStart,WalkStart+.65f,Encounter)*(1.f-FMath::SmoothStep(Arrive-.65f,Arrive,Encounter));
 	const float Offer = FMath::SmoothStep(Raise,Offered,Encounter)*(1.f-FMath::SmoothStep(1.3f,2.2f,Take));
 	Visitor->Pose(Feet,Knight.GetPawnViewLocation(),Draw,Walking,Offer,Take < 0.f ? -1.f : Take+Dt);
@@ -452,8 +581,9 @@ void FFellForest::Approach(APlayerController& Pad, float Dt)
 		Brush->Tick(Feet,Visitor->Foot(TEXT("KnuckleL")),Visitor->Foot(TEXT("KnuckleR")),
 			Visitor->Foot(TEXT("ToeL")),Visitor->Foot(TEXT("ToeR")),Dt,Visitor->Cycle());
 	}
-	const FQuat Facing = (FocusPoint()-Knight.GetPawnViewLocation()).Rotation().Quaternion();
-	Pad.SetControlRotation(FQuat::Slerp(Look,Facing,FMath::SmoothStep(0.f,.83f,Encounter)).Rotator());
+	const FRotator Facing = (FocusPoint()-Knight.GetPawnViewLocation()).Rotation();
+	const FRotator From = Look.Rotator();
+	Pad.SetControlRotation(From+(Facing-From).GetNormalized()*FMath::SmoothStep(0.f,2.14f,Encounter));
 	if (PreviousEncounter < Offered && Encounter >= Offered)
 	{
 		UE_LOG(LogTemp,Display,TEXT("Blackwater: cube offered %.1f cm from the player's eye"),

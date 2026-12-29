@@ -30,6 +30,7 @@ public:
 	bool CanMove() const { return !bAtBend && Encounter < 0.f; }
 	const FText& Prompt() const { return Hint; }
 	bool WantsLight() const { return Crows >= 3.05f && Draw < 0.f; }
+	float RustleTime() const { return Rustle; }
 	bool OffersCube() const { return Encounter >= Offered && Take < 0.f; }
 	float CrowTime() const { return Crows; }
 	float EncounterTime() const { return Encounter; }
@@ -40,12 +41,13 @@ public:
 private:
 	static constexpr float WalkStart = 4.8f;
 	static constexpr float Fright = WalkStart + .7f;
-	static constexpr float Arrive = WalkStart + 6.9f;
+	static constexpr float Arrive = WalkStart + 7.6f;
 	static constexpr float Raise = Arrive + 2.45f;
 	static constexpr float Offered = Raise + 2.f;
 	static constexpr float Manifest = Raise + 1.22f;
 	void ClearBend();
 	void GatherClouds(float Amount);
+	void UpdateGrip(float Dt);
 	void UpdateTorch(const FTransform& Eye);
 	void PrepareVisitor();
 	void BeginApproach();
@@ -54,6 +56,7 @@ private:
 	void DrawStars(const FTransform& Eye, FVector Center);
 	float Pull() const;
 	FVector OnTrail(FVector Position) const;
+	FVector WalkPoint(double Alpha) const;
 	FVector OnPalm() const;
 
 	AFellwaterWalker& Knight;
@@ -75,7 +78,15 @@ private:
 	TArray<FTransform> Orbits;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Obsidian;
 	FText Hint;
-	FVector Entry, Mark, Transfer;
+	FVector Entry, Bend, Mark, Transfer;
+	FVector GripOffset = FVector::ZeroVector, GripSpeed = FVector::ZeroVector;
+	FVector Swing = FVector::ZeroVector, SwingSpeed = FVector::ZeroVector;
+	FRotator LastAim = FRotator::ZeroRotator;
+	float Rustle = -1.f;
+#if !UE_BUILD_SHIPPING
+	FBox GripRange = FBox(ForceInit);
+	double LensError = 0.;
+#endif
 	FQuat Look;
 	float SkyPower = 0.f, Crows = -1.f, Draw = -1.f, Encounter = -1.f, Take = -1.f;
 	bool bAtBend = false;

@@ -5,6 +5,7 @@
 #include "Animation/Skeleton.h"
 #include "BoneContainer.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
@@ -23,8 +24,9 @@ TSharedPtr<FStreamableHandle> FFellForest::PreloadVisitor()
 		FSoftObjectPath(HollowMesh),FSoftObjectPath(HollowIdle),FSoftObjectPath(HollowStalk)});
 }
 
-bool FFellForestHollow::Create(AActor& Owner, FVector Entry)
+bool FFellForestHollow::Create(AActor& Owner, FVector Entry, UStaticMeshComponent* Ground)
 {
+	Terrain = Ground;
 	auto* Skin = LoadObject<USkeletalMesh>(nullptr,HollowMesh);
 	Idle.Reset(LoadObject<UAnimSequence>(nullptr,HollowIdle));
 	Stalk.Reset(LoadObject<UAnimSequence>(nullptr,HollowStalk));
@@ -49,6 +51,24 @@ bool FFellForestHollow::Create(AActor& Owner, FVector Entry)
 		if (Parent >= 0) { Bind[I] *= Bind[Parent]; }
 	}
 	Joints = Bind;
+	// SK_Hollow's weight-bearing pads are behind the knuckles and ahead
+	// of the toe pivots. Express the measured skin offsets in bone space.
+	auto Support = [&](int32 Index, FName Pad, double Strike, FVector Offset)
+	{
+		auto& L = Legs[Index];
+		L.Pad = Rig.FindBoneIndex(Pad);
+		if (L.Pad < 0) { return false; }
+		L.End = Rig.GetParentIndex(L.Pad);
+		L.Hinge = Rig.GetParentIndex(L.End);
+		L.Upper = Rig.GetParentIndex(L.Hinge);
+		L.Strike = Strike;
+		L.Sole = Bind[L.Pad].GetRotation().UnrotateVector(Offset);
+		return true;
+	};
+	if (!Support(0,TEXT("KnuckleL"),0.,FVector(-2.5,3.5,-9.7)) ||
+		!Support(1,TEXT("KnuckleR"),.5,FVector(-2.5,-3.5,-9.7)) ||
+		!Support(2,TEXT("ToeL"),.75,FVector(10.3,.6,-4.4)) ||
+		!Support(3,TEXT("ToeR"),.25,FVector(10.3,-.6,-4.4))) { return false; }
 	// Derive the palm normal from the inward curl of the actual fingertips.
 	// Turn the hand across the frame so the open palm faces the camera.
 	const FVector Fingers = Bind[Knuckle].GetLocation()-Bind[Hand].GetLocation();
@@ -84,15 +104,26 @@ bool FFellForestHollow::Create(AActor& Owner, FVector Entry)
 	return true;
 }
 
+void FFellForestHollow::SetWalkLength(double Length)
+{
+	// Stalk advances 1.58 cm per frame at 60 fps. Finish a whole number
+	// of 72-frame cycles with the right fist free, as in Idle.
+	const int32 Cycles = FMath::Max(1,FMath::RoundToInt32(Length/113.8));
+	if (Length > 0.) { Stride = Length/Cycles; }
+}
+
 void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weight, float Offer, float Take)
 {
 	auto* Body = Mesh.Get();
 	if (!Body) { return; }
-	Distance += FVector::Dist2D(Feet,Base.GetLocation());
-	Base = FTransform((Eye-Feet).GetSafeNormal2D().Rotation(),Feet);
-	Body->SetWorldTransform(Base);
-	// In Stalk a planted knuckle travels 56.9 cm in 36 of 72 frames.
-	// Drive all four supports by distance through the bend.
+	const float Dt = LastClock < 0.f ? 0.f : FMath::Max(0.f,Clock-LastClock);
+	const FVector Travel = Feet-Base.GetLocation();
+	Distance += Travel.Size2D();
+	// Follow the trail tangent through the bend instead of strafing
+	// toward the eye. Keep the initial stance fixed while the player walks.
+	const FVector Facing = Distance == 0. && LastClock >= 0.f ? Base.GetRotation().GetAxisX() : (Eye-Feet).GetSafeNormal2D();
+	const FVector Heading = FMath::Lerp(Facing,Travel.GetSafeNormal2D(),.84*Weight);
+	Base = FTransform(Heading.Rotation(),Feet);
 	const double Phase = FMath::Frac(Cycle());
 	const FAnimExtractContext IdleTime(FMath::Fmod(double(Clock),double(Idle->GetPlayLength())));
 	const FAnimExtractContext StalkTime(Phase*Stalk->GetPlayLength());
@@ -108,9 +139,19 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 		const int32 Parent = Rig.GetParentIndex(I);
 		Joints[I] = Parent < 0 ? Local[I] : Local[I]*Joints[Parent];
 	}
+	PlantFeet(Dt);
+	LastClock = Clock;
+	Body->SetWorldTransform(Base);
+	for (const FSupport& L : Legs)
+	{
+		for (int32 I : { L.Upper, L.Hinge, L.End })
+		{
+			Local[I] = Joints[I].GetRelativeTransform(Joints[Rig.GetParentIndex(I)]);
+		}
+	}
 	if (Offer > 0.f)
 	{
-		RaiseHand(Offer,Eye.Z-Feet.Z,Take);
+		RaiseHand(Offer,Eye.Z-Base.GetLocation().Z,Take);
 		for (int32 I : { Arm, Elbow, Hand })
 		{
 			Local[I] = Joints[I].GetRelativeTransform(Joints[Rig.GetParentIndex(I)]);
@@ -130,6 +171,130 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 		Open(Thumb,ThumbAxis,-8.-24.*Free);
 	}
 	Body->RefreshBoneTransforms();
+	if (!bReported && Distance > 0. && Offer <= 0.f)
+	{
+		MeasureFooting();
+		if (Weight <= 0.f && Distance > Stride)
+		{
+			bReported = true;
+			UE_LOG(LogTemp,Display,TEXT("Blackwater: Hollow footing %.1f cm, stride %.2f cm, missed traces %d"),
+				Distance,Stride,Misses);
+			for (const FSupport& L : Legs)
+			{
+				UE_LOG(LogTemp,Display,TEXT("Blackwater: %s contacts %d samples %d max drift %.3f cm, pad error %.3f cm"),
+					*Rig.GetBoneName(L.Pad).ToString(),L.Contacts,L.Samples,L.Drift,L.Error);
+			}
+		}
+	}
+}
+
+void FFellForestHollow::PlantFeet(float DeltaTime)
+{
+	const FVector Root = Base.GetLocation();
+	const FVector Up(0.,0.,240.);
+	double Mean = 0., Ceiling = Root.Z + 35.;
+	for (FSupport& L : Legs)
+	{
+		// Touchdown markers in A_Hollow_Stalk are staggered by 18 frames.
+		// The planted portion remains level through frame 40 of each step.
+		const double Frame = 72.*FMath::Frac(1.+Cycle()-L.Strike);
+		const bool Loaded = Frame <= 40.;
+		if (Frame >= 49.) { L.bAnchored = false; }
+		const FVector Pad = Joints[L.Pad].TransformPosition(L.Sole);
+		FVector Floor = Base.TransformPosition(FVector(Pad.X,Pad.Y,0.));
+		FQuat Rotation = Base.GetRotation()*Joints[L.End].GetRotation();
+		if (!Loaded || !L.bAnchored)
+		{
+			FHitResult Hit;
+			if (Terrain.IsValid() && Terrain->LineTraceComponent(Hit,Floor+Up,Floor-Up,FCollisionQueryParams::DefaultQueryParam))
+			{
+				Floor = Hit.ImpactPoint;
+				const FQuat Tilt = FQuat::FindBetweenNormals(FVector::UpVector,Hit.ImpactNormal);
+				Rotation = FQuat::Slerp(FQuat::Identity,Tilt,1.-FMath::SmoothStep(0.,13.,Pad.Z))*Rotation;
+			}
+			else { ++Misses; }
+			if (Loaded)
+			{
+				L.Anchor = Floor;
+				L.PlantRotation = Rotation;
+				L.bAnchored = true;
+			}
+		}
+		if (L.bAnchored)
+		{
+			const double Unload = FMath::SmoothStep(40.,49.,Frame);
+			Floor = FMath::Lerp(L.Anchor,Floor,Unload);
+			Rotation = FQuat::Slerp(L.PlantRotation,Rotation,Unload);
+		}
+		if (Loaded && !L.bLoaded) { ++L.Contacts; }
+		L.bLoaded = Loaded;
+		Mean += .25*Floor.Z;
+		// Preserve the recorded lift arc over the new ground contour. The
+		// skin pad, not the ankle or wrist joint, stays pinned in world space.
+		if (!Loaded) { Floor.Z += FMath::Max(0.,Pad.Z); }
+		const FVector Lever = Joints[L.End].InverseTransformPosition(Pad);
+		L.Goal = Floor - Rotation.RotateVector(Lever);
+		L.Rotation = Base.GetRotation().Inverse()*Rotation;
+
+		// Lower the body when a downhill support would otherwise exceed
+		// the limb's reach. Reserve a little flex to avoid straight elbows.
+		const FVector Socket = Joints[L.Upper].GetLocation();
+		const FVector Joint = Joints[L.Hinge].GetLocation();
+		const double Reach = FVector::Dist(Socket,Joint) + FVector::Dist(Joint,Joints[L.End].GetLocation()) - 1.5;
+		const double SpanSq = FVector::DistSquared2D(Base.TransformPosition(Socket),L.Goal);
+		Ceiling = FMath::Min(Ceiling,L.Goal.Z - Socket.Z + FMath::Sqrt(FMath::Max(0.,Reach*Reach-SpanSq)));
+	}
+	// Follow the four ground samples with the original shoulder and hip
+	// compression intact. A single terrain triangle should not jerk the spine.
+	const double Height = FMath::Min(FMath::Lerp(Root.Z,Mean,.72),Ceiling);
+	RootHeight = LastClock < 0.f ? Height : FMath::Min(Ceiling,
+		FMath::Lerp(RootHeight,Height,1.-FMath::Exp(-16.*DeltaTime)));
+	Base.SetLocation(FVector(Root.X,Root.Y,RootHeight));
+	for (const FSupport& L : Legs)
+	{
+		const FVector Pole = Joints[L.Hinge].GetLocation()-Joints[L.Upper].GetLocation();
+		BendLimb(L.Upper,L.Hinge,L.End,Base.InverseTransformPosition(L.Goal),Pole);
+		Joints[L.End].SetRotation(L.Rotation);
+	}
+}
+
+void FFellForestHollow::MeasureFooting()
+{
+	// Read the evaluated mesh, independent of the solver's target positions.
+	for (FSupport& L : Legs)
+	{
+		if (L.bLoaded)
+		{
+			const FVector World = Mesh->GetBoneTransform(L.Pad).TransformPosition(L.Sole);
+			if (L.MeasuredContact != L.Contacts)
+			{
+				L.First = World;
+				L.MeasuredContact = L.Contacts;
+			}
+			++L.Samples;
+			L.Drift = FMath::Max(L.Drift,FVector::Dist2D(World,L.First));
+			L.Error = FMath::Max(L.Error,FVector::Dist(World,L.Anchor));
+		}
+	}
+}
+
+void FFellForestHollow::BendLimb(int32 Start, int32 Mid, int32 End, FVector Target, FVector Pole)
+{
+	const FVector Socket = Joints[Start].GetLocation();
+	const FVector Upper = Joints[Mid].GetLocation()-Socket;
+	const FVector Lower = Joints[End].GetLocation()-Joints[Mid].GetLocation();
+	const FVector Goal = Target-Socket;
+	const FVector Axis = Goal.GetSafeNormal();
+	const double A = Upper.Size(), B = Lower.Size();
+	const double Span = FMath::Clamp(Goal.Size(),FMath::Abs(A-B)+.01,A+B-.01);
+	const double Along = (A*A - B*B + Span*Span)/(2.*Span);
+	const FVector Bend = FVector::VectorPlaneProject(Pole,Axis).GetSafeNormal();
+	const FVector Pivot = Socket + Axis*Along + Bend*FMath::Sqrt(FMath::Max(0.,A*A-Along*Along));
+	const FVector Tip = Socket + Axis*Span;
+	Joints[Start].SetRotation(FQuat::FindBetweenVectors(Upper,Pivot-Socket)*Joints[Start].GetRotation());
+	Joints[Mid].SetRotation(FQuat::FindBetweenVectors(Lower,Tip-Pivot)*Joints[Mid].GetRotation());
+	Joints[Mid].SetLocation(Pivot);
+	Joints[End].SetLocation(Tip);
 }
 
 void FFellForestHollow::RaiseHand(double Lift, double EyeHeight, float Take)
@@ -138,7 +303,6 @@ void FFellForestHollow::RaiseHand(double Lift, double EyeHeight, float Take)
 	// then the wrist turns over and extends towards the player's hand.
 	const FVector Shoulder = Joints[Arm].GetLocation();
 	const FVector Upper = Joints[Elbow].GetLocation()-Shoulder;
-	const FVector Lower = Joints[Hand].GetLocation()-Joints[Elbow].GetLocation();
 	const FVector Start = Joints[Hand].GetLocation();
 	const double Reach = FMath::SmoothStep(.22,1.,Lift);
 	const double Height = FMath::Clamp(EyeHeight-45.,103.,137.);
@@ -147,19 +311,8 @@ void FFellForestHollow::RaiseHand(double Lift, double EyeHeight, float Take)
 	// cube. Lower the wrist only after the player supports its weight.
 	const double Release = FMath::SmoothStep(.7f,1.16f,Take);
 	const FVector Gift = FVector(111.-13.*Release,18.,Height-8.*Release) - ExchangeSlide(Take);
-	const FVector Goal = FMath::Lerp(Gather,Gift,Reach)-Shoulder;
-	const FVector Axis = Goal.GetSafeNormal();
-	const double A = Upper.Size(), B = Lower.Size();
-	const double Span = FMath::Clamp(Goal.Size(),FMath::Abs(A-B)+.01,A+B-.01);
-	const double Along = (A*A - B*B + Span*Span)/(2.*Span);
 	const FVector Pole = FMath::Lerp(Upper.GetSafeNormal(),FVector(-.38,.88,-.97),FMath::SmoothStep(0.,.55,Lift));
-	const FVector Bend = FVector::VectorPlaneProject(Pole,Axis).GetSafeNormal();
-	const FVector Pivot = Shoulder + Axis*Along + Bend*FMath::Sqrt(FMath::Max(0.,A*A-Along*Along));
-	const FVector Wrist = Shoulder + Axis*Span;
-	Joints[Arm].SetRotation(FQuat::FindBetweenVectors(Upper,Pivot-Shoulder)*Joints[Arm].GetRotation());
-	Joints[Elbow].SetRotation(FQuat::FindBetweenVectors(Lower,Wrist-Pivot)*Joints[Elbow].GetRotation());
-	Joints[Elbow].SetLocation(Pivot);
-	Joints[Hand].SetLocation(Wrist);
+	BendLimb(Arm,Elbow,Hand,FMath::Lerp(Gather,Gift,Reach),Pole);
 	Joints[Hand].SetRotation(FQuat::Slerp(Joints[Hand].GetRotation(),OpenHand,FMath::SmoothStep(.03,.63,Lift)));
 }
 

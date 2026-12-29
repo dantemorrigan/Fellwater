@@ -485,10 +485,11 @@ shoulder. The driver glances over as the engine sound recedes. Steering
 remains live. The drive, exit and forest path all take place in one map.
 You can walk around the parked car before heading into the wood. When the
 crows take flight and the path darkens, draw the flashlight from your
-belt. Follow the bend to the Hollow. Listen for twigs snapping
-and footfalls in the brush. A silhouette waits beneath the trees,
-approaches on all fours, then pauses before offering a cube. Take it
-from the Hollow's palm to wake as the knight in Fellwater Valley.
+belt. You can sweep the beam anywhere as you walk past the fallen fir
+and climb the last bend. At the crest, listen for twigs snapping and
+footfalls in the brush. Look around to find their source. A silhouette
+slowly emerges, approaches on all fours and pauses before offering a
+cube. Take it from the Hollow's palm to wake as the knight in Fellwater Valley.
 
 Walk through the meadow until the storm breaks. Follow the smoke at the
 stream. Walk down the lip of the crater and take the black mirror cube.
@@ -692,7 +693,10 @@ the boundary. The original [Blackwater survey](Tools/blackwater_survey.py)
 remains available for exploration. Green Forest loads a low-detail spruce
 belt over the ridge. At entry it fills gaps between existing instances,
 avoids the pull-off and stag, and staggers the distant cutoffs in the fog.
-Use
+Two extra instance groups cover the rising ground on both sides of the
+highway. They use shorter spruce and full fir silhouettes without collision
+or shadow casting. The pull-off reuses the verge meshes around its edges,
+leaving the car, landing and trail clear. Use
 [the editor script](Tools/green_forest.py) for the map, road materials
 and roadside instance groups. Keep the trail opening clear of the
 body, the driver and the fully open door. The [road signs](Tools/road_signs.py)
@@ -706,8 +710,20 @@ sedan approaches. The trees, grass and bushes retain their existing wind
 materials. During the handoff, the Hollow drives the local foliage contact
 field with the position of its body, knuckles and toes.
 
+The flashlight and its light share a single transform at the lens.
+Travel after collision advances the step cycle. The wrist follows the
+stride and look direction with a damped spring. The Hollow stays out of
+the scene until the walker reaches the crest and the first sounds play.
+Its approach uses the distance travelled to sample the stalk animation.
+The four support points use terrain traces and hold their world positions
+through the loaded portion of the step. These adjustments apply only to
+the Green Forest performance.
+
 The [Blender scene and export notes](ArtSource/Drive/README.md) cover
-the vehicle, opening door, hand positions and camera tracks. The driver
+the vehicle, opening door, hand positions and camera tracks. In game,
+the sedan uses subdued paint swatches, a 4K wear mask and roughness
+variation across the enamel and trim. The closed door shares the body's
+projection so the dust follows the wheel arches. The driver
 on foot uses [a separate walking rig](ArtSource/Walker/README.md). See the
 [crow source](ArtSource/Forest/README.md), [audio credits](ArtSource/Audio/Journey/SOURCES.md)
 and [gate export](ArtSource/Epilogue/export_gate.py). Keep the cooked
@@ -738,12 +754,18 @@ log for any recovery moves before judging route coverage.
 Add `-JourneyChanges` to that review to check the drive, handoff and
 Valley arrival, then skip directly to the Blackspire approach. This
 development shortcut saves to `Saved/Screenshots/JourneyChanges` and
-omits the meadow, chapel and village walk.
+omits the meadow, chapel and village walk. For a shorter forest check,
+use `-JourneyReview -TrailReview -ExitAfterReview`. This Development
+review samples separate drive segments, stops at the parking bay, then
+walks the entire trail and exits in the Valley. See the frames in
+`Saved/Screenshots/TrailReview` and the support measurements in the log.
+Add `-SkipBanks` to go from the stag directly to the parked car.
 
-The December 29 drive averaged 65.3 FPS at 1600 x 900 in the editor
-game with screenshots enabled. Visible mirrors averaged 33.1 to 34.7
-updates per second with occasional gaps up to 400 ms. The final view
-of the stag is partly obscured by the bonnet. Glove detail is difficult
+Before the extra slope planting, the December 29 drive averaged
+65.3 FPS at 1600 x 900 in the editor game with screenshots enabled. Visible mirrors
+averaged 33.1 to 34.7 updates per second with occasional gaps up to
+400 ms. In the later forest check the stag cleared the mirror, with
+partial bonnet occlusion just before passing. Glove detail is difficult
 to see in the darkest flashlight and gate shots. See the [route checks](ROADMAP.md#verification-and-remaining-checks)
 for coverage and test limits.
 

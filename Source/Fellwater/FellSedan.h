@@ -20,6 +20,8 @@ public:
 	void OnFoot(float Dt,float LightPower);
 #if !UE_BUILD_SHIPPING
 	float PassingTime() const { return float(Passing); }
+	void ReviewStation(double Time);
+	double ReviewClock() const { return Clock; }
 	void ReviewLook(double Yaw) { LookYaw = Yaw; }
 #endif
 	float PromptAlpha() const { return HintAlpha; }

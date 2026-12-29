@@ -544,6 +544,8 @@ def roadside_mesh(name,rough,metal):
     mat = graph('M_Road'+name)
     mat.set_editor_property('two_sided',True)
     u.MaterialEditingLibrary.set_base_material_usage(mat,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES,True)
+    if name == 'Deer':
+        u.MaterialEditingLibrary.set_base_material_usage(mat,u.MaterialUsage.MATUSAGE_NANITE,True)
     color = custom(mat,'Worn print','return pow(saturate(Print.rgb),2.2);',
                    dict(Print=node(mat,'VertexColor',-790,-110)),-510,-130)
     outputs = {props.MP_BASE_COLOR:color,props.MP_METALLIC:node(mat,'Constant',-490,50,r=metal),

@@ -147,13 +147,40 @@ bool FFellSedan::LoadCar()
 				Name == TEXT("Rubber") || Name == TEXT("Steer") || Tyre;
 			if (Panel)
 			{
+				// The first sample follows the indices. Project the closed door and
+				// its trim in the same centimetre coordinates as the fixed panels.
+				FVector3f Origin;
+				FMemory::Memcpy(&Origin,Bytes.GetData()+In.Tell(),sizeof(Origin));
+				const bool Hinged = Name == TEXT("Door") || Name == TEXT("ChromeDoor");
+				const bool Trim = Text.StartsWith(TEXT("Chrome"));
+				const bool Steering = Name == TEXT("Steer");
 				for (auto& Point : Section.ProcVertexBuffer)
 				{
-					const FVector P = Point.Position;
-					const double Arch = 1.-FMath::SmoothStep(31.,66.,FMath::Abs(FMath::Abs(P.X)-Drive::Axle));
+					const FVector P = Point.Position+FVector(Origin);
+					if (Hinged)
+					{
+						const FVector N = Point.Normal.GetAbs();
+						Point.UV1 = FVector2D(N.X > N.Y && N.X > N.Z ? P.Y : P.X,N.Z > N.X && N.Z > N.Y ? P.Y : P.Z)/34.;
+					}
+					const double Behind = (P.X < 0. ? -Drive::Axle : Drive::Axle)-P.X;
+					const double Arch = 1.-FMath::SmoothStep(31.,66.,FMath::Abs(Behind));
 					const double Sill = 1.-FMath::SmoothStep(19.,68.+22.*Arch,P.Z);
-					const double Spray = Tyre ? .78 : (Name == TEXT("Steer") ? 0. : Sill);
-					Point.UV2 = FVector2D(Spray,Name == TEXT("Steer") ? .5 : 1.);
+					Point.UV2 = FVector2D(Tyre ? .78 : (Steering ? 0. : Sill),Steering ? .5 : 1.);
+
+					// Match the enamel swatches, leaving lenses, dials and plates intact.
+					const bool Nickel = (Tyre || (Trim && (FMath::Abs(P.X)>178. || FMath::Abs(P.Y)>76. || P.Z>131.))) && Point.UV0.Y>.70;
+					if (Point.Color == FColor(216,94,25)) { Point.Color = FColor(203,94,36); }
+					else if (Point.Color == FColor(249,113,38)) { Point.Color = FColor(231,111,49); }
+					else if (Point.Color == FColor(250,233,201)) { Point.Color = FColor(235,220,194); }
+					else if (!Nickel) { continue; }
+
+					// M_Saloon adds the fine scratches from T_SaloonWear. Vary their
+					// strength across each panel and carry wheel spray aft of the arch.
+					const double Patch = .5+.5*FMath::PerlinNoise3D(P/43.);
+					const double Wake = FMath::SmoothStep(9.,38.,Behind)*(1.-FMath::SmoothStep(38.,102.,Behind));
+					const double Dust = Tyre ? .78 : .035+Sill*(.70+.18*Patch+.17*Wake);
+					Point.UV2 = FVector2D(FMath::Min(1.,Dust),.58+.38*Patch+.22*Dust);
+					Point.UV0.X += (Nickel ? .008 : .017)+.033*Patch+.034*Dust;
 				}
 			}
 			if (Text.StartsWith(TEXT("Mirror")))
@@ -428,6 +455,21 @@ double FFellSedan::StationAt(double Along) const
 	return 25.*(I-1+Blend)-800.;
 }
 
+#if !UE_BUILD_SHIPPING
+void FFellSedan::ReviewStation(double Time)
+{
+	// Sample widely separated cuts of the road without fast-forwarding
+	// the suspension, traffic sounds or the whole 90-second drive.
+	Clock = Time;
+	Travelled = Drive::Travel(Clock,Passing);
+	Distance = StationAt(StartArc+Travelled);
+	Speed = Drive::Pace(Clock,Passing);
+	Lane = {Time >= Drive::Trip ? Drive::Park : 182.,0.};
+	Heave = {RoadPoint(Distance,Lane.Position).Z,0.};
+	UE_LOG(LogTemp,Display,TEXT("Highway: review station %.2fs, %.1fm"),Clock,Travelled*.01);
+}
+#endif
+
 void FFellSedan::Advance(double Dt,double Steer)
 {
 	using namespace Drive;
@@ -549,12 +591,15 @@ void FFellSedan::Camera(FMinimalViewInfo& View) const
 	{
 		// A slight lean brings the verge above the bonnet. The forward
 		// distance has a soft floor so the head never whips backwards.
-		View.Location += Body.TransformVector(FVector(10.,7.,11.))*Glance;
+		const double Lean = FMath::SmoothStep(-3.85,-1.62,Clock-Passing);
+		// Look right from the driver's side of the mirror. A sideways
+		// lean under its rim would hide the stag as the car draws level.
+		View.Location += Body.TransformVector(FVector(10.+10.*Lean,2.-2.*Lean,11.+2.*Lean))*Glance;
 		FVector Target = Body.InverseTransformVector(Stag.GetValue()-View.Location);
-		Target.X = 395.+.5*((Target.X-395.)+FMath::Sqrt(FMath::Square(Target.X-395.)+48000.));
+		Target.X = 344.+.5*((Target.X-344.)+FMath::Sqrt(FMath::Square(Target.X-344.)+48000.));
 		const FRotator Aim = Target.Rotation();
-		View.Rotation.Yaw += Glance*FMath::Clamp(Aim.Yaw,0.,30.);
-		View.Rotation.Pitch += Glance*FMath::Clamp(Aim.Pitch+3.,-10.,0.);
+		View.Rotation.Yaw += Glance*FMath::Clamp(Aim.Yaw,0.,34.);
+		View.Rotation.Pitch += Glance*FMath::Clamp(Aim.Pitch+1.85,-12.5,0.);
 		View.FOV -= 27.f*float(Glance);
 	}
 	View.PostProcessSettings.bOverride_VignetteIntensity = true;

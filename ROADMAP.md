@@ -90,6 +90,8 @@ from the meadow to the encounter in Moonfall.
   interpretations. Keep the driver, key, door and gauge actions editable.
 - [x] Add a dedicated 4K finish mask, road spray on sills and wheel
   arches, scratched trim, a brushed metal finish and leather pores.
+  Soften the orange and cream, align the door finish and vary the
+  roughness and dirt behind each wheel.
 - [x] Match all 575 shared road and path vertices and blend damp litter
   in world space. Carry the far spruce belt to the ridge opposite the bay.
 - [x] Survey the damp road with camber, local bumps and shallow depressions.
@@ -101,6 +103,8 @@ from the meadow to the encounter in Moonfall.
 - [x] Extend the verges with staggered belts of trees, brush, gravel,
   leaves, old stumps, occasional litter and three roadside signs. Reserve
   the pull-off, door swing and landing before placing the undergrowth.
+  Add low spruce and taller firs across the slopes beyond the first belt.
+  Return clumps of grass, leaves, gravel, twigs and litter to the bay edges.
 - [x] Place the stag beyond the deer crossing sign. Follow the shoulder
   with a short glance and duck the engine under a single original cue.
 - [x] Keep the driver, car, road, trail and creature on GreenForest.
@@ -162,10 +166,14 @@ from the meadow to the encounter in Moonfall.
   crows suddenly takes flight and startles them. Clouds gather
   overhead until the trail goes dark. Show the flashlight prompt. On input,
   the protagonist draws the light from their belt and aims it down the path.
+  Tie the grip and beam to the walk cycle and turns, retain free look and
+  postpone the encounter until the last bend, about 54 m along the trail.
 - [x] **The handoff.** The Hollow crawls out of the undergrowth
-  into the beam. Hold its silhouette for 4.8 seconds, approach for 6.9,
-  pause for 2.45 and turn the open palm up over two seconds. Keep the
-  hand extended until the player acts. The player hears their own
+  into the beam. Start with 3.65 seconds of spatial sound alone. Fade in
+  the rim light during a 4.8-second hold, then approach for 7.6 seconds,
+  matching five stalk cycles to the slope with four planted contacts.
+  At close range, pause for 2.45 seconds and turn the open palm up over
+  two seconds. Keep the hand extended until the player acts. The player hears their own
   pounding heartbeat and short, ragged breaths. Add a brief recoil
   to the camera and the light. The protagonist shifts their weight back, carrying the
   shoulders and flashlight with them so the flinch reads in first person.
@@ -219,7 +227,34 @@ from the meadow to the encounter in Moonfall.
   forward input, both palms braced, the bar lifted at 1.58 s and
   the leaves moved roughly 2.1 degrees. All RGB channels were zero
   in the cut frame at the end of the push. The end card followed.
-- [ ] Check the last seconds of the stag pass, dark gloves under the
+- [x] `TrailReview` sampled both windows at the two reported banks.
+  The slope pass added 7,795 young spruce and 1,004 taller firs. Of the
+  20 × 10 m cells with ground hits, 320 of 320 west and 315 of 316 east
+  received new trees. This measures planting, not visibility per pixel.
+  The first walk exposed a conflict with the dynamic leaf contact pool.
+  The bay now extends only the baked, static verge groups.
+- [x] The corrected pass (`TrailResume.log`, `-SkipBanks`) visited the
+  stag and parking bay directly. The mirror stayed clear of the animal.
+  Three samples from 3.74 to 1.82 seconds before passing show the full
+  silhouette. The bonnet covers part of it at 1.28 seconds. The stag
+  material now has Nanite usage saved on the asset.
+- [x] The same retry walked from the driver's door, around the boot
+  and past the fallen fir. Near 50.1 m it stopped, looked around and
+  lit the bank before the trigger. There was no Hollow or shadow there.
+  The first twig sounded at 53.81 m, 20.34 seconds after drawing the
+  light, with no visitor mesh. The two off-screen steps preceded the
+  mesh by 2.74 and 1.41 seconds. The moving grip covered 3.42 cm
+  laterally and 2.70 cm vertically. Beam origin and lens agreed within
+  0.001 cm.
+- [x] All 24 body sweeps cleared the 5.90 m approach. The Hollow
+  completed five cycles and 20 footfalls without missing the terrain.
+  The largest measured horizontal drift during a planted interval was
+  0.001 cm at the tracked skin contact points. This measurement excludes
+  the swing and release phases. The player received the prompt after
+  16.85 seconds of the performance and took the cube at 17.97 seconds
+  via simulated pad input. The Valley loaded and the game closed normally.
+  No other chapters were repeated in this check.
+- [ ] Assess the last seconds of the stag pass, dark gloves under the
   flashlight and the readability of both gauntlets at Blackspire.
   Confirm breeze detail in motion and look for occasional tree transitions
   outside the sampled views. Review the stock hand take separately before
