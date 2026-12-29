@@ -39,7 +39,6 @@ public:
 	void ResetView();
 	void SetStoryWeapon(bool bAcquired);
 	double CastingBlend() const;
-	double ReadyView() const { return FMath::SmoothStep(.68, 1., Draw) * (1. - CastingBlend()); }
 	double SpeedLimit() const;
 	double TurnScale() const;
 	FRotator CameraMotion() const;

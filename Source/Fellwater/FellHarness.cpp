@@ -357,8 +357,12 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 	const double StandingRest = AtEase * (1. - Walk);
 
 	// One step is the interval between successive footfalls, shared with the camera.
-	const double StepLength = 58.0 + Walk * 32.0 + Run * 65.0;
-	const double Contact = 0.89 - Run * 0.39;
+	const double Lateral = FMath::Square(Direction.Y);
+	const double Step = StepLength(Walk, Run, Lateral);
+	const double Contact = FMath::Lerp(.89 - Run * .39, .63 - Run * .23, Lateral);
+	// Leave space for the trailing boot to move inwards. Clipping a
+	// forward stride at the midline drags it along with the capsule.
+	const double StanceWidth = FMath::Max(16. - 3. * StandingRest, 8. + .5 * FMath::Abs(Direction.Y) * Step * Contact * Walk);
 	FVector Ankles[2];
 	double ToePitch[2];
 	double PelvisDrop = 1.25 + Walk * (3.9 + 1.3 * FMath::Cos(Phase * 2.0));
@@ -374,8 +378,8 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 		const FVector RestFoot = Rest[Side.Leg.End].GetLocation();
 		// Bring the feet back under the hips when the sword is on the belt.
 		const double Stance = FMath::Lerp(2. - Sign * 11., -TorsoSetback + 8. - Sign * 4., AtEase);
-		FVector Foot(FMath::Lerp(Stance, -TorsoSetback + 8., Walk), Sign * (16. - 3. * StandingRest), RestFoot.Z);
-		Foot += Direction * (Forward * StepLength * Contact * Walk);
+		FVector Foot(FMath::Lerp(Stance, -TorsoSetback + 8., Walk), Sign * StanceWidth, RestFoot.Z);
+		Foot += Direction * (Forward * Step * Contact * Walk);
 		Foot.Y = Sign * FMath::Max(7.5, Sign * Foot.Y);
 		Foot = FMath::Lerp(Foot, FVector(-TorsoSetback + Sign * 13.0, Sign * 15.0, RestFoot.Z + 12.0 - Sign * 4.0), InAir);
 		Foot = FRotator(0, Side.TurnYaw, 0).RotateVector(Foot);

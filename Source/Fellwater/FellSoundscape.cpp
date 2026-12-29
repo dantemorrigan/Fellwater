@@ -1,4 +1,5 @@
 #include "FellSoundscape.h"
+#include "FellBeck.h"
 #include "FellDialogue.h"
 
 #include "Components/AudioComponent.h"
@@ -41,12 +42,7 @@ namespace
 
 	double BeckY(double X)
 	{
-		static const FVector2D Points[] = {
-			{-550,27}, {-165,33}, {-73,19}, {-39,8}, {-26,7}, {-9,11}, {2,7.6}, {7,7.3},
-			{12,9.15}, {16,9.6}, {23,7.6}, {30,8.8}, {43,15}, {59,14}, {77,20}, {91,34},
-			{127,29}, {165,56}, {260,60}, {530,93}
-		};
-		return SurveyCurve(Points, X);
+		return FellBeck::FSection(X).Centre;
 	}
 
 	double WaterLevel(double X)
@@ -509,8 +505,8 @@ UFellSoundscape::EGround UFellSoundscape::GroundAt(const FVector& Point) const
 	double Bank = DBL_MAX;
 	if (!bNight && X >= -299. && X <= 420.)
 	{
-		const double Radius = 1.68 + .24 * FMath::Cos(.51*X) + .22 * FMath::Sin(.83*X) + .083 * FMath::Sin(2.7*X);
-		Bank = FMath::Abs(Y - BeckY(X)) / Radius;
+		const FellBeck::FSection Channel(X);
+		Bank = FMath::Abs(Y - Channel.Centre) / Channel.Radius;
 		if (Bank < 1.13 && Z < WaterLevel(X) + .02) { return EGround::Water; }
 	}
 	for (const FGroundPatch& Patch : GroundPatches)
@@ -591,7 +587,7 @@ void UFellSoundscape::Footfall(float Intensity, const FVector& Foot, const FHitR
 	if (!Landing) { Contact.Z = Walker->GetNavAgentLocation().Z; }
 	// On a bank one boot can be submerged while the capsule is still dry.
 	FHitResult Sole;
-	if (!bNight && !Landing && FMath::Abs(Foot.Y - BeckY(Foot.X / 100.) * 100.) < 265.)
+	if (!bNight && !Landing && FMath::Abs(Foot.Y - BeckY(Foot.X / 100.) * 100.) < 330.)
 	{
 		const FCollisionQueryParams Probe(SCENE_QUERY_STAT(StreamFootfall), false, Walker);
 		if (GetWorld()->LineTraceSingleByChannel(Sole, Foot + FVector(0, 0, 20), Foot - FVector(0, 0, 60),

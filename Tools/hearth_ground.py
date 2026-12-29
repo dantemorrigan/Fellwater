@@ -103,25 +103,25 @@ def fit_grass(check_distant_turf=False):
 
 def adjust_lights():
     from vespers import OUTDOOR_FILLS
-    from weather_polish import ROAD_FILLS, soften_road_light, village_night
+    from weather_polish import ROAD_FILLS
     scene = hearth_scene()
     key, = [a.get_component_by_class(u.DirectionalLightComponent) for a in scene if isinstance(a, u.DirectionalLight)]
     sky, = [a.get_component_by_class(u.SkyLightComponent) for a in scene if isinstance(a, u.SkyLight)]
-    volume, = [a for a in scene if isinstance(a, u.PostProcessVolume) and a.get_editor_property('unbound')]
     fills = {}
     for row in ROAD_FILLS + OUTDOOR_FILLS:
-        name, peak = row[0], row[3]
+        name = row[0]
         lights = [a for a in scene if isinstance(a, u.PointLight) and a.get_actor_label() == name]
         if len(lights) != 1 or name in fills:
             raise RuntimeError('Expected one outdoor fill named ' + name)
-        fills[name] = lights[0].get_component_by_class(u.PointLightComponent), peak
+        fills[name] = lights[0].get_component_by_class(u.PointLightComponent)
 
-    village_night(key, sky, volume)
-    for light, peak in fills.values():
-        soften_road_light(light, peak)
+    # Preserve the saved moon bearing, exposure and window beams on a grass refit.
+    for light in fills.values():
+        light.modify()
+        light.set_visibility(False)
     sky.recapture_sky()
     u.log(f"Hearth night: moon={key.get_editor_property('intensity'):.2f}, "
-          f"sky={sky.get_editor_property('intensity'):.2f}, fills={len(fills)}")
+          f"sky={sky.get_editor_property('intensity'):.2f}, disabled fills={len(fills)}")
 
 
 if __name__ == '__main__':

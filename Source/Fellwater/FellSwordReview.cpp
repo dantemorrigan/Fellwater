@@ -1,25 +1,91 @@
 #include "FellSwordReview.h"
 
 #include "AssetCompilingManager.h"
+#include "Camera/CameraTypes.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "FellLevel.h"
 #include "FellSword.h"
 #include "Fellwater.h"
 #include "FellWight.h"
 #include "WightReview.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "InputKeyEventArgs.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
 
+#if !UE_BUILD_SHIPPING
+void FFellSwordReview::CheckPlayer(AFellwaterWalker& Walker, APlayerController& Player, FSwordInput& Input, float Dt)
+{
+	const double Before = FMath::Max(0., Time);
+	Time = Before + FMath::Min(double(Dt), .06);
+	auto At = [&](double T) { return Before < T && Time >= T; };
+	auto Capture = [&](const TCHAR* File)
+	{
+		const FString Folder = FPaths::ProjectSavedDir() / TEXT("Screenshots/Playtest");
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(Folder / File), false, false);
+	};
+	if (At(.06)) { Player.SetControlRotation(FRotator(-88., 4., 0.)); }
+	if (At(.80))
+	{
+		const FVector Arm = Walker.Armour->GetBoneLocation(TEXT("RightHand")) - Walker.Armour->GetBoneLocation(TEXT("RightForeArm"));
+		const FVector Rim = Walker.StrongHand->GetComponentQuat().RotateVector(FRotator(0., 6.1, 0.).Vector());
+		const double Angle = FMath::RadiansToDegrees(FMath::Acos(Arm.GetSafeNormal().Dot(Rim)));
+		UE_LOG(LogTemp, Display, TEXT("Playtest: looking down, sword frame %.1f deg, right cuff to forearm %.1f deg"),
+			Walker.Sword->PreviousFrame.Rotator().Pitch, Angle);
+		Capture(TEXT("ValleyGrip.png"));
+	}
+	if (At(.98)) { Player.SetControlRotation(FRotator(-13., 4., 0.)); }
+	Input.Draw = At(.98) || At(2.81);
+	const bool Strafe = Time > 1. && Time < 2.62;
+	if (Time > 1. && Time < 5.) { Walker.Move(FVector2D(0., Strafe ? 1. : 0.), false, At(3.03)); }
+	if (At(2.58)) { Capture(TEXT("ValleyPath.png")); }
+	if (At(3.21)) { Walker.StopJumping(); }
+	if (At(4.51))
+	{
+		UE_LOG(LogTemp, Display, TEXT("Playtest: after sidestep and jump, grounded=%d speed=%.1f cm/s"),
+			int32(Walker.GetCharacterMovement()->IsMovingOnGround()), Walker.GetVelocity().Size());
+		Capture(TEXT("ValleyDraw.png"));
+	}
+	if (At(4.7)) { Player.SetControlRotation(FRotator(88., 4., 0.)); }
+	FMinimalViewInfo View;
+	Walker.CalcCamera(0.f, View);
+	MinFov = FMath::Min(MinFov, View.FOV);
+	MaxFov = FMath::Max(MaxFov, View.FOV);
+	if (At(5.36))
+	{
+		const double Pitch = Walker.Sword->PreviousFrame.Rotator().Pitch;
+		const bool Recovered = Walker.RecoverFooting();
+		UE_LOG(LogTemp, Display, TEXT("Playtest: looking up, sword frame %.1f deg, FOV throughout draw %.2f..%.2f, Unstuck=%d"),
+			Pitch, MinFov, MaxFov, int32(Recovered));
+	}
+	if (At(5.55)) { Walker.GoToView(TEXT("Brook")); }
+	if (At(6.76)) { Capture(TEXT("ValleyBrook.png")); }
+	if (At(7.))
+	{
+		Done = true;
+		UGameplayStatics::OpenLevel(&Walker, FName(FellLevel::Chapel), true, TEXT("quiet?PlaytestReview"));
+	}
+}
+#endif
+
 void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player, FSwordInput& Input, float Dt)
 {
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("PlaytestReview")))
+	{
+		CheckPlayer(Walker, Player, Input, Dt);
+		return;
+	}
+#endif
 	if (Time < 0 && (FAssetCompilingManager::Get().GetNumRemainingAssets() ||
 		(GShaderCompilingManager && GShaderCompilingManager->GetNumRemainingJobs()))) { return; }
 

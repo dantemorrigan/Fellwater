@@ -1,12 +1,38 @@
 #include "FellEpilogue.h"
 
 #include "CollisionQueryParams.h"
+#include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
+
+namespace
+{
+	// Follow the six nosings from vespers_paving.py. Start below the lane
+	// so a capsule cannot catch a chipped edge on the lowest step.
+	void SupportVespersSteps(AActor& Portal)
+	{
+		const FVector Bottom(-286., 0., -97.82);
+		const FVector Sill(-42., 0., 0.);
+		const FRotator Slope = (Sill - Bottom).Rotation();
+		const FVector Centre = (Sill + Bottom) * .5 - Slope.RotateVector(FVector(0., 0., 8.));
+		auto* Ramp = NewObject<UBoxComponent>(&Portal);
+		Ramp->SetupAttachment(Portal.GetRootComponent());
+		Ramp->SetMobility(EComponentMobility::Static);
+		Ramp->SetRelativeLocationAndRotation(Centre, Slope);
+		Ramp->InitBoxExtent(FVector((Sill - Bottom).Size() * .5, 116., 8.));
+		Ramp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Ramp->SetCollisionObjectType(ECC_WorldStatic);
+		Ramp->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Ramp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		Ramp->SetGenerateOverlapEvents(false);
+		Ramp->SetCanEverAffectNavigation(false);
+		Ramp->RegisterComponent();
+	}
+}
 
 void FFellEpilogue::PrepareHearth(UWorld& World)
 {
@@ -18,6 +44,7 @@ void FFellEpilogue::PrepareHearth(UWorld& World)
 	UInstancedStaticMeshComponent* Oaks = nullptr;
 	for (TActorIterator<AActor> It(&World); It; ++It)
 	{
+		if (It->ActorHasTag(TEXT("VespersPortal"))) { SupportVespersSteps(**It); }
 		if (It->ActorHasTag(TEXT("Vespers")))
 		{
 			auto* Batch = It->FindComponentByClass<UInstancedStaticMeshComponent>();

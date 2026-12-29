@@ -12,6 +12,32 @@ hardware ray-traced sun shadows, Sky Atmosphere, volumetric clouds and a Single
 Layer Water material. The stream uses flowing normal maps, refraction and
 screen-space reflections. Its bed and banks are part of the terrain collision.
 
+## Source changes since the 0.9.0 playtest
+
+The downloadable 0.9.0 build predates these changes. On the development
+machine, open `Saved/PlaytestFixes/Windows/Fellwater.exe` for the local
+Win64 Shipping revision. Keep the entire Windows folder together. The
+project version stays at 0.9.0. The Windows package lives outside Git.
+UnrealPak verified the package contents. Gameplay checks ran in Development.
+
+- Draw and sheathe the sword with the same field of view. At the limits of
+  the guard, continue looking with the head. Sidesteps use shorter strides
+  and brake more quickly when you release the stick.
+- Keep pressing forward at Blackspire to push while looking to either side.
+  Use **Pause → Unstuck** if you need to return to previously visited ground.
+- Compare **Settings → Ray-traced shadows** in the same view. With ray
+  tracing off the game uses fewer, shorter shadow cascades. Distant trees
+  stay visible beyond the direct shadow range.
+- In the valley, follow the new pools and gravel bars beyond the ford.
+  A shorter spur meets the field wall. Loose stone marks the breaks.
+  The distant ground uses a mix of grass, heather and exposed stone.
+- The night sky moves above Moonfall and Hearth. Both chapels take
+  moonlight from one side. Green Forest fades from daylight into dusk
+  without the overhead light at the parked car.
+- The sedan has new seat profiles, seams, leather and walnut. Reach for
+  the Hollow's cube as soon as the prompt appears. The fingers take hold
+  about a second after input.
+
 ## Windows playtest
 
 The [private 0.9.0 Windows playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.9.0-playtest.1)
@@ -266,8 +292,10 @@ cottage doorways measure about 201–226 cm from top step to lintel, above
 the knight's 180 cm capsule. The doors stay closed. The encounter menu
 lets you summon a wight on clear ground.
 
-The saved level uses 2.45 lux of base moonlight, sky intensity 0.94 and
-ten softened outdoor fills. Both pasture meshes have local night materials.
+The saved level uses 2.65 lux of base moonlight and sky intensity 1.68.
+At Vespers the two shafts enter through the right-hand lancets parallel
+to the moon. The windows and candles provide the warm local light.
+Both pasture meshes have local night materials.
 Their root planes follow the terrain across each clump. Grass that streams
 in near the player uses the same materials and checks the centre and four
 edges against the slope. The final bend and gate threshold stay clear.
@@ -387,6 +415,9 @@ records capsule dimensions, arch clearance and airborne frames. The six
 `Vespers*.png` views in `Saved/Screenshots` include the approach, doorway,
 nave and altar. The playable door opening is 2.10 m wide and approximately
 3.65 m high at its apex. The cross rises 13.03 m above the threshold.
+A pawn-only slope now follows the six step edges. One approach stopped at
+the lowest step before this collision adjustment. Walking up those steps
+in the current build still needs confirmation.
 
 Twelve overlapping banks of blue-black smoke roll around the towers
 and spill down the approach. The material samples Unreal's built-in
@@ -417,11 +448,9 @@ screen size of 0.24 the second mesh LOD omits the thin internal bars.
 angles. The spruce at the last bend stands clear of the lit gable.
 `M_OakCanopy` softens highlights and uses 43% of the shaded leaf colour
 for light transmission. The colour multiplier falls from 0.80 at 35 m
-to 0.64 at 95 m. Seven road lights and three outside the church use a
-bounded falloff without volumetric scattering to avoid bright spots in
-the trees. The moon and windows still light the fog. These changes are
-local to the village. Edit `ROAD_FILLS` in `Tools/weather_polish.py` and
-`OUTDOOR_FILLS` in `Tools/vespers.py`. To update the thinner mist above
+to 0.64 at 95 m. The old road and church fills remain disabled in the
+Outliner. The moon lights the mist. The windows and candles add local
+light without creating bright discs in the fog. To update the mist above
 the bellcote, run `vespers_surfaces.canopy_mist(refresh=True)` in Unreal
 Python with `Tools` on the import path.
 
@@ -443,7 +472,7 @@ on walkable terrain. View distance changes the mesh LOD transition distances.
 Tree density stays at full strength across presets.
 Terrain, rocks and foliage use the project's existing enhanced surfaces.
 The local lunar map uses Real-ESRGAN x4plus on Moonfall's 2K LROC source.
-The cloud panorama retains its original 8192 × 4096 pixels.
+The forest panorama retains its original 8192 × 4096 pixels.
 
 ### Ground detail and night skies
 
@@ -460,7 +489,10 @@ grass and herbs break up the silhouette along the tracks. Fallen leaves,
 grit and patches of loam are projected onto the ground. These projections
 have no collision. The terrain and solid props determine the footing.
 
-At Moonfall and Hearth, clouds obscure stars and a few stars vary in brightness.
+At Moonfall and Hearth, cloud banks drift across the zenith. The night
+material samples a volume texture at three scales. The moon disc follows
+the direction of the shadow-casting light. Clouds obscure stars and a
+few stars vary in brightness.
 Look up over the chapel or village about 16 seconds after entering the map.
 Meteors flare briefly and leave thin, fading trails. A fainter second meteor
 sometimes follows a few seconds later. The lunar surface turns
@@ -524,7 +556,9 @@ Both the sword and the lit torch are required. Enter the back room to trigger
 the scripted encounter. When control returns, walk back out through
 the door. Turn the returning cube until its star faces you. Explore
 Hearth Vale at night and follow the road uphill. Walk into the gates of
-Blackspire between the rings and keep pressing forward with both hands planted. The screen cuts to black as
+Blackspire between the rings and keep pressing forward with both hands
+planted. Once braced, you can look around while pushing. Releasing forward
+before the bar lifts lets the doors settle back. The screen cuts to black as
 the doors begin to move.
 Confirm at the end card to return to the title. Leaving early restarts
 the story on the highway next time.
@@ -610,10 +644,10 @@ of the preset. DLSS and FSR take precedence over its baseline scale and TAA.
 
 | Preset | Render scale | Sun shadows | Volumetric fog grid (pixel size × depth slices) |
 | --- | ---: | --- | --- |
-| Low | 70% | 2 cascades up to 1024 px | 24 × 32 |
-| Medium | 80% | 2 cascades up to 1280 px | 20 × 40 |
-| High | 90% | 2 cascades up to 1536 px | 16 × 48 |
-| Epic | 100% | Hardware ray tracing where available | 12 × 64 |
+| Low | 70% | 1 cascade up to 768 px | 24 × 32 |
+| Medium | 80% | 1 cascade up to 1024 px | 20 × 40 |
+| High | 90% | 2 cascades up to 1280 px | 16 × 48 |
+| Epic | 100% | Hardware ray tracing or 2 cascades up to 1536 px | 12 × 64 |
 
 Low retains ground cover, ambient occlusion, atmospheric clouds and dynamic
 shadows. **Off** remains a separate manual shadow setting. You can still
@@ -664,15 +698,11 @@ and remain audible while the game is paused.
 
 Viewpoint shortcuts and manual enemy spawning are disabled in the story.
 
-The local development build keeps a short history of stable footing while
-you control the knight. A deep fall over a cliff, sustained slide or failed
-attempt to walk out of an enclosed gap can return you to a clear spot.
-After a fall, the knight turns back towards the approach. Recovery favours
-points with open space at eye height, clear of low branches.
-On ordinary slopes the knight can still walk downhill and land a jump.
-For a pocket large enough to walk around in, pause and choose **Safe Ground**
-to retrace several steps. This option becomes available after finding
-stable footing. It keeps your health, equipment and encounter progress.
+Jumping, falling and pushing against an obstacle no longer trigger an
+automatic return. Once the player has walked on stable ground, pause
+and choose **Unstuck** to retrace several steps. The game checks that
+the capsule fits, the ground still supports it and the spot is clear of
+obstacles. Health, equipment and encounter progress are preserved.
 Changing viewpoints starts a new path.
 
 ## Dialogue and subtitles
@@ -856,10 +886,14 @@ the Green Forest performance.
 
 The [Blender scene and export notes](ArtSource/Drive/README.md) cover
 the vehicle, opening door, hand positions and camera tracks. In game,
-the sedan uses matte orange and cream enamel lit by the scene. The door
-and shell share panel coordinates in UV3. The 4K wear mask breaks up
+the sedan uses orange and cream enamel with a clear coat. The seats have
+separate bolsters, piping, stitched cushions and adjustable headrests in
+the source scene. The upholstery uses a perforation pattern from a real
+car seat, a leather normal map and a 4K finish mask. Walnut grain follows
+the console and dashboard. The door and shell share panel coordinates in UV3. The 4K wear mask breaks up
 road film, exposed primer and local oxidation on arch lips, door seams
-and sills. Rebuild only the finish with the Unreal Python script
+and sills. For the first import, follow the [trim instructions](ArtSource/Drive/README.md)
+and use `Tools/playtest_sedan.py`. Rebuild just the material with
 `Tools/green_forest.py` and the `-SaloonFinish` switch. Add `-ForestManifest` to build the
 forest cube material in the same editor session. The driver
 on foot uses [a separate walking rig](ArtSource/Walker/README.md). See the
@@ -883,11 +917,11 @@ The modern traveller uses [First Person arms by DJMaesen and Flashlight
 by MAR.COS.](ArtSource/Drive/Hands/SOURCES.md), both under CC BY 4.0.
 The fitted gloves follow the wheel, pinch the ignition key and relax
 with the gait on foot. The right fingers close around the flashlight.
-The Hollow opens its palm and extends the arm over 5.65 seconds. Sparks
-converge as a cold rim reveals the faces of a full-sized cube. The Hollow
-waits for input. The traveller hesitates over the cube, closes the left
-hand about 5.7 seconds after input and holds it there for another 0.58 s
-before lifting. The light, fingers and lift share one animation clock.
+The Hollow opens its palm over 3.85 seconds. The traveller responds to
+the take input by lifting the elbow, checking the wrist and lowering the
+fingers onto the cube. Contact occurs at 1.08 seconds, followed by a
+brief 0.105 s hold. The palm release, fingers, lift, sound and light
+share one animation clock.
 
 Keep `Content/Drive/Sedan.bin` together with `Content/Drive/Hands` when
 staging. The shot, 30 fps animation and 4096 px hand maps load from
@@ -1104,10 +1138,10 @@ The split hem, sash, torn sleeve and lining trail changes of direction.
 The shoulder plate, hip plate, lowest collar ring and medal have shorter,
 limited swings. These are spring-driven joints without cloth collision.
 
-In daylight, drawing the sword widens the view from 78° to 102°.
-Night exploration keeps its vertical framing. Entering a duel blends
-to 102° over 0.4 seconds and holds that lens at every distance. The camera
-stays under your control. Aim around the waist to see the whole stance
+The daylight camera keeps its 78° field of view through the draw and
+duel. Night exploration retains its 64° vertical framing. The sword's
+reference pitch stops at 54° down or 42° up. The head can continue to
+88° either way. Aim around the waist to see the whole stance
 at thrust range. In close guard the knight leans back up to 8 cm.
 At arm's length part of the opponent can still fall outside the frame.
 
@@ -1162,7 +1196,8 @@ Obstacles, steep banks and very close contact can break the approach.
 
 Movement resumes on the first step after changing viewpoints. Camera sway and
 footfalls follow travel distance. Running increases the amplitude, landing
-compresses the view and blocking movement lets it settle.
+compresses the view and blocking movement lets it settle. A full sidestep
+uses 78% of forward speed with a 58 cm step and a wider stance.
 
 With the sword sheathed, the knight stands upright with his feet under
 his hips. At rest his hands hang beside his thighs, the left clear of the scabbard.
@@ -1189,7 +1224,7 @@ hover over the stream. At the fourth viewpoint, watch individual leaves
 turn as they drift down from the two crowns. The effects run during play.
 Low sunlight under a moving cloud layer combines soft directional shadows
 with sky fill, contact shadows and eleven drifting mist banks. The exposure
-is fixed. Choose Medium or higher for dynamic shadows.
+is fixed. Low and higher retain dynamic shadows.
 
 ### Listening in the valley
 
@@ -1226,6 +1261,23 @@ turf, shingle or water sounds. Adjust **Sound effects** to change the
 level of combat and movement together.
 
 ### Development checks
+
+For the combined Development check, start the editor executable with
+`/Game/Blackwater/GreenForest?Story -game -PlaytestReview -windowed -ResX=1600 -ResY=900 -ForceRes`
+after the project path. Use a separate `-GameUserSettingsINI=<absolute path>`
+for timings. Add `-NoVSync` to compare uncapped rates.
+The review samples the car, forest handoff, sword, manual recovery and
+stream, then compares shadow modes at the Moonfall trailhead and walks
+through Vespers before pushing the gate while turning the head. It uses
+checkpoints and skips the intervening story beats. Look in
+`Saved/Screenshots/Playtest` and the game log.
+
+The updated levels, meshes and materials are saved in `Content`. For
+authoring, open `Tools/apply_playtest.py` through Unreal Editor with
+`-ExecutePythonScript=<absolute path>` and `-FellRefit=HearthLight` to
+adjust only village lighting. Other choices include `MoonfallLight`,
+`Sky` and `Sedan`. A map name without the `Light` suffix also runs
+terrain edits. Back up the working maps before using these tools.
 
 Use `/Game/Dale/Fellwater?Story -game -HandReview` in a Development Editor
 build. The route takes the cube, waits through a full breath, rotates the
@@ -1501,6 +1553,31 @@ captures. A complete walk across the level, physical controller input and
 the final speaker balance still need human review.
 
 ## Editing
+
+### December playtest changes
+
+The five saved levels already include the refit. The two forest maps
+are the story and free exploration versions of Blackwater. Keep the
+survey tools for the original layout. After rebuilding that layout,
+apply the final passes with [apply_playtest.py](Tools/apply_playtest.py)
+in a fresh editor session with a clean working copy and the current
+FellwaterEditor modules.
+
+- Run `node ArtSource/Drive/Finish/prepare.cjs` with Sharp available to
+  recreate the texture inputs. See the [car sources](ArtSource/Drive/README.md).
+- Add `-FellRefit=all -ExecutePythonScript="<project>/Tools/apply_playtest.py"`
+  to the editor command line. The script saves materials and levels and
+  exits. Select a subset with e.g. `-FellRefit=Sky,Moonfall`. Other steps
+  are `Sedan`, `Fellwater`, `Hearth`, `GreenForest` and `Blackwater`.
+  The map passes disable unmotivated lights, replace two rock scans with
+  exposed undersides and fit stones against the terrain. The valley pass
+  also trims the uphill wall, adds rubble at breaks and remaps the banks
+  on the normal and impact terrain. The ford and impact site stay fixed.
+- The new valley channel follows `Source/Fellwater/Public/FellBeck.h`.
+  The shared width and centre drive the vegetation, steps and rain.
+  Retain the original UV0 survey on both meshes. The editing tools
+  use it to prevent a second displacement.
+
 
 After reimporting scenery, run `Tools/solid_props.py` in Unreal Editor to
 fit the rock and wood collisions. `Tools/brush_materials.py` installs the
@@ -1813,9 +1890,9 @@ the artwork. Slate draws an extra frame for each of those captures.
 
 Run `/Game/Hearth/Hearth -game -RunReview` for the movement check. It
 records both elbow ranges with the sword sheathed and drawn, captures
-the downward view and side profile, uses **Safe Ground**, then leaves
-and revisits the first tracks. The final jump checks automatic recovery
-at Blackspire and floor clearance after the fall. See `Run*.png` in
+the downward view and side profile, uses **Unstuck**, then leaves
+and revisits the first tracks. The final jump checks the fall at
+Blackspire with automatic recovery disabled. See `Run*.png` in
 `Saved/Screenshots` and the `RunReview` entries in the game log.
 
 The 100 maps listed in `Tools/surfaces.csv` are stored in their original
@@ -1912,7 +1989,7 @@ Reimporting directly from the low-resolution art sources resets these maps.
   are original extensions. The level reuses the valley vegetation, sound
   recordings and ground scans. [Rock 01](https://polyhaven.com/a/rock_01) by
   Rob Tuytel supplies the chapel's stone colour, DirectX normal and roughness
-  maps. The sky shader uses the tonemapped panorama from
+  maps. The Blackwater rain sky uses the tonemapped panorama from
   [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
   for moving cloud density. Both are [Poly Haven CC0 assets](https://polyhaven.com/license).
   The lunar colour map is from the [NASA Goddard Scientific Visualization

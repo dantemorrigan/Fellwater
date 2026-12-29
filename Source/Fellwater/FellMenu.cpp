@@ -258,7 +258,7 @@ void SFellMenu::ShowHome(EAction Focus)
 		}
 		if (Walker->CanRecover())
 		{
-			Choices->AddSlot().AutoHeight()[ Button(EAction::SafeGround, LOCTEXT("SafeGround","Safe Ground"), TEXT("Marks/Explore")) ];
+			Choices->AddSlot().AutoHeight()[ Button(EAction::SafeGround, LOCTEXT("Unstuck","Unstuck"), TEXT("Marks/Explore")) ];
 		}
 	}
 	Choices->AddSlot().AutoHeight().Padding(0,12,0,0)[ Button(EAction::Settings, LOCTEXT("Settings","Settings"), TEXT("Marks/Settings")) ];
@@ -501,7 +501,7 @@ void SFellMenu::Activate(EAction Action)
 		Walker->CloseMenu();
 		break;
 	case EAction::SafeGround:
-		if (Walker->RecoverFooting(true)) { Walker->CloseMenu(); }
+		if (Walker->RecoverFooting()) { Walker->CloseMenu(); }
 		else { Message = LOCTEXT("NoGround","There is no clear footing behind you."); }
 		break;
 	case EAction::Settings:

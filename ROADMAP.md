@@ -7,6 +7,56 @@ separately through **Free Exploration**.
 The frame-rate target is approximately 60 FPS at 2560 × 1440
 on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
+## Changes since the 0.9.0 playtest
+
+- [x] Build a local Win64 Shipping revision in `Saved/PlaytestFixes/Windows`.
+  Cook finished with 1,269 packages. UnrealPak listed all five game
+  maps, both valley meshes, the sky and stone materials and four trim
+  textures. The staged sedan matches the exported file. The package has
+  not been launched or published. The private archive remains unchanged.
+
+- [x] Keep the sword frame between −54° and +42° while the head keeps
+  turning. Shorten lateral steps and brake on release. In the valley the
+  FOV stayed at 78° through the draw. The right cuff was 14.1° from the
+  forearm at full downward look. A sidestep and jump ended grounded at
+  rest. Manual **Unstuck** returned the player to a clear earlier position.
+- [x] Keep pushing Blackspire while looking away. The first combined run
+  turned the head 78°, lifted the bar at 1.57 s and reached the final cut
+  at 2.681 s with both leaves rotated 2.11°.
+- [x] Refit the sedan in Blender and keep the 40 animation tracks. Add
+  leather grain, perforation, wood and clear coat. Speed up the Hollow
+  exchange and separate the elbow lead, wrist and finger contact. The
+  review measured 1.111 s to grip and 0.542 cm of palm drift.
+- [x] Replace slab-backed scans, seat loose rocks, vary the riverbanks,
+  shorten the wall and dress its breaks. Extend planting into distant
+  slopes across all five map files, including both versions of the forest.
+- [x] Remove floating fill lights, smooth the Green Forest transition and
+  move clouds over the night skies. Align both Vespers shafts with the
+  moon through the right windows. Strengthen their reach after inspecting
+  the first pass. See the final approach in `Saved/Screenshots/Playtest/VespersPortal.png`.
+- [x] Limit shadow-map range and resolution independently of foliage.
+  The stationary Moonfall test on an RTX 3080 at 1600 × 900, 100% scale,
+  sampled each setting for three seconds in Development. These compare
+  shadow settings in the same scene, including its updated vegetation.
+
+  | Shadow setting | Engine FPS | p95 frame time | GPU time |
+  | --- | ---: | ---: | ---: |
+  | Previous Epic cascades | 53.5 | 19.51 ms | 18.05 ms |
+  | Current Epic cascades | 113.3 | 9.45 ms | 8.26 ms |
+  | Ray-traced shadows | 87.4 | 12.08 ms | 10.91 ms |
+
+  Logs are in `Saved/Logs/PlaytestReview.log` and
+  `Saved/Logs/PlaytestWindows.log`. The route uses checkpoints.
+- [ ] **Next check** — walk from the road to the altar. The first run
+  reached it with zero airborne frames. After adjusting the light, the
+  second run stopped 2.51 m short of the threshold. Added a pawn-only
+  slope along the six step edges. Its calculated heights agree with the
+  survey to 0.3 mm. Traversal after that change is unverified.
+- [ ] At 1440p check tree shadows in motion with RT off, distant slope
+  coverage, riverbank contact, cliff sharpness and the wall junction.
+  Check the grip, sidestep feel and cabin at normal play speed. The
+  captures do not demonstrate coverage from every viewpoint.
+
 ## Project changes since the 0.8.0 playtest
 
 - [x] Restrict the Hearth refit to terrain planting. Protect the raised
@@ -64,8 +114,8 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   the shared Blender mesh. Keep the grip pads and corrective shapes.
 - [x] Press separate heel and toe tracks into the ground for 20 minutes
   per map session. Restore them on the return journey.
-- [x] Keep a history of stable ground, catch cliff falls and check for
-  blocked exits. Add **Safe Ground** to the pause menu during traversal.
+- [x] Keep a history of stable ground. The automatic recovery and **Safe Ground**
+  label in the 0.9.0 test were superseded by manual **Unstuck**.
 - [x] Check the local Hearth route at 1600 × 900. Both elbows flexed
   with the blade sheathed and drawn. Returning restored 13 prints.
   The pause menu returned the knight to the road. After the cliff jump
@@ -120,8 +170,8 @@ from the highway to Blackspire.
   creation or pending resource requests. Generated presents are excluded.
 - [x] Start Hearth reviews at the Blackspire gate checkpoint. The normal
   player still explores the village and walks the hill.
-- [ ] On the next gate check, confirm grounded arrival, both palms on
-  the doors and the final cut. The latest forest checks stop earlier.
+- [x] Confirm both palms on the doors and the final cut while looking
+  away at the gate checkpoint in the post-0.9.0 review.
 - [x] In the first run the automated ascent reached Blackspire in 117.72 s.
   The back-buffer probe found the heading and background on 1,317 sampled
   loading frames and no isolated brightness spikes on 2,968 sampled upper
@@ -214,7 +264,7 @@ from the highway to Blackspire.
 - [x] Rework matte paint and break up the primer, rust and road spray.
   Inspect the lit side and rear wheel arch in `PalmReview`.
 - [x] Slow the offer and reach. In the second Development check the cube
-  rested 88.6 cm from the view origin. Grip occurred 5.723 s after input
+  rested 88.6 cm from the view origin. In 0.9.0 grip occurred 5.723 s after input
   with zero measured displacement from the palm on the transfer frame.
   The first sparks and chime fired, but a checkerboard appeared before
   the black surface and the claws still shared a web.
@@ -284,10 +334,10 @@ from the highway to Blackspire.
   the first stance behind the trees for 0.84 seconds. Follow the curved
   path for 11.56 seconds, bringing the Hollow into the light as it moves
   through the gap. Fit the stalk cycles to the distance over the ground.
-  At close range, pause for 2.45 seconds and turn the open palm up over
-  5.65 seconds. Gather sparks and reveal the full-size cube surface from
-  the palm up. Wait for input. The traveller hesitates and grips at 5.72 s,
-  then holds contact for 0.58 s before lifting. The player hears their own
+  At close range, pause for 1.15 seconds and turn the open palm up over
+  3.85 seconds. Gather sparks and reveal the full-size cube surface from
+  the palm up. Wait for input. The traveller flinches and grips at 1.08 s,
+  then holds contact for 0.105 s before lifting. The player hears their own
   pounding heartbeat and short, ragged breaths. Add a brief recoil
   to the camera and the light. The protagonist shifts their weight back, carrying the
   shoulders and flashlight with them so the flinch reads in first person.

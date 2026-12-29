@@ -19,12 +19,12 @@ VERTEX = Struct('<8f4B')
 MIRRORS = {'MirrorL', 'MirrorR', 'MirrorCabin'}
 
 
-def corner(position, normal, material, uv, rgb):
+def corner(position, normal, material, uv, rgb, alpha=255):
     # Y changes sign as we move from Blender to the UE car frame.
     x, y, z = position
     nx, ny, nz = normal
     params = uv if uv is not None else (material.roughness, material.metallic)
-    return VERTEX.pack(x, -y, z, nx, -ny, nz, *params, *rgb, 255)
+    return VERTEX.pack(x, -y, z, nx, -ny, nz, *params, *rgb, alpha)
 
 
 def triangles(group, graph):
@@ -40,7 +40,9 @@ def triangles(group, graph):
             basis = mat.to_3x3().inverted().transposed()
             mesh.calc_loop_triangles()
             normals = mesh.corner_normals
-            uv = mesh.uv_layers.active if group.name in MIRRORS else None
+            # Upholstery carries an extra strip UV instead of its common finish.
+            strip = mesh.uv_layers.get('Seat emboss') if group.name == 'Leather' else None
+            uv = mesh.uv_layers.active if group.name in MIRRORS else strip
             paint = mesh.color_attributes.get('Patina')
             if paint:
                 colors = [tuple(round(c*255) for c in v.color_srgb[:3]) for v in paint.data]
@@ -52,7 +54,7 @@ def triangles(group, graph):
                     normal = (basis @ normals[k].vector).normalized()
                     tex = uv.data[k].uv if uv else None
                     rgb = colors[index] if paint else material['rgb']
-                    item = corner(co, normal, material, tex, rgb)
+                    item = corner(co, normal, material, tex, rgb, 254 if strip else 255)
                     indices.append(table.setdefault(item, len(table)))
         finally:
             obj.to_mesh_clear()

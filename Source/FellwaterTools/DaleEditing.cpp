@@ -1,4 +1,5 @@
 #include "DaleEditing.h"
+#include "FellBeck.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -127,6 +128,137 @@ UStaticMesh* UDaleEditing::ImportGrid(FName Name, UMaterialInterface* Surface, b
     FAssetRegistryModule::AssetCreated(Mesh);
     Mesh->MarkPackageDirty();
     return Mesh;
+}
+
+bool UDaleEditing::ShapeBeck(UStaticMesh* Mesh)
+{
+    if (!Mesh || (Mesh->GetPathName() != TEXT("/Game/Dale/SM_Dale.SM_Dale") &&
+        Mesh->GetPathName() != TEXT("/Game/Dale/SM_DaleCrater.SM_DaleCrater"))) return false;
+    const FMeshDescription* Original = Mesh->GetMeshDescription(0);
+    if (!Original || Original->Vertices().Num() != Original->VertexInstances().Num()) return false;
+
+    // UV0 stores the original survey in 2.45 m units, including the extra rows of
+    // the crater. Leave it untouched, so reapplying the pass cannot move a bank twice.
+    FMeshDescription Edited(*Original);
+    const auto UVs = FStaticMeshAttributes(Edited).GetVertexInstanceUVs();
+    auto Positions = Edited.GetVertexPositions();
+    int32 Changed = 0;
+    for (FVertexInstanceID Corner : Edited.VertexInstances().GetElementIDs())
+    {
+        const FVertexID Vertex = Edited.GetVertexInstanceVertex(Corner);
+        FVector3f P = Positions[Vertex];
+        const FVector2f UV = UVs[Corner];
+        if (FMath::Abs(P.X-245.f*UV.X) > .05f) return false;
+        const double X = .01*P.X;
+        if (X <= -298. || X >= 418. || (X >= 2. && X <= 24.)) continue;
+        const double OriginalY = 245.*UV.Y;
+        const double NewY = 100.*FellBeck::FSection(X).MoveBank(.01*OriginalY);
+        if (FMath::Abs(NewY-OriginalY) < .01 || FMath::Abs(NewY-P.Y) < .01) continue;
+        if (FMath::Abs(OriginalY-P.Y) > .05) return false;
+        P.Y = float(NewY);
+        Positions[Vertex] = P;
+        ++Changed;
+    }
+    if (Changed)
+    {
+        Mesh->Modify();
+        Mesh->CreateMeshDescription(0, MoveTemp(Edited));
+        Mesh->CommitMeshDescription(0);
+        Mesh->PostEditChange();
+        Mesh->MarkPackageDirty();
+    }
+    UE_LOG(LogTemp, Display, TEXT("Beck: %d vertices moved on %s"), Changed, *Mesh->GetName());
+    return true;
+}
+
+int32 UDaleEditing::MoveBeckBank(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain)
+{
+    if (!Group || !Group->GetStaticMesh() || !Terrain || !Terrain->GetStaticMesh() ||
+        Terrain->GetStaticMesh()->GetFName() != TEXT("SM_Dale")) return -1;
+    static const FName Moved(TEXT("BeckMeanders"));
+    if (Group->ComponentHasTag(Moved)) return 0;
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(MoveBeckBank), true);
+    int32 Count = 0;
+    for (int32 I = 0; I < Group->GetInstanceCount(); ++I)
+    {
+        FTransform T;
+        if (!Group->GetInstanceTransform(I,T,true)) return -1;
+        FVector P = T.GetLocation();
+        const double X = .01*P.X;
+        if (X <= -298. || X >= 418. || (X >= 2. && X <= 24.)) continue;
+        const double Y = 100.*FellBeck::FSection(X).MoveBank(.01*P.Y);
+        if (FMath::Abs(Y-P.Y) < .01) continue;
+        P.Y = Y;
+        // Interpolated positions on the coarser upstream triangles can stand
+        // above the surface even if the bank vertices agree exactly.
+        FHitResult Hit;
+        const FVector Lift(0.,0.,350.);
+        if (Terrain->LineTraceComponent(Hit,P+Lift,P-Lift,Query))
+        {
+            P.Z = FMath::Min(P.Z,Hit.ImpactPoint.Z-2.);
+        }
+        T.SetLocation(P);
+        if (!Count) Group->Modify();
+        if (!Group->UpdateInstanceTransform(I,T,true,false,true)) return -1;
+        ++Count;
+    }
+    if (Count)
+    {
+        Group->ComponentTags.AddUnique(Moved);
+        Group->MarkRenderStateDirty();
+        Group->MarkPackageDirty();
+    }
+    return Count;
+}
+
+int32 UDaleEditing::SeatRocks(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain)
+{
+    if (!Group || !Group->GetStaticMesh() || !Terrain || !Terrain->GetStaticMesh()) return -1;
+    const FMeshDescription* Mesh = Group->GetStaticMesh()->GetMeshDescription(0);
+    if (!Mesh) return -1;
+    const FBox Box = Group->GetStaticMesh()->GetBoundingBox();
+    // A scan can have an offset pivot and a sloping underside. Keep a sample
+    // of the actual lowest vertices across its footprint, not the box corners.
+    TMap<FIntPoint,FVector> Bottom;
+    for (FVertexID V : Mesh->Vertices().GetElementIDs())
+    {
+        const FVector P(Mesh->GetVertexPosition(V));
+        const FVector Cell = (P-Box.Min)*5./Box.GetSize();
+        const FIntPoint Key(FMath::FloorToInt(Cell.X),FMath::FloorToInt(Cell.Y));
+        if (!Bottom.Contains(Key) || P.Z < Bottom[Key].Z) Bottom.Add(Key,P);
+    }
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(SeatRocks),true);
+    const FBox Land = Terrain->Bounds.GetBox();
+    int32 Moved = 0;
+    for (int32 I = 0; I < Group->GetInstanceCount(); ++I)
+    {
+        FTransform T;
+        if (!Group->GetInstanceTransform(I,T,true)) return -1;
+        const double Sink = Box.GetSize().Z*FMath::Abs(T.GetScale3D().Z)*.21;
+        double Gap = DBL_MAX;
+        for (const auto& Pair : Bottom)
+        {
+            const FVector P = T.TransformPosition(Pair.Value);
+            FHitResult Hit;
+            if (Terrain->LineTraceComponent(Hit,FVector(P.X,P.Y,Land.Max.Z+10.),
+                FVector(P.X,P.Y,Land.Min.Z-10.),Query))
+            {
+                Gap = FMath::Min(Gap,P.Z-Hit.ImpactPoint.Z);
+                if (Gap <= -Sink) break;
+            }
+        }
+        if (Gap == DBL_MAX || Gap+Sink < .2) continue;
+        T.AddToTranslation(FVector(0.,0.,-Gap-Sink));
+        if (!Moved) Group->Modify();
+        if (!Group->UpdateInstanceTransform(I,T,true,false,true)) return -1;
+        ++Moved;
+    }
+    if (Moved)
+    {
+        Group->MarkRenderStateDirty();
+        Group->MarkPackageDirty();
+    }
+    return Moved;
 }
 
 bool UDaleEditing::FitGroundCover(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain, bool bShrubs)

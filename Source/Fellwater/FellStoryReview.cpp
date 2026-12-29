@@ -165,8 +165,9 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	auto Tap = [&](FKey Key) { Button(Key,true); Release = Key; };
 	auto Next = [&]() { ++Step; Wait = 0; };
 	const bool HandReview = FParse::Param(FCommandLine::Get(),TEXT("HandReview"));
-	const bool Journey = FParse::Param(FCommandLine::Get(),TEXT("JourneyReview"));
-	const bool Exchange = Journey && FParse::Param(FCommandLine::Get(),TEXT("ExchangeReview"));
+	const bool Playtest = FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview"));
+	const bool Journey = Playtest || FParse::Param(FCommandLine::Get(),TEXT("JourneyReview"));
+	const bool Exchange = Playtest || (Journey && FParse::Param(FCommandLine::Get(),TEXT("ExchangeReview")));
 	const bool Cabin = Exchange || (Journey && FParse::Param(FCommandLine::Get(),TEXT("CabinReview")));
 	const bool Mirrors = Cabin || (Journey && FParse::Param(FCommandLine::Get(),TEXT("MirrorReview")));
 	const bool Bay = Mirrors || (Journey && FParse::Param(FCommandLine::Get(),TEXT("BayReview")));
@@ -205,7 +206,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			if (FrameName.StartsWith(TEXT("Story")) && FrameName != TEXT("StoryStrike.png") &&
 				FrameName != TEXT("StoryCube.png") && FrameName != TEXT("StoryTorch.png") &&
 				FrameName != TEXT("StoryFinish.png") && FrameName != TEXT("StoryEnd.png")) { return; }
-			const TCHAR* Folder = Exchange && TurnOnly ? TEXT("PalmReview/") : Exchange ? TEXT("ExchangeReview/") : DriverHands ? TEXT("DriverHands/") : Cabin ? TEXT("CabinReview/") : Mirrors ? TEXT("MirrorReview/") :
+			const TCHAR* Folder = Playtest ? TEXT("Playtest/") : Exchange && TurnOnly ? TEXT("PalmReview/") : Exchange ? TEXT("ExchangeReview/") : DriverHands ? TEXT("DriverHands/") : Cabin ? TEXT("CabinReview/") : Mirrors ? TEXT("MirrorReview/") :
 				Control ? TEXT("BayControl/") : Bay ? TEXT("BayReview/") : TurnOnly ? TEXT("TurnOnly/") : ApproachReview ? TEXT("ApproachReview/") : TrailReview ? TEXT("TrailReview/") : ChangesOnly ? TEXT("JourneyChanges/") : TEXT("Journey/");
 			FrameName = FString(Folder)+FrameName;
 		}
@@ -295,7 +296,13 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 					Frame(Age,5.84f,TEXT("Stick.png"));
 					Frame(Age,7.84f,TEXT("Centred.png"));
 				}
-				Sedan->ReviewLook(0., Age < 4.6f ? -19. : 0.);
+				if (Playtest && Age > 4.6f)
+				{
+					Sedan->ReviewLook(Age < 6.4f ? 91. : 125.,Age < 6.4f ? -31. : -15.);
+					Frame(Age,6.1f,TEXT("Passenger.png"));
+					Frame(Age,7.55f,TEXT("RearSeat.png"));
+				}
+				else { Sedan->ReviewLook(0., Age < 4.6f ? -19. : 0.); }
 				if (DriverHands)
 				{
 					Frame(Age,1.9f,TEXT("Wheel.png"));
@@ -317,7 +324,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 				else { Sedan->ReviewLook(0.); }
 			}
 			if (Age < 6.f) { return; }
-			if (Step == 0) { Sedan->ReviewStation(DriverHands && !Exchange ? 90. : 73.); Next(); }
+			if (Step == 0) { Sedan->ReviewLook(0.); Sedan->ReviewStation(Playtest || (DriverHands && !Exchange) ? 90. : 73.); Next(); }
 			const double Time = Sedan->ReviewClock();
 			if (Time < 76.)
 			{
@@ -696,13 +703,13 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		Frame(Forest->EncounterTime(),12.8f,TEXT("Close.png"));
 		if (Exchange)
 		{
-			Frame(Forest->EncounterTime(),15.91f,TEXT("Gather.png"));
-			Frame(Forest->EncounterTime(),18.19f,TEXT("Palm.png"));
-			Frame(Forest->EncounterTime(),18.81f,TEXT("Sparks.png"));
-			Frame(Forest->EncounterTime(),19.23f,TEXT("Condense.png"));
-			Frame(Forest->EncounterTime(),19.87f,TEXT("Present.png"));
+			Frame(Forest->EncounterTime(),14.2f,TEXT("Gather.png"));
+			Frame(Forest->EncounterTime(),15.68f,TEXT("Palm.png"));
+			Frame(Forest->EncounterTime(),16.12f,TEXT("Sparks.png"));
+			Frame(Forest->EncounterTime(),16.58f,TEXT("Condense.png"));
+			Frame(Forest->EncounterTime(),17.12f,TEXT("Present.png"));
 		}
-		Frame(Forest->EncounterTime(),20.93f,TEXT("Offer.png"));
+		Frame(Forest->EncounterTime(),17.68f,TEXT("Offer.png"));
 		if (DriverHands)
 		{
 			// Forest ticks after Review, before this frame is rendered.
@@ -722,7 +729,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			FPlatformMisc::RequestExit(false);
 			return;
 		}
-		if (Forest->OffersCube() && Forest->EncounterTime() > 21.8f && !Frames.Contains(TEXT("TakeCube")))
+		if (Forest->OffersCube() && Forest->EncounterTime() > 17.98f && !Frames.Contains(TEXT("TakeCube")))
 		{
 			Frames.Add(TEXT("TakeCube"));
 			Tap(EKeys::Gamepad_FaceButton_Top);
@@ -796,7 +803,9 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		{
 			const float T = Epilogue->OpeningTime();
 			const double Down = FMath::SmoothStep(1.35f,1.60f,T)*(1.f-FMath::SmoothStep(1.85f,2.12f,T));
-			Pad.SetControlRotation(FRotator(-2.-55.*Down,0.,0.));
+			const double Side = Playtest ? 78.*(FMath::SmoothStep(.12f,.50f,T)-FMath::SmoothStep(1.08f,1.42f,T)) : 0.;
+			Pad.SetControlRotation(FRotator(-2.-55.*Down,Side,0.));
+			if (Playtest) { Frame(T,.88f,TEXT("GateLook.png")); }
 			Frame(T,1.76f,TEXT("MovingSill.png"));
 		}
 		Frame(Epilogue->OpeningTime(),1.28f,TEXT("Brace.png"));
@@ -885,7 +894,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		if (Step == 12 && End > 4.3f) { Shot(TEXT("StoryEnd.png")); Next(); }
 		if (Step == 13 && End > 5.1f)
 		{
-			if (!Bay && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview"))) { FPlatformMisc::RequestExit(false); return; }
+			if (Playtest || (!Bay && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))) { FPlatformMisc::RequestExit(false); return; }
 			Tap(EKeys::Gamepad_FaceButton_Bottom);
 			Next();
 		}

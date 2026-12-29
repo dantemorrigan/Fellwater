@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
 #include "UnrealClient.h"
 
 namespace
@@ -62,6 +63,7 @@ namespace
 void FVespersReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 {
 	if (FScreenshotRequest::IsScreenshotRequested()) { return; }
+	const bool Playtest = FParse::Param(FCommandLine::Get(), TEXT("PlaytestReview"));
 	const auto* Body = Walker.GetCapsuleComponent();
 	auto* Movement = Walker.GetCharacterMovement();
 	if (Stop == INDEX_NONE)
@@ -97,7 +99,8 @@ void FVespersReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 	{
 		UE_LOG(LogTemp, Display, TEXT("VespersReview: walked to altar in %.2f s, %.1f engine FPS, %d airborne frames"),
 			WalkTime, Frames / FMath::Max(.001, WalkTime), AirFrames);
-		FPlatformMisc::RequestExit(false);
+		if (Playtest) { Walker.StartStory(); }
+		else { FPlatformMisc::RequestExit(false); }
 		return;
 	}
 	const FVespersStop& Next = RouteToAltar[Stop];
@@ -143,7 +146,7 @@ void FVespersReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 			const int32 Half = FMath::Min(W / 2, H / 3);
 			Crop = FIntRect(W / 2 - Half, 0, W / 2 + Half, H);
 		}
-		const FString File = FPaths::ProjectSavedDir() / TEXT("Screenshots") / Next.Frame;
+		const FString File = FPaths::ProjectSavedDir() / (Playtest ? TEXT("Screenshots/Playtest") : TEXT("Screenshots")) / Next.Frame;
 		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(File), false, false, false, Crop);
 	}
 	Arrived = LastFrame = Travel = 0.;

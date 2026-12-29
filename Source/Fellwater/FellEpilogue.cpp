@@ -312,9 +312,9 @@ void FFellEpilogue::Pose(FTransform& Left, UPoseableMeshComponent& Off, const FF
 		// The off-hand mesh already mirrors local Y. Reverse the frame's
 		// second axis too, so both palms face the oak.
 		const FQuat Flush = FRotationMatrix::MakeFromXY(Splay,-Side * FVector::ForwardVector).ToQuat();
-		const FQuat Lift = Eye.GetRotation()*FRotator(41.,-35.*Side,30.*Side).Quaternion();
+		const FQuat Lift = FRotator(41.,-35.*Side,30.*Side).Quaternion();
 		const FQuat Turn = FQuat::Slerp(Lift,Contact.GetRotation()*Flush,Meet);
-		const FVector Arc = Eye.TransformPosition(FVector(24.+10.*Reach,Side*(24.-7.*Reach),-35.+20.*Reach));
+		const FVector Arc = View.Location + FVector(24.+10.*Reach,Side*(24.-7.*Reach),-35.+20.*Reach);
 		const FVector Touch = Contact.TransformPosition(FVector(-4.2+4.78*Flat,0,0));
 		const FVector Limit = Eye.GetLocation()+(Touch-Eye.GetLocation()).GetClampedToMaxSize(69.);
 		Hand.BlendWith(FTransform(Turn,FMath::Lerp(Arc,Limit,Meet),Hand.GetScale3D()),Raise);

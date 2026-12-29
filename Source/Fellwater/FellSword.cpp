@@ -46,11 +46,21 @@ namespace
 	#include "FellFinish.inl"
 
 	constexpr FKeyPose RunningPose{0,22,10,-29,43,35,-8,8};
-	constexpr FKeyPose RunningLow{0,16,12,-40,-18,12,78,12};
+	constexpr FKeyPose RunningLow{0,22,13,-42,34,46,54,7};
 	// The Moonfall pickup ends on the original reverse-draw key.
 	constexpr FKeyPose InspectionEnd{0,43,17,-24,39,4,83,2};
-	constexpr FKeyPose LowCarry{0,14,24,-52,-22,12,78,28};
+	// Carry the point diagonally across the view. Pointing down along
+	// the right forearm forces the closed fist to fold back at the cuff.
+	constexpr FKeyPose LowCarry{0,20,14,-45,37,44,55,9};
 	constexpr FKeyPose CloseGuard{0,25,14,-22,80,54,-20,5};
+
+	FRotator SwordFrame(FRotator View)
+	{
+		// Keep cut entries and the simulation in the same limited frame.
+		// Spell aim and the camera still have the full range of the neck.
+		View.Pitch = FMath::Clamp(View.Pitch, -54., 42.);
+		return View;
+	}
 
 	struct FStroke
 	{
@@ -1086,7 +1096,7 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	}
 
 	const double Pitch = Frame.Rotator().Pitch;
-	const double Down = FMath::SmoothStep(26., 78., -Pitch);
+	const double Down = FMath::SmoothStep(22., 54., -Pitch);
 	const double Walk = FMath::Min(1., Gait) * (1. - Run) * RestWeight;
 	FVector Motion = Run * RestWeight * FVector(2.2 * FMath::Cos(Phase - .2), -1.4 * FMath::Sin(Phase),
 		2.1 * FMath::Sin(Phase * 2. - .35));
@@ -1104,21 +1114,22 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	Local.AddToTranslation(Motion + FVector(0, 4. * Down * Draw, Down * 1.5) * (1. - RestWeight));
 	const FQuat Facing = FRotator(0, Frame.Rotator().Yaw, 0).Quaternion();
 	// The shoulders do not follow the head all the way down when looking at the boots.
-	const double ArmPitch = FMath::Clamp(Pitch,-48.,52.) * (1. - .78 * Run * RestWeight);
+	const double ArmPitch = FMath::Max(Pitch, FMath::Lerp(-48., -20., RestWeight)) * (1. - .78 * Run * RestWeight);
 	const double EdgePitch = FMath::Clamp(Pitch - ArmPitch,-32.,20.) * (1.-RestWeight);
 	const FQuat ArmFrame = Facing * FRotator(ArmPitch, 0, 0).Quaternion();
 	FTransform Goal(ArmFrame * FRotator(EdgePitch,0,0).Quaternion() * Local.GetRotation(), Frame.GetLocation() + ArmFrame.RotateVector(Local.GetLocation()));
 	// Reach the low grip before both hands close. Keep it in front of the
 	// breastplate even during a draw with the head fully tilted down.
 	const double CarryWeight = RestWeight * FMath::SmoothStep(0., .5, Draw);
-	const double Relax = FMath::SmoothStep(24., 60., -Pitch) * CarryWeight;
+	const double Relax = FMath::SmoothStep(16., 52., -Pitch) * CarryWeight;
 	// Lean past the two-handed grip with the head, independently of the
 	// shoulders. Smooth quick changes of pitch and stay inside the capsule.
 	const double Drawing = FMath::SmoothStep(.14,.30,Draw) * (1.-FMath::SmoothStep(.79,.95,Draw));
-	const FVector LowLook = FMath::Lerp(FVector(16., -7., -2.), FVector(24., -6., -6.), FMath::SmoothStep(71.,88.,-Pitch));
+	const double HeadDown = -Walker->GetControlRotation().GetNormalized().Pitch;
+	const FVector LowLook = FMath::Lerp(FVector(16., -7., -2.), FVector(24., -6., -6.), FMath::SmoothStep(71.,88.,HeadDown));
 	const FVector Lean = FMath::Lerp(LowLook * FMath::SmoothStep(.25,.95,Draw),
-		FVector(11.,-9.,1.), Drawing) * FMath::SmoothStep(36.,72.,-Pitch);
-	const FVector HandLean = FMath::Lerp(Lean, FVector(22.,-5.,-4.) * FMath::SmoothStep(39.,80.,-Pitch), Fire->Blend());
+		FVector(11.,-9.,1.), Drawing) * FMath::SmoothStep(36.,72.,HeadDown);
+	const FVector HandLean = FMath::Lerp(Lean, FVector(22.,-5.,-4.) * FMath::SmoothStep(39.,80.,HeadDown), Fire->Blend());
 	LookPastGrip = bSnap ? HandLean : FMath::Lerp(LookPastGrip, HandLean, 1. - FMath::Exp(-17. * Dt));
 	FTransform Low = LowCarry.Pose();
 	Low.BlendWith(RunningLow.Pose(), Run);
@@ -1423,7 +1434,7 @@ void UFellSword::Advance(float Dt, const FSwordInput& Input, const FVector& Eye,
 		// Let the weapon settle from the last recovery key, retaining its world pose.
 		ResetView();
 		bSnap = false;
-		PreviousFrame = FTransform(Walker->GetControlRotation().GetNormalized(), Eye);
+		PreviousFrame = FTransform(SwordFrame(Walker->GetControlRotation().GetNormalized()), Eye);
 	}
 	const bool FreeHand = Cut == ECut::None && Recoil <= 0. && !IsLodged() && (Draw == 0. || Draw == 1.);
 	if (Fire->Read(Input, Dt, FreeHand, IsLodged()))
@@ -1433,7 +1444,7 @@ void UFellSword::Advance(float Dt, const FSwordInput& Input, const FVector& Eye,
 		CounterWindow = 0.;
 	}
 	else { Read(Input); }
-	const FRotator Look = Walker->GetControlRotation().GetNormalized();
+	const FRotator Look = Walker->bPushingGate ? FRotator::ZeroRotator : SwordFrame(Walker->GetControlRotation().GetNormalized());
 	const FTransform Frame(Look, Eye);
 	const bool Turning = !bSnap && Frame.GetRotation().AngularDistance(PreviousFrame.GetRotation()) > 1.2 * Dt;
 	UpdateGripShift(Dt, Gait, Turning || Input.Light || Input.Heavy || Input.Block || Input.Draw ||
@@ -1545,7 +1556,7 @@ void UFellSword::PlaceHands(float Dt, const FTransform& Base, double Step, doubl
 	}
 	if (bCasting)
 	{
-		FTransform Eye = PreviousFrame;
+		FTransform Eye(Walker->GetControlRotation(), PreviousFrame.GetLocation());
 		Eye.AddToTranslation(Base.TransformVectorNoScale(LookPastGrip));
 		TConstArrayView<FTransform> SheathedOpen;
 		if (!bVisible) { SheathedOpen = FingersOpen; }

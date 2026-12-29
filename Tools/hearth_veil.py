@@ -61,7 +61,7 @@ Billows field;
 float time=Clock*Speed;
 float opacity=0.;
 float3 rgb=0.;
-float3 moon=normalize(float3(-.31,.68,.83));
+float3 moon=normalize(float3(1.,.322,.593));
 float3 drift=float3(1.08,-2.14,2.65)*time;
 float3 lift=float3(6.*sin(.103*time),9.*sin(.133*time),4.*cos(.17*time));
 float t=startT;

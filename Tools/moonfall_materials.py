@@ -108,7 +108,7 @@ def trail():
 # Use two moving cloud layers and a brighter edge towards the light source.
 SKY_CODE="""
 float3 ray = -normalize(Eye);
-float3 axis = normalize(Vale ? float3(1.,.322,.593) : float3(1.,.171,.550));
+float3 axis = normalize(Vale ? float3(1.,.322,.593) : float3(1.,1.,.85));
 float3 east = normalize(cross(float3(0,0,1), axis));
 float3 up = cross(axis, east);
 float2 lunar = float2(dot(ray, east), dot(ray, up)) / Radius;
@@ -124,30 +124,35 @@ float3 globe = Vale ? float3(.78,.89,1.)*(.43+2.6*saturate((maria-.08)*1.8))
                     : float3(.084,.356,.79)+float3(.28,.64,1.35)*saturate((maria-.121)*1.68);
 float h = saturate(ray.z);
 float dist = length(ray-axis);
-// Use the panorama only for optical depth, independently of its daylight colour.
-float azimuth = atan2(ray.y,ray.x)*.15915494;
-float altitude = asin(h)*.31830989;
-float2 coord = float2(.218+azimuth+.000098*Seconds,.50-altitude-.058*sin(6.283185*altitude));
-coord.y += .025*sin(azimuth*25.132741+2.44)*sin(6.283185*altitude);
-float broad = Texture2DSampleLevel(Weather,WeatherSampler,coord,Vale ? 2.45 : 4.35).r;
-float thin = Texture2DSampleLevel(Weather,WeatherSampler,coord+float2(.287-.000034*Seconds,.005),2.85).r;
-float fine = Texture2DSampleLevel(Weather,WeatherSampler,coord,Vale ? .75 : 2.05).r;
-float vapor = .67*broad+.29*fine+.22*thin-.065*(1-smoothstep(0,.24,h));
-float billows = smoothstep(.046,.533,vapor);
+// Intersect a curved layer above the viewer. Drift in cloud space so
+// the whole bank translates through the zenith without a pole or seam.
+float path = 1.06 / (sqrt(h*h+.125)+h);
+float3 wind = float3(.0061,-.0024,.00037)*Seconds;
+float3 cloudPos = ray * path * .61 - wind;
+float4 mass = Texture3DSampleLevel(Weather,WeatherSampler,frac(cloudPos+.34),.35);
+float3 warp = (mass.gba-.5)*.135;
+float4 detail = Texture3DSampleLevel(Weather,WeatherSampler,frac(2.43*cloudPos+warp-.34*wind),.72);
+float4 veil = Texture3DSampleLevel(Weather,WeatherSampler,frac(cloudPos*1.37+float3(.2,.4,.67)+wind*.47),.65);
+float thin = smoothstep(.39,.72,veil.r);
+float vapor = .72*mass.r+.21*detail.r+.07*detail.g+.055*thin;
+float billows = smoothstep(.425,.658,vapor)*smoothstep(.015,.2,h);
 float blue = smoothstep(.03,.46,h);
 float3 sky = lerp(float3(.052,.081,.259),float3(.057,.164,.727),blue);
 sky *= 1.0-.49*smoothstep(.57,1.,h);
 float3 cloud = lerp(float3(.014,.022,.085),float3(.014,.026,.127),blue);
-float rim = saturate(1-abs(vapor-.182)*9);
+float rim = saturate(1-abs(vapor-.515)*12);
+float facing = Texture3DSampleLevel(Weather,WeatherSampler,frac(cloudPos+.34+axis*.037),.55).r;
+float scatter = saturate(.35+3.8*(mass.r-facing));
+cloud += float3(.021,.045,.124)*scatter*(.6+.4*detail.g);
 sky = lerp(sky,cloud,billows*.95);
-sky += float3(.007,.029,.072)*rim*(.33+thin);
+sky += float3(.007,.029,.072)*rim*(.21+.49*thin)*(.2+.8*scatter)*smoothstep(.02,.22,h);
 // Keep the two periods in step with UFellMoonlight in play.
 float pulse = .72*sin(.34*Seconds)+.28*sin(.137*Seconds);
 float ring = exp(-dist*(6.1-.51*pulse));
 sky += float3(.053,.185,.58)*ring*(1.35-billows*.57)*(1.+.13*pulse);
 sky += float3(.041,.158,.241)*exp(-abs(dist-Radius)*31)*(1.+.18*pulse);
 if (Vale) sky *= float3(.26,.23,.20);
-globe *= (1.+.087*pulse)*(Vale ? 1.-.075*thin-.04*billows : 1.-.22*thin-.073*billows);
+globe *= (1.+.087*pulse)*(1.-.085*thin-.56*billows);
 
 // Equal-area hemisphere: stable density at the zenith, no panorama seam.
 float2 field = ray.xy * (156.*rsqrt(1.+h));
@@ -240,7 +245,9 @@ def sky(code=SKY_CODE, material=None, lunar=None, vale=False):
         return node(mat,'TextureObject',-850,y,texture=tex,sampler_type=sampler(tex))
     pins={'Eye':node(mat,'CameraVectorWS',-850,-600),
           'Albedo':texture(lunar or sky_texture('lroc_color_2k'),-400),
-          'Weather':texture(sky_texture('kloofendal_48d_partly_cloudy_puresky'),-170),
+          'Weather':node(mat,'TextureObject',-850,-170,
+                         texture=u.load_asset('/Engine/EngineSky/VolumetricClouds/T_VolumeNoiseShape128'),
+                         sampler_type=u.MaterialSamplerType.SAMPLERTYPE_MASKS),
           'Seconds':node(mat,'Time',-850,120),
           'Radius':node(mat,'ScalarParameter',-850,295,parameter_name='Moon radius',default_value=.059),
           'Brightness':node(mat,'ScalarParameter',-850,497,parameter_name='Sky luminance',default_value=1.)}

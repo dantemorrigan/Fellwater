@@ -90,7 +90,7 @@ try {
             ('-ExecutePythonScript="' + $PSScriptRoot + '\hearth_ground.py"')
         ) 'HearthGround'
         Assert-ReviewLog $apply @(
-            'Hearth night: moon=2\.45, sky=0\.94, fills=10',
+            'Hearth night: moon=2\.65, sky=1\.68, disabled fills=10',
             'Hearth distant turf verified on /Game/',
             'RootFit SM_Grass_A count=[1-9]', 'RootFit SM_Grass_B count=[1-9]',
             'Hearth ground and moonlight saved'
@@ -113,7 +113,7 @@ try {
     ) 'HearthGrass'
     Assert-ReviewLog $game @(
         'GrassReview: selected Hearth Vale via Free Exploration',
-        'Moonlight: .*Hearth.*, base 2\.45 lux',
+        'Moonlight: .*Hearth.*, base 2\.65 lux',
         'GrassReview: material SM_Grass_A\[0\] MI_NightGrass_A',
         'GrassReview: material SM_Grass_B\[0\] MI_NightGrass_B',
         'GrassReview: live tufts=[1-9].*missing=0, .*supported=1',

@@ -1,4 +1,5 @@
 #include "FellGroundcover.h"
+#include "FellBeck.h"
 #include "FellLevel.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -70,16 +71,6 @@ namespace FellGrass
 		const double T = FMath::Clamp((X - B.X) / Span, 0.0, 1.0);
 		return FMath::CubicInterp(B.Y, Span * (C.Y - A.Y) / (C.X - A.X),
 			C.Y, Span * (D.Y - B.Y) / (D.X - B.X), T);
-	}
-
-	double Beck(double X)
-	{
-		static const FVector2D Points[] = {
-			{-550,27}, {-165,33}, {-73,19}, {-39,8}, {-26,7}, {-9,11}, {2,7.6}, {7,7.3},
-			{12,9.15}, {16,9.6}, {23,7.6}, {30,8.8}, {43,15}, {59,14}, {77,20}, {91,34},
-			{127,29}, {165,56}, {260,60}, {530,93}
-		};
-		return SurveyY(X, Points);
 	}
 
 	// The live grass overlaps the last bend and the stone threshold. Follow
@@ -297,12 +288,9 @@ void AFellGroundcover::BeginPlay()
 		Batch->SetCastShadow(false);
 		Batch->SetVisibleInRayTracing(false);
 		Batch->SetStaticMesh(Mesh);
-		if (bHearth)
-		{
-			const FBoxSphereBounds Bounds = Mesh->GetBounds();
-			RootOffsets[Batches.Num()] = FVector(Bounds.Origin.X, Bounds.Origin.Y, 0.);
-			RootExtents[Batches.Num()] = Bounds.BoxExtent;
-		}
+		const FBoxSphereBounds Bounds = Mesh->GetBounds();
+		RootOffsets[Batches.Num()] = FVector(Bounds.Origin.X, Bounds.Origin.Y, 0.);
+		RootExtents[Batches.Num()] = Bounds.BoxExtent;
 		// Match the level's own material overrides without touching the shared grass assets.
 		if (auto* Source = HearthPasture[Batches.Num()].Get())
 		{
@@ -379,9 +367,11 @@ void AFellGroundcover::Plant(FIntPoint Key, const FVector2D& Eye)
 		const double Y = (Key.Y + (I / 8 + Random.FRand()) / 7.0) * CellSize;
 		const double Density = bHearth ? HearthDensity({X,Y}) * GateVerge(X,Y)
 			: FMath::SmoothStep(20.0, 45.0, MeadowDistance(FVector2D(X, Y)));
-		if (Random.FRand() >= Density || (!bHearth && FMath::Abs(Y - Beck(X)) < 3.65))
+		if (Random.FRand() >= Density) { continue; }
+		if (!bHearth)
 		{
-			continue;
+			const FellBeck::FSection Channel(X);
+			if (FMath::Abs(Y - Channel.Centre) < Channel.Radius + .86) { continue; }
 		}
 
 		FHitResult Hit;
@@ -392,15 +382,14 @@ void AFellGroundcover::Plant(FIntPoint Key, const FVector2D& Eye)
 			continue;
 		}
 		const FVector Normal = Hit.ImpactNormal;
-		const FVector Up = bHearth ? Normal : FMath::Lerp(FVector::UpVector, Normal, 0.82).GetSafeNormal();
+		const FVector Up = Normal;
 		const FQuat Rotation = FQuat(Up, Random.FRand() * UE_TWO_PI) * FQuat::FindBetweenNormals(FVector::UpVector, Up);
 		const double Width = Random.FRandRange(0.92f, 1.36f);
 		const double Lush = 1.0 + 0.24 * FMath::Sin(X * 0.68 + Y * 0.94) + 0.15 * FMath::Cos(Y * 0.67);
 		const FVector Size(Width, Width, Lush * Random.FRandRange(0.84f, 1.5f));
 		const int32 Kind = Random.FRand() < 0.69f ? 0 : 1;
 		FTransform& Tuft = Cell.Patches[Kind].Plants.Emplace_GetRef(Rotation, Hit.ImpactPoint, Size);
-		if (bHearth) { SeatTuft(Tuft, RootExtents[Kind], *Ground, Query); }
-		else { Tuft.AddToTranslation(-Up * 3.5); }
+		SeatTuft(Tuft, RootExtents[Kind], *Ground, Query);
 	}
 	TArray<FTransform> Visible;
 	for (int32 I = 0; I < 2; ++I)

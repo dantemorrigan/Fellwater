@@ -61,12 +61,10 @@ def install():
     mat = dust_material()
     rng = Random(7391)
     poses = []
-    # Window, pool on the floor, spread and number of flecks. Keep the sides
-    # of the nave darker and leave the passage at the threshold clear.
+    # Both beams enter through the right-hand lancets, parallel to the moon.
     for start,end,spread,count in [
-            ((8.35,-3.18,3.23),(6.7,1.,.54),.64,126),
-            ((3.65,3.2,2.94),(4.9,0.,.45),.54,96),
-            ((11.72,.08,3.62),(9.21,-.35,1.03),.72,56)]:
+            ((8.35,3.26,2.66),(9.72,-1.,.14),.58,126),
+            ((3.65,3.26,2.66),(5.02,-1.,.14),.55,96)]:
         for _ in range(count):
             t = rng.random()
             width = spread*(.68+.54*t)
@@ -88,4 +86,4 @@ def install():
     fog = haze.get_component_by_class(u.LocalFogVolumeComponent)
     fog.set_editor_properties(dict(radial_fog_extinction=.085,height_fog_extinction=0.,
         fog_albedo=u.LinearColor(.72,.81,.95,1.),fog_phase_g=.24))
-    u.log(f'VESPERS {len(poses)} motes in three shafts of light')
+    u.log(f'VESPERS {len(poses)} motes in two shafts of light')

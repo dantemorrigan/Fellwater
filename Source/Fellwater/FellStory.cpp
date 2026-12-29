@@ -49,7 +49,7 @@ FFellStory::FFellStory(AFellwaterWalker& Owner) : Knight(Owner)
 	Entry = Knight.GetControlRotation();
 	Knight.Sword->SetStoryWeapon(Knight.bHearth);
 #if !UE_BUILD_SHIPPING
-	bReview = (FParse::Param(FCommandLine::Get(),TEXT("JourneyReview")) || FParse::Param(FCommandLine::Get(),TEXT("StoryReview")) || FParse::Param(FCommandLine::Get(),TEXT("InterfaceReview"))
+	bReview = (FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview")) || FParse::Param(FCommandLine::Get(),TEXT("JourneyReview")) || FParse::Param(FCommandLine::Get(),TEXT("StoryReview")) || FParse::Param(FCommandLine::Get(),TEXT("InterfaceReview"))
 		|| FParse::Param(FCommandLine::Get(),TEXT("HandReview")))
 		&& !Knight.GetWorld()->URL.HasOption(TEXT("Finished"));
 #endif
@@ -147,6 +147,10 @@ void FFellStory::LoadingDrawn()
 	const TCHAR* Options = End >= 0.f ? TEXT("quiet?Finished") :
 		Knight.bPadInput ? TEXT("quiet?Story?Pad") : TEXT("quiet?Story");
 #if !UE_BUILD_SHIPPING
+	if (Sedan && NextLevel == FName(FellLevel::Valley) && FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview")))
+	{
+		Options = TEXT("quiet?PlaytestReview");
+	}
 	if (Sedan && NextLevel == FName(FellLevel::Approach) && FParse::Param(FCommandLine::Get(),TEXT("BayReview")))
 	{
 		Options = TEXT("quiet?Story?ReturnPass");

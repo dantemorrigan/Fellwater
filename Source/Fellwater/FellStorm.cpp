@@ -1,4 +1,5 @@
 #include "FellStorm.h"
+#include "FellBeck.h"
 #include "FellCrater.h"
 
 #include "Camera/CameraTypes.h"
@@ -27,24 +28,8 @@ namespace
     // surveyed spline. Ground collision cuts the actual banks out of it.
     bool InBeckStrip(FVector Point)
     {
-        static const FVector2D Knots[] = {
-            {-550,27}, {-165,33}, {-73,19}, {-39,8}, {-26,7}, {-9,11}, {2,7.6}, {7,7.3},
-            {12,9.15}, {16,9.6}, {23,7.6}, {30,8.8}, {43,15}, {59,14}, {77,20}, {91,34},
-            {127,29}, {165,56}, {260,60}, {530,93}
-        };
         const double X = Point.X*.01;
-        if (X < -299 || X > 420) return false;
-        int32 I = 0;
-        while (X > Knots[I+1].X) ++I;
-        const auto& A = Knots[FMath::Max(0,I-1)];
-        const auto& B = Knots[I];
-        const auto& C = Knots[I+1];
-        const auto& D = Knots[FMath::Min(I+2,int32(UE_ARRAY_COUNT(Knots))-1)];
-        const double Span = C.X-B.X;
-        const double M = Span*(C.Y-A.Y)/(C.X-A.X);
-        const double N = Span*(D.Y-B.Y)/(D.X-B.X);
-        const double Centre = FMath::CubicInterp(B.Y,M,C.Y,N,(X-B.X)/Span);
-        return FMath::Abs(Point.Y-100.*Centre) < 325.;
+        return X >= -299 && X <= 420 && FMath::Abs(Point.Y-100.*FellBeck::SurveyY(X)) < 325.;
     }
 
     // Tools/crater.py joins two water levels underneath the buried rim.

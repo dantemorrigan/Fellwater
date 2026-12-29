@@ -379,7 +379,13 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 		Walker.StopJumping();
 		LowestZ = FMath::Min(LowestZ,Here.Z);
 		// Let horizontal momentum carry the jump. Never steer after the drop.
-		if (TakeoffZ - LowestZ < 100. || Here.Z - LowestZ < 90. || Here.Z < TakeoffZ - 80.) { break; }
+		if (TakeoffZ - LowestZ < 200.) { break; }
+		if (Here.Z - LowestZ > 90.)
+		{
+			UE_LOG(LogTemp, Error, TEXT("RunReview: unexpected return %.1f cm above cliff landing"), Here.Z-LowestZ);
+			Stage = EStage::Done;
+			break;
+		}
 		const FCollisionQueryParams Query(SCENE_QUERY_STAT(RunReturn),false,&Walker);
 		const bool bStable = Movement->IsMovingOnGround() && Movement->CurrentFloor.IsWalkableFloor()
 			&& Walker.GetVelocity().Size() < 5.
@@ -388,9 +394,9 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 		StableFrames = bStable ? StableFrames+1 : 0;
 		if (StableFrames >= 58)
 		{
-			UE_LOG(LogTemp, Display, TEXT("RunReview: cliff drop %.1f cm, recovered %.1f cm to %s, clear and grounded %d frames"),
-				TakeoffZ-LowestZ, Here.Z-LowestZ, *Here.ToCompactString(),StableFrames);
-			Capture(TEXT("RunRecovered.png"), EStage::Done);
+			UE_LOG(LogTemp, Display, TEXT("RunReview: cliff drop %.1f cm, landed at %s, clear and grounded %d frames"),
+				TakeoffZ-LowestZ, *Here.ToCompactString(),StableFrames);
+			Capture(TEXT("RunLanded.png"), EStage::Done);
 		}
 		break;
 	}

@@ -14,7 +14,7 @@ public:
 	FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car);
 	void Drive(const FTransform& Chassis, float Frame);
 	void Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube, float Lean = 0.f);
-	void FitSleeves();
+	void FitSleeves(float Take);
 	const FTransform& Holster() const { return Socket; }
 
 private:
@@ -43,7 +43,7 @@ private:
 	void Animate(double Steps, double Gait);
 	void Place(int32 Joint, const FVector& Target, const FQuat& Rotation, const FVector& Scale = FVector::OneVector);
 	void Link(int32 Joint, const FVector& From, const FVector& To);
-	void AimArm(int32 Shoulder, FVector Wrist);
+	void AimArm(int32 Shoulder, FVector Wrist, double Flare = 0.);
 	void ReachKey(const FTransform& Chassis, const FVector& Wrist, const FVector& ToElbow, double Weight);
 	void LeanForCube(float Weight);
 	void StepInPlace(const FTransform& Frame, int32 Landed);

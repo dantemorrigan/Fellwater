@@ -207,7 +207,7 @@ void FFellWalkerBody::Link(int32 Joint, const FVector& From, const FVector& To)
 	Place(Joint,From,Bend);
 }
 
-void FFellWalkerBody::AimArm(int32 Shoulder, FVector Wrist)
+void FFellWalkerBody::AimArm(int32 Shoulder, FVector Wrist, double Flare)
 {
 	const int32 Elbow = Shoulder+1;
 	const FVector Collar(Skinning.Bone[Shoulder-1].TransformPosition(Bind[Shoulder-1]));
@@ -237,7 +237,7 @@ void FFellWalkerBody::AimArm(int32 Shoulder, FVector Wrist)
 	const double Span = FMath::Max(1.,FVector::Dist(Start,Wrist));
 	const double Along = (Upper*Upper-Lower*Lower+Span*Span)/(2.*Span);
 	const double Side = Shoulder == 13 ? -1. : 1.;
-	const FVector Pole = FVector::VectorPlaneProject(FVector(-.65,.62*Side,-1.),Axis).GetSafeNormal();
+	const FVector Pole = FVector::VectorPlaneProject(FVector(-.65,(.62+Flare)*Side,-1.+.32*Flare),Axis).GetSafeNormal();
 	const FVector Hinge = Start+Axis*Along+Pole*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
 	Link(Shoulder-1,Collar,Start);
 	Link(Shoulder,Start,Hinge);
@@ -350,7 +350,7 @@ void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame)
 	UpdateSleeves(true);
 }
 
-void FFellWalkerBody::FitSleeves()
+void FFellWalkerBody::FitSleeves(float Take)
 {
 	if (!Body.IsValid() || !bDrawing) { return; }
 	// Hand sockets in the authored group frames. A right palm holding the
@@ -365,7 +365,11 @@ void FFellWalkerBody::FitSleeves()
 	{
 		const FVector Grip(-9.2,-.6,-7.);
 		const FVector World = CubeGrip->GetComponentTransform().TransformPosition(Grip);
-		AimArm(13,BodyFrame.InverseTransformPosition(World));
+		// Swing the elbow clear of the ribs before pronating the wrist.
+		// Fold it back in under the weight of the cube.
+		const double Flare = .92*FMath::SmoothStep(.055f,.32f,Take)
+			- .52*FMath::SmoothStep(.385f,.555f,Take) - .4*FMath::SmoothStep(.74f,1.12f,Take);
+		AimArm(13,BodyFrame.InverseTransformPosition(World),Flare);
 	}
 	Skin(*Body.Get(),0);
 	UpdateSleeves(true);

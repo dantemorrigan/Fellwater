@@ -54,6 +54,7 @@ namespace
 	constexpr float EyeOffset = 73.0f;
 	constexpr float WalkSpeed = 205.0f;
 	constexpr float RunSpeed = 505.0f;
+	constexpr double StrafeSpeedScale = .78;
 
 	FVector2D ReadStick(const UPlayerInput* Input, FKey AxisX, FKey AxisY, double DeadZone)
 	{
@@ -259,14 +260,18 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 				HearthReview = MakeShared<FHearthReview>(bShadowReview, bRunReview, bLeafReview, bGrassReview);
 			}
 			if (bBlackwater && ReviewFlag(TEXT("BlackwaterReview"))) { BlackwaterReview = MakeShared<FBlackwaterReview>(); }
-			if (bHearth && ReviewFlag(TEXT("VespersReview"))) { VespersReview = MakeShared<FVespersReview>(); }
+			if (bHearth && !Story && (ReviewFlag(TEXT("VespersReview")) || ReviewFlag(TEXT("PlaytestReview"))))
+			{
+				VespersReview = MakeShared<FVespersReview>();
+			}
 #endif
 		}
 		else if (bMoonfall)
 		{
 			LoadSettings();
 			GoToView(TEXT("Trail"));
-			if (!ReviewFlag(TEXT("FireReview")) && !ReviewFlag(TEXT("MoonfallReview"))) { Warmup = MakeShared<FFellWarmup>(); }
+			const bool bReviewChapel = ReviewFlag(TEXT("MoonfallReview")) || (!UE_BUILD_SHIPPING && ReviewFlag(TEXT("PlaytestReview")));
+			if (!ReviewFlag(TEXT("FireReview")) && !bReviewChapel) { Warmup = MakeShared<FFellWarmup>(); }
 			if (GetWorld()->URL.HasOption(TEXT("Story")))
 			{
 				bPadInput = GetWorld()->URL.HasOption(TEXT("Pad"));
@@ -275,7 +280,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 #if !UE_BUILD_SHIPPING
 			if (ReviewFlag(TEXT("FireReview"))) { FireReview = MakeShared<FFellFireReview>(); }
 			static bool bReviewed = false;
-			if (!bReviewed && ReviewFlag(TEXT("MoonfallReview")))
+			if (!bReviewed && bReviewChapel)
 			{
 				bReviewed = true;
 				MoonfallReview = MakeShared<FMoonfallReview>();
@@ -283,6 +288,13 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 #endif
 		}
 #if !UE_BUILD_SHIPPING
+		else if (ReviewFlag(TEXT("PlaytestReview")) && !GetWorld()->URL.HasOption(TEXT("Story")))
+		{
+			LoadSettings();
+			GoToView(TEXT("Wall"));
+			Warmup = MakeShared<FFellWarmup>();
+			Review = MakeShared<FFellSwordReview>();
+		}
 		else if (ReviewFlag(TEXT("EnvironmentReview")) || ReviewFlag(TEXT("BrushReview"))
 			|| (ReviewFlag(TEXT("TurnReview")) && !ReviewFlag(TEXT("DisplayReview"))))
 		{
@@ -390,10 +402,8 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 		UpdateFooting(DeltaSeconds);
 		UpdateHeadMotion(DeltaSeconds);
 	}
-	// Keep one lens for the whole exchange. Do not zoom on every step
-	// or turn the camera away from the player's chosen line of attack.
+	// Make room at close quarters without changing the exploration lens.
 	const bool InDuel = IsValid(Opponent) && !Opponent->IsDead();
-	DuelView = FMath::FInterpConstantTo(DuelView, InDuel ? 1.f : 0.f, DeltaSeconds, 2.5f);
 	double Lean = 0.;
 	if (InDuel)
 	{
@@ -570,8 +580,15 @@ void AFellwaterWalker::Move(const FVector2D& Input, bool bRun, bool bJump)
 	{
 		Movement->SetMovementMode(MOVE_Walking);
 	}
-	Movement->MaxWalkSpeed = FMath::Min(bRun ? RunSpeed : WalkSpeed, float(Sword->SpeedLimit()));
-	const FRotator Facing(0, GetControlRotation().Yaw, 0);
+	const FRotator Facing(0, bPushingGate ? 0. : GetControlRotation().Yaw, 0);
+	const double Lateral = FMath::Square(Input.GetSafeNormal().Y);
+	const double Scale = FMath::Lerp(1., StrafeSpeedScale, Lateral);
+	Movement->MaxWalkSpeed = float(FMath::Min((bRun ? RunSpeed : WalkSpeed) * Scale, Sword->SpeedLimit()));
+	// Brake a sidestep with the planted foot even after the stick returns to centre.
+	const double SideSpeed = Facing.UnrotateVector(GetVelocity().GetSafeNormal2D()).Y;
+	Movement->BrakingDecelerationWalking = 950.f + 1150.f * float(FMath::Square(SideSpeed));
+	Movement->MaxAcceleration = 1050.f + (Movement->IsMovingOnGround() ? 830.f * float(Lateral) : 0.f);
+	Movement->GroundFriction = 5.f + 5.f * float(Lateral);
 	FVector Direction = Facing.RotateVector(FVector(Input.X, Input.Y, 0));
 	if (IsValid(Opponent) && !Opponent->IsDead() && Opponent->GetMove() != EWightMove::Stagger)
 	{
@@ -598,14 +615,17 @@ void AFellwaterWalker::UpdateHeadMotion(float DeltaSeconds)
 	const FVector Horizontal = FVector(Travel.X, Travel.Y, 0);
 	const FVector Speed = (Horizontal / Dt).GetClampedToMaxSize(RunSpeed);
 	const double Pace = bGrounded ? Speed.Size() : 0.0;
-	const double Running = FMath::Clamp((Pace - WalkSpeed) / (RunSpeed - WalkSpeed), 0.0, 1.0);
+	const FVector Right = GetActorRightVector();
+	const double Lateral = FMath::Square(Speed.GetSafeNormal2D().Dot(Right));
+	const double GaitSpeed = Pace / FMath::Lerp(1., StrafeSpeedScale, Lateral);
+	const double Running = FMath::Clamp((GaitSpeed - WalkSpeed) / (RunSpeed - WalkSpeed), 0.0, 1.0);
 	const double Blend = 1.0 - FMath::Exp(-12.0 * Dt);
 
 	// Advance the gait only with actual travel after floor and wall collision.
-	const double Strength = FMath::Clamp((Pace - 18.0) / (WalkSpeed - 18.0), 0.0, 1.0);
+	const double Strength = FMath::Clamp((GaitSpeed - 18.0) / (WalkSpeed - 18.0), 0.0, 1.0);
 	if (Strength > 0.0)
 	{
-		const double StepLength = 58.0 + 32.0 * Strength + 65.0 * Running;
+		const double StepLength = FFellHarness::StepLength(Strength, Running, Lateral);
 		const double NewSteps = Head.Steps + Pace * Dt / StepLength;
 		if (FMath::FloorToInt(NewSteps) != FMath::FloorToInt(Head.Steps))
 		{
@@ -625,12 +645,13 @@ void AFellwaterWalker::UpdateHeadMotion(float DeltaSeconds)
 	}
 	Head.Gait += (Strength * (1.0 + 0.85 * Running) - Head.Gait) * Blend;
 	const double Phase = Head.Steps * UE_DOUBLE_PI;
-	const double Sway = Head.Gait * FMath::Cos(Phase);
+	const double Sway = Head.Gait * FMath::Cos(Phase) * (1. - .65 * Lateral);
 	Head.Bob = -1.25 * Head.Gait * FMath::Cos(Phase * 2.0);
 
 	// Lag the head under acceleration and absorb short steps in the ground mesh.
 	Head.FilteredVelocity += (Speed - Head.FilteredVelocity) * Blend;
-	const FVector Inertia = ((Head.FilteredVelocity - Speed) * 0.016).GetClampedToMaxSize(3.0);
+	FVector Inertia = ((Head.FilteredVelocity - Speed) * 0.016).GetClampedToMaxSize(3.0);
+	Inertia -= Right * (.7 * Inertia.Dot(Right));
 	const double Step = bGrounded ? Travel.Z : 0.0;
 	Head.GroundLag = FMath::Clamp((Head.GroundLag - Step) * (1.0 - Blend), -12.0, 12.0);
 
@@ -698,12 +719,6 @@ void AFellwaterWalker::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 		const float HalfHeight = FMath::Tan(FMath::DegreesToRadians(32.f));
 		OutResult.FOV = 2.f * FMath::RadiansToDegrees(FMath::Atan(HalfHeight * OutResult.AspectRatio));
 	}
-	else
-	{
-		OutResult.FOV = FMath::Lerp(OutResult.FOV, 88.f, float(Sword->CastingBlend()));
-		OutResult.FOV = FMath::Lerp(OutResult.FOV, 102.f, float(Sword->ReadyView()));
-	}
-	OutResult.FOV = FMath::Lerp(OutResult.FOV, 102.f, FMath::SmoothStep(0.f, 1.f, DuelView));
 	Sword->ExecutionView(OutResult);
 	// Blackwater's volume supplies its own lens settings.
 	if (bBlackwater && Hurt <= 0.f && Fallen <= 0.f) { return; }

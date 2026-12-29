@@ -17,6 +17,10 @@ public:
 	bool Finished() const { return Done; }
 
 private:
+#if !UE_BUILD_SHIPPING
+	void CheckPlayer(AFellwaterWalker& Walker, APlayerController& Player, FSwordInput& Input, float Dt);
+	float MinFov = 180.f, MaxFov = 0.f;
+#endif
 	bool Done = false;
 	double Time = -4;
 	double SampleStart = 0;

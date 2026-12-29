@@ -19,6 +19,15 @@ public:
     static UStaticMesh* ImportGrid(FName Name, UMaterialInterface* Surface, bool bWater);
 
     UFUNCTION(BlueprintCallable, Category="Dale")
+    static bool ShapeBeck(UStaticMesh* Mesh);
+
+    UFUNCTION(BlueprintCallable, Category="Dale")
+    static int32 MoveBeckBank(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain);
+
+    UFUNCTION(BlueprintCallable, Category="Dale")
+    static int32 SeatRocks(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain);
+
+    UFUNCTION(BlueprintCallable, Category="Dale")
     static UInstancedStaticMeshComponent* PlantGroup(AActor* Owner, UStaticMesh* Mesh,
         const TArray<FTransform>& Placements, int32 CullEnd, bool bShadows, bool bSolid);
 

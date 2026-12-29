@@ -8,7 +8,7 @@ public class FellwaterTools : ModuleRules
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
         PrivateDependencyModuleNames.AddRange(new[] {
             "MeshDescription", "StaticMeshDescription", "MeshConversion", "AssetRegistry",
-            "ImageCore", "PhysicsCore", "UnrealEd"
+            "ImageCore", "PhysicsCore", "UnrealEd", "Fellwater"
         });
     }
 }

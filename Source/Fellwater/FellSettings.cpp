@@ -134,7 +134,20 @@ void FFellSettings::ApplyVideo() const
 	ApplyCVar(TEXT("r.VolumetricFog.GridPixelSize"), FogPixelSize[FX]);
 	ApplyCVar(TEXT("r.VolumetricFog.GridSizeZ"), FogDepth[FX]);
 	ApplyCVar(TEXT("r.ShadowQuality"), ShadowFilter[Shadow]);
-	ApplyCVar(TEXT("r.RayTracing.Shadows"), Enabled(RayShadows) && Rows[RayShadows].Value);
+	const bool bRayShadows = Enabled(RayShadows) && Rows[RayShadows].Value;
+	ApplyCVar(TEXT("r.RayTracing.Shadows"), bRayShadows);
+	// Conventional cascades redraw the whole tree line, even behind the
+	// camera. Budget their reach independently from visible foliage.
+	constexpr int32 Cascades[] = { 1, 1, 2, 2, 0 };
+	constexpr int32 Resolution[] = { 768, 1024, 1280, 1536, 512 };
+	constexpr float Range[] = { .25f, .33f, .42f, .52f, 0.f };
+	ApplyCVar(TEXT("r.Shadow.CSM.MaxCascades"), Cascades[Shadow]);
+	ApplyCVar(TEXT("r.Shadow.MaxCSMResolution"), Resolution[Shadow]);
+	ApplyCVar(TEXT("r.Shadow.CSMCaching"), !bRayShadows && Shadow != ShadowsOff);
+	if (auto* Scale = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.DistanceScale")))
+	{
+		Scale->Set(Range[Shadow], ECVF_SetByGameOverride, FName(FellMenuSection));
+	}
 	ApplyDisplay();
 	ApplyCVar(TEXT("r.VSync"), UseVSync());
 	ApplyCVar(TEXT("t.MaxFPS"), FrameCaps[Rows[FrameLimit].Value]);

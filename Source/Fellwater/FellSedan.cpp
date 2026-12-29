@@ -233,6 +233,18 @@ bool FFellSedan::LoadCar()
 		{
 			FProcMeshSection Section;
 			if (!Drive::ReadMesh(In,Count,Indices,Section)) { return false; }
+			if (Name == TEXT("Leather"))
+			{
+				for (auto& Point : Section.ProcVertexBuffer)
+				{
+					// CAR1 reserves alpha 254 for the seat insert's emboss UV.
+					// Negative V keeps it separate from the positive body panels.
+					if (Point.Color.A != 254) { continue; }
+					Point.UV3 = FVector2D(Point.UV0.X, -1. - Point.UV0.Y);
+					Point.UV0 = FVector2D(.46, .04);
+					Point.Color.A = 255;
+				}
+			}
 			// UV2 carries baked exposure to road spray. Moving parts keep
 			// their own marks while opening, steering or rotating.
 			const bool Tyre = Name == TEXT("FL") || Name == TEXT("FR") || Name == TEXT("RL") || Name == TEXT("RR");
@@ -422,22 +434,10 @@ FFellSedan::FFellSedan(AFellwaterWalker& Owner) : Driver(Owner)
 	Warm->SetSourceRadius(23.f);
 	Warm->SetIntensityUnits(ELightUnits::Candelas);
 	Warm->SetIntensity(2.5f);
+	Warm->SetVolumetricScatteringIntensity(0.f);
+	Warm->SetSpecularScale(.21f);
 	Warm->RegisterComponent();
 	Dash = Warm;
-	// The lay-by is just outside Blackwater's existing canopy lights.
-	// Catch the open sky on the car's near side and the jacket at the door.
-	auto* Clearing = NewObject<UPointLightComponent>(&Driver);
-	Clearing->SetCastShadows(false);
-	Clearing->SetIntensityUnits(ELightUnits::Candelas);
-	Clearing->SetLightColor(FLinearColor(.91f,.96f,1.f));
-	Clearing->SetSourceRadius(99.f);
-	Clearing->SetSoftSourceRadius(125.f);
-	Clearing->SetAttenuationRadius(840.f);
-	Clearing->SetIntensity(63.f);
-	Clearing->SetVolumetricScatteringIntensity(.15f);
-	Clearing->SetSpecularScale(.48f);
-	Clearing->SetWorldLocation(FVector(-213.,10.,429.));
-	Clearing->RegisterComponent();
 	Advance(0.,0.);
 	Present();
 	if (APlayerController* Pad = Cast<APlayerController>(Driver.GetController())) { FollowSeat(*Pad); }

@@ -5,6 +5,12 @@
 #include "AssetCompilingManager.h"
 #include "Engine/World.h"
 #include "FellSpawn.h"
+#include "FellSettings.h"
+#include "FellLevel.h"
+#include "FellBayReview.h"
+#include "Kismet/GameplayStatics.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
 #include "FellSword.h"
 #include "Fellwater.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -15,6 +21,7 @@
 
 bool FMoonfallReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 {
+	const bool Playtest = FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview"));
 	const double Now = FPlatformTime::Seconds();
 	const double Elapsed = Now - Start;
 	const FVector Position = Walker.GetActorLocation();
@@ -22,12 +29,13 @@ bool FMoonfallReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 	{
 		UE_LOG(LogTemp, Error, TEXT("MoonfallReview: %s at %s on leg %d"), Reason, *Position.ToString(), Leg);
 		Walker.GoToView(TEXT("Trail"));
+		if (Playtest) { UGameplayStatics::OpenLevel(&Walker,FName(FellLevel::Hearth),true,TEXT("quiet")); }
 		return true;
 	};
 	const auto Photograph = [&](const TCHAR* Name)
 	{
 		UE_LOG(LogTemp, Display, TEXT("MoonfallReview: %s at %s"), Name, *Position.ToString());
-		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
+		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / (Playtest ? TEXT("Screenshots/Playtest") : TEXT("Screenshots")));
 		FScreenshotRequest::RequestScreenshot(Folder / FString(Name), false, false);
 	};
 	if (Elapsed > 90.) { return Fail(TEXT("timed out")); }
@@ -55,8 +63,66 @@ bool FMoonfallReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 		UE_LOG(LogTemp, Display, TEXT("MoonfallReview: trail encounter space=%d"), int32(FindWightSpawn(Walker, nullptr).IsSet()));
 		Photograph(TEXT("MoonfallTrail.png"));
 		Start = Now;
-		Stage = EStage::Measure;
+		Stage = Playtest ? EStage::Sky : EStage::Measure;
 		break;
+	case EStage::Sky:
+		Player.SetControlRotation(FRotator(69.,12.,0.));
+		if (Elapsed > .5 && !Frames) { Photograph(TEXT("SkyEarly.png")); Frames = 1; }
+		if (Elapsed < 4.) { break; }
+		Photograph(TEXT("SkyLate.png"));
+		Frames = 0;
+		Stage = EStage::Shadows;
+		Start = Now;
+		break;
+	case EStage::Shadows:
+	{
+		// Compare the former Epic cascades, the new fallback and RT from
+		// one camera. Leave interpolation off and never save the test rows.
+		Player.SetControlRotation(FRotator(4.,6.,0.));
+		const TCHAR* Names[] = { TEXT("LegacyCSM"), TEXT("BudgetCSM"), TEXT("RayShadows") };
+		if (!Frames)
+		{
+			FFellSettings Test = *Walker.Settings;
+			Test.Rows[FFellSettings::RayShadows].Value = ShadowPass == 2;
+			Test.Rows[FFellSettings::Shadows].Value = 3;
+			Test.Rows[FFellSettings::FrameLimit].Value = 0;
+			Test.Rows[FFellSettings::VSync].Value = 0;
+			Test.SetPlaying(false);
+			Test.ApplyVideo();
+			auto& Vars = IConsoleManager::Get();
+			if (ShadowPass == 0)
+			{
+				const FName Tag(TEXT("Fellwater.Menu"));
+				Vars.FindConsoleVariable(TEXT("r.Shadow.CSM.MaxCascades"))->Set(10,ECVF_SetByGameOverride,Tag);
+				Vars.FindConsoleVariable(TEXT("r.Shadow.MaxCSMResolution"))->Set(2048,ECVF_SetByGameOverride,Tag);
+				Vars.FindConsoleVariable(TEXT("r.Shadow.DistanceScale"))->Set(1.f,ECVF_SetByGameOverride,Tag);
+				Vars.FindConsoleVariable(TEXT("r.Shadow.CSMCaching"))->Set(0,ECVF_SetByGameOverride,Tag);
+			}
+			UE_LOG(LogTemp,Display,TEXT("Playtest: %s RT=%d cascades=%d distance=%.2f resolution=%d"),
+				Names[ShadowPass],Vars.FindConsoleVariable(TEXT("r.RayTracing.Shadows"))->GetInt(),
+				Vars.FindConsoleVariable(TEXT("r.Shadow.CSM.MaxCascades"))->GetInt(),
+				Vars.FindConsoleVariable(TEXT("r.Shadow.DistanceScale"))->GetFloat(),
+				Vars.FindConsoleVariable(TEXT("r.Shadow.MaxCSMResolution"))->GetInt());
+			Frames = 1;
+			Start = Now;
+		}
+		else if (Elapsed >= 1.25)
+		{
+			if (!Timing) { Timing = MakeShared<FFellBayReview>(true); }
+			Timing->Sample(FName(Names[ShadowPass]), FIntVector::ZeroValue);
+			if (Elapsed < 4.25) { break; }
+			Timing->Finish();
+			Timing.Reset();
+			Photograph(*FString::Printf(TEXT("%s.png"),Names[ShadowPass]));
+			if (++ShadowPass >= (Walker.Settings->bRayCapable ? 3 : 2))
+			{
+				Stage = EStage::Return;
+			}
+			Frames = 0;
+			Start = Now;
+		}
+		break;
+	}
 	case EStage::Measure:
 		if (Frames++ == 0) { Start = Now; break; }
 		if (Elapsed < 3.) { break; }
@@ -112,6 +178,12 @@ bool FMoonfallReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 		Start = Now;
 		break;
 	case EStage::Return:
+		if (Playtest)
+		{
+			Walker.Settings->ApplyVideo();
+			UGameplayStatics::OpenLevel(&Walker,FName(FellLevel::Hearth),true,TEXT("quiet"));
+			return true;
+		}
 		Walker.GoToView(TEXT("Trail"));
 		UE_LOG(LogTemp, Display, TEXT("MoonfallReview: complete, control returned to player"));
 		return true;

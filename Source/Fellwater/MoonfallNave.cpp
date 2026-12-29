@@ -21,13 +21,13 @@ void LightMoonfallNave(AActor& House)
 		Light->SetIntensity(Candela);
 		Light->SetLightColor(FLinearColor(.49f,.72f,1.f), false);
 		Light->SetInnerConeAngle(8.f);
-		Light->SetOuterConeAngle(19.f);
+		Light->SetOuterConeAngle(13.f);
 		Light->SetSourceRadius(12.f);
 		Light->SetAttenuationRadius(502.f);
 		Light->SetCastShadows(true);
 		Light->SetCastRaytracedShadows(ECastRayTracedShadow::UseProjectSetting);
 		Light->SetCastVolumetricShadow(true);
-		Light->SetVolumetricScatteringIntensity(6.f);
+		Light->SetVolumetricScatteringIntensity(1.35f);
 		Light->RegisterComponent();
 
 		// The shared dust material animates unrotated 2.4 cm planes in world space.
@@ -38,22 +38,13 @@ void LightMoonfallNave(AActor& House)
 			Flecks.Emplace(FQuat::Identity, House.GetActorTransform().TransformPosition(Local), FVector(.024));
 		}
 	};
-	Lancet(FVector(480,125,203), FVector(296,-135,79), 74.f);
-	Lancet(FVector(560,125,203), FVector(685,-127,84), 64.f);
-
-	// Diffuse return from the pale stones opposite the windows keeps the
-	// mask and blade readable when the knight steps between the shafts.
-	auto* Bounce = NewObject<UPointLightComponent>(&House);
-	Bounce->SetupAttachment(House.GetRootComponent());
-	Bounce->SetRelativeLocation(FVector(304,-115,179));
-	Bounce->SetIntensityUnits(ELightUnits::Candelas);
-	Bounce->SetIntensity(10.f);
-	Bounce->SetSourceRadius(51.f);
-	Bounce->SetAttenuationRadius(370.f);
-	Bounce->SetLightColor(FLinearColor(.61f,.76f,1.f), false);
-	Bounce->SetCastShadows(false);
-	Bounce->SetVolumetricScatteringIntensity(.1f);
-	Bounce->RegisterComponent();
+	// World bearing 45 degrees, 65 degrees from the porch axis.
+	const FVector Direction = FRotator(-31.,-115.,0.).Vector();
+	for (double X : {480.,560.})
+	{
+		const FVector Sill(X,125.,203.);
+		Lancet(Sill,Sill+Direction*295.,26.f);
+	}
 
 	auto* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
 	auto* Dust = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Hearth/M_VespersDust.M_VespersDust"));

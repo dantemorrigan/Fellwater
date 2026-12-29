@@ -258,8 +258,12 @@ void FFellEpilogue::Approach(APlayerController& Pad, float Dt, FSwordInput& Inpu
 	using namespace Blackspire;
 	const FVector Local = Knight.GetActorLocation()-Threshold;
 	const auto* Movement = Knight.GetCharacterMovement();
+	// Acquire the seam by looking at it. Once braced the forward input
+	// follows the gate normal and the player can look over either shoulder.
+	const bool FacingGate = Knight.bPushingGate || Pad.GetControlRotation().Vector().X > .55;
+	Knight.bPushingGate = false;
 	const bool Facing = Local.X >= -520. && Local.X < 0. && FMath::Abs(Local.Y) < Span &&
-		FMath::Abs(Local.Z-92.) < 55. && Pad.GetControlRotation().Vector().X > .55 &&
+		FMath::Abs(Local.Z-92.) < 55. && FacingGate &&
 		!Movement->IsFalling() && !Knight.Sword->IsLodged();
 	const bool Centered = FMath::Abs(Local.Y) < 32.;
 	if (Facing && Opening < 0.f && Reach < .65f)
@@ -277,6 +281,7 @@ void FFellEpilogue::Approach(APlayerController& Pad, float Dt, FSwordInput& Inpu
 	const double Gap = Guard-Local.X-Knight.GetCapsuleComponent()->GetScaledCapsuleRadius();
 	const float Effort = Facing && Centered ? FMath::Clamp(float(Knight.GetPendingMovementInputVector().X),0.f,1.f) : 0.f;
 	const bool Pushing = Effort > .12f && Gap < 155.;
+	Knight.bPushingGate = Pushing;
 	if (Pushing || Reach > 0.f)
 	{
 		Input = {};

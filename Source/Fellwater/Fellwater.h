@@ -84,16 +84,13 @@ private:
 	void ResetFooting();
 	void UpdateFooting(float Dt);
 	bool HasFirmGround(const FVector& Center) const;
-	bool HasWalkOut() const;
 	bool CanRecover() const;
-	bool RecoverFooting(bool bManual);
+	bool RecoverFooting();
 
 	struct FFooting
 	{
 		TArray<FVector> Safe;
-		FVector LastGround, LastProbe, StalledAt;
-		float AirTime = 0.f;
-		float BlockedTime = 0.f;
+		FVector LastProbe = FVector::ZeroVector;
 		float Pause = 0.f;
 	} Footing;
 
@@ -125,7 +122,7 @@ private:
 		double SpringVelocity = 0.0;
 		double Bob = 0.0;
 	} Head;
-	float DuelView = 0.f;
+	bool bPushingGate = false;
 	double GuardLean = 0.;
 
 	bool bPadInput = false;

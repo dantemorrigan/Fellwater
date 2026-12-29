@@ -9,6 +9,14 @@ the three mirror faces separately. The rear assembly includes a stepped
 bumper with overriders, separate reverse, turn and stop lenses, the
 illuminated plate, deck handle, lock and exhaust outlet.
 
+Use the **Upholstery detail** camera for the front passenger seat.
+Both front seats have separate contoured wraps, sprung backs, paired
+headrest supports, fluted inserts, tucked seams and belt receivers.
+The steering rim has crossed stitching. The centre console includes
+the gear pattern, a leather gaiter, an ashtray and a lined tray.
+The model uses local material nodes for inspection. The final lacquer,
+weathering and perforation pattern are shaded in Unreal.
+
 ## Sources
 
 The front and rear seat shells and four tyre carcasses were refitted from
@@ -19,6 +27,24 @@ The [source GLB](https://cdn.3dassets.dev/assets/32499/v1/model.glb)
 has SHA-256 `1FC53F2BA300DCC17A3B6E1514AFAAAB2AA0FB3B695FEA0D780864B9FBF52FBB`.
 The editable scene includes the adapted parts. See the [driver and
 flashlight credits](Hands/SOURCES.md) for the two CC BY 4.0 models.
+The earlier front shell stays hidden and unparented as a fitting
+reference. Its replacement uses the rear bench's editable ring layout.
+
+The [interior photograph by Pietro De Grandi](https://commons.wikimedia.org/wiki/File:Leather_car_interior_(Unsplash).jpg)
+was published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+before the Unsplash licence change. `Finish/SeatDetail.png` is a 460 × 360
+crop at (4070, 1570) in the 5204 × 3469 original. The aligned relief
+strip comes from the rows of punch marks on the seat. The original JPEG
+has SHA-256 `95AC5E5C56B82DDB2F017A8CCD3ED85BB0CC01CCED08A1D6B93C2677E75E22AA`.
+
+The following 2K maps in `Finish/` use [Poly Haven's CC0 licence](https://polyhaven.com/license).
+
+- [Brown Leather](https://polyhaven.com/a/brown_leather) by Rob Tuytel
+  supplies the hide colour, roughness and DirectX normal map.
+- [American Walnut Veneer](https://polyhaven.com/a/american_walnut_veneer)
+  by Jenelle van Heerden supplies the fascia and console grain.
+- [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02) by Rob Tuytel
+  supplies the roughness variation under the enamel.
 
 The body panels, lighting housings, wheels around the retained tyres,
 cabin controls and original blocking poses were modelled and keyed for
@@ -84,7 +110,10 @@ the Blender Text Editor. It writes the **base** `Content/Drive/Sedan.bin`.
 Always finish with the driver export below. Each tagged empty owns its
 directly parented geometry and a rigid transform track. The export
 converts Blender +Y to Unreal −Y. UV0 carries roughness and metallic except
-on mirrors, where it carries reflection coordinates. The optional point
+on mirrors, where it carries reflection coordinates, and on the eight
+seat inserts. On those inserts the `Seat emboss` layer travels in the
+same two floats with alpha 254. The loader moves the strip to UV3 with
+negative V and restores the vinyl finish in UV0. The optional point
 colour layer `Patina` overrides material swatches for wear and skin tone.
 
 ### Driver export
@@ -107,6 +136,18 @@ The packaged game uses the maps in `Content/Drive/Hands` directly.
 
 ## Surface finish
 
+For the current trim, run `node ArtSource/Drive/Finish/prepare.cjs` with
+sharp installed. The script rotates and levels the photographic strip,
+upscales it to 256 × 512, then packs the 2K hide luminance, hide roughness
+and metal roughness into the RGB channels of the 4096 × 4096
+`T_CoachFinish` mask. The MKS 2021 filter uses a wrapped border.
+Run `Tools/playtest_sedan.py` in the Unreal editor to import missing assets
+into `/Game/Dale/Coachwork` and rebuild `M_Saloon`. Existing textures are
+preserved. Use the editor's **Reimport** after changing the source maps.
+The prepared PNGs in `Saved/Work` can be regenerated at any time.
+Only lamps and instruments receive emissive light. Reflections on the
+trim follow the scene.
+
 Run `node ArtSource/Drive/finish.cjs` with sharp installed to upscale
 the existing project masks. The script extends the wrap at the tile
 edges before resizing and sharpening. The 4096 x 4096 linear mask
@@ -114,8 +155,8 @@ edges before resizing and sharpening. The 4096 x 4096 linear mask
 and leather grain in blue. The original 2048, 2048 and 1024 px sources
 under `ArtSource/Knight/Surfaces` stay unchanged. Upscaling improves
 sampling and preserves the original pattern. It does not recover unseen
-detail. Unreal streams the packed texture and uses a separate leather
-normal map. UV1 follows the car's rest pose. UV2 varies road spray with
+detail. Unreal streams the packed texture and uses a separate scanned
+leather normal map. UV1 follows the car's rest pose. UV2 varies road spray with
 height above the sill and distance from the wheel openings.
 
 To rebuild the road, run `Tools/forest_road.py` from Python, then open
