@@ -414,7 +414,7 @@ void AFellWight::Strike(const FVector& OldGuard, const FVector& OldTip)
 		if (Sword && Sword->CheckGuard(A, B, OnBlade))
 		{
 			FWightFX::Emit(GetWorld(), EWightCue::Block, OnBlade, -GetActorForwardVector());
-			Motion.Hit(TEXT("Blade"), -GetActorForwardVector(), 12.f);
+			Motion.Hit(TEXT("Blade"), OnBlade, -GetActorForwardVector(), 0.f, .75f);
 			UE_LOG(LogTemp, Display, TEXT("Wight: player parried blade"));
 			Enter(EWightMove::Flinch);
 			return;
@@ -454,11 +454,15 @@ float AFellWight::TakeDamage(float Amount, const FDamageEvent& Event, AControlle
 			Surface = EWightSurface(Hit.HitInfo.Item);
 		}
 	}
-	const FVector Spray = (Normal - Direction*.6).GetSafeNormal();
+	// Carry flecks along the edge on a glancing hit and out of the surface on a thrust.
+	const FVector Tangent = FVector::VectorPlaneProject(Direction, Normal);
+	const FVector Spray = (Normal + .85 * Tangent).GetSafeNormal();
+	const float Strength = FWightFX::BladeStrength(Amount);
 	if (Surface == EWightSurface::Guard)
 	{
+		Motion.Hit(Bone, Location, Direction, 0.f, Strength);
 		FWightFX::Wound(*Body, Bone, Location, Normal, Direction, Amount, true);
-		FWightFX::Emit(GetWorld(), EWightCue::Block, Location, Spray);
+		FWightFX::Emit(GetWorld(), EWightCue::Block, Location, Spray, Strength);
 		UE_LOG(LogTemp, Display, TEXT("Wight: blade-to-blade intercept"));
 		return 0;
 	}
@@ -471,10 +475,13 @@ float AFellWight::TakeDamage(float Amount, const FDamageEvent& Event, AControlle
 	const float Applied = Super::TakeDamage(Damage, Event, InstigatorController, Causer);
 	if (Applied <= 0) { return 0; }
 
-	if (!Lingering) { Motion.Hit(Bone, Direction, Applied); }
+	if (!Lingering)
+	{
+		Motion.Hit(Bone, Location, Direction, Applied, Burning ? FMath::Clamp(Applied / 48.f, .08f, 1.f) : Strength);
+	}
 	if (!Burning)
 	{
-		FWightFX::Emit(GetWorld(), Plate ? EWightCue::Plate : EWightCue::Flesh, Location, Spray);
+		FWightFX::Emit(GetWorld(), Plate ? EWightCue::Plate : EWightCue::Flesh, Location, Spray, Strength);
 		FWightFX::Wound(*Body, Bone, Location, Normal, Direction, Amount, Plate);
 		UE_LOG(LogTemp, Display, TEXT("Wight: %s contact %s at %s"), Plate ? TEXT("armour") : TEXT("flesh"),
 			*Bone.ToString(), *Location.ToString());

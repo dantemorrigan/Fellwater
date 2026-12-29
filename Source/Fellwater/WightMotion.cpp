@@ -285,9 +285,9 @@ void FWightMotion::Pose(EWightMove Move, float Seconds, float Dt, const FTransfo
 	Body->RefreshBoneTransforms();
 }
 
-void FWightMotion::Hit(FName Bone, const FVector& WorldDirection, float AppliedDamage)
+void FWightMotion::Hit(FName Bone, const FVector& WorldPoint, const FVector& WorldDirection, float AppliedDamage, float Strength)
 {
-	if (!Mesh.IsValid() || AppliedDamage <= 0.f) { return; }
+	if (!Mesh.IsValid()) { return; }
 	int32 Index = Mesh->GetBoneIndex(Bone);
 	// Keep limb-specific recoil when a hit lands on its hinged armour.
 	for (int32 I = Swings.Num() - 1; I >= 0; --I)
@@ -308,8 +308,14 @@ void FWightMotion::Hit(FName Bone, const FVector& WorldDirection, float AppliedD
 		}
 	}
 	if (Impacts.Num() == 3) { Impacts.RemoveAt(0); }
-	const bool High = Index == Head || (Index != INDEX_NONE && Mesh->GetBoneName(Index).ToString().StartsWith(TEXT("Neck")));
-	Impacts.Add(FImpact{Index, WorldDirection.GetSafeNormal(), FMath::Clamp(.38 + AppliedDamage / 53., .45, 1.3), 0., High});
+	const bool High = Index == Head || Index == Jaw || (Index != INDEX_NONE &&
+		(Parents[Index] == Head || Mesh->GetBoneName(Index).ToString().StartsWith(TEXT("Neck"))));
+	// A thrust into the left and right sides of the same breastplate should
+	// turn the ribs in opposite directions. The hit point is in world space.
+	const FVector Direction = WorldDirection.GetSafeNormal();
+	const FVector Lever = WorldPoint - Point(TEXT("Chest"));
+	const double Twist = FMath::Clamp(Lever.Cross(Direction).Z / 24., -1., 1.);
+	Impacts.Add(FImpact{Index, Direction, .38 + .90 * Strength, Twist, 0., High});
 }
 
 void FWightMotion::Place(int32 Joint)
@@ -390,6 +396,7 @@ void FWightMotion::Respond(const FTransform& Base, float Dt, float Time, bool Re
 	}
 
 	double LeftKnee = 0., RightKnee = 0.;
+	FRotator MaskFlinch = FRotator::ZeroRotator;
 	for (const auto& Contact : Impacts)
 	{
 		const int32 Bone = Contact.Joint;
@@ -405,6 +412,20 @@ void FWightMotion::Respond(const FTransform& Base, float Dt, float Time, bool Re
 		const double Push = Pulse(.022, 7., 13.);
 		const double Buckle = FMath::Max(0., Pulse(.012, 5.6, 9.5));
 		const double Echo = Pulse(.065, 6., 14.);
+		if (Bone == SwordIndex)
+		{
+			// Catch the bind at the sword wrist before the shoulder takes its weight.
+			Bend[Left.Wrist] += FRotator(6.*Dir.Z, 7.*Dir.Y, 5.*Contact.Twist) * Strike;
+			Bend[Left.Elbow] += FRotator(8., 4.*Dir.Y, -3.*Dir.Y) * Push;
+			Bend[Left.Arm] += FRotator(-4., 3.*Contact.Twist, 3.) * Echo;
+			Bend[Chest].Yaw += 3.*Contact.Twist * Push;
+			continue;
+		}
+		if (Attacking)
+		{
+			// During a committed swing, leave the weapon path intact but let the mask react.
+			MaskFlinch += FRotator(4.+2.*Dir.Z, 6.*Dir.Y, 3.*Dir.Y) * (Contact.High ? Strike : .6 * Push);
+		}
 		const bool Low = Bone == Left.Thigh || Bone == Right.Thigh || Bone == Left.Shin || Bone == Right.Shin;
 		double Away = FMath::Clamp(Dir.Y, -1., 1.);
 		for (FSide* Side : {&Left, &Right})
@@ -418,8 +439,7 @@ void FWightMotion::Respond(const FTransform& Base, float Dt, float Time, bool Re
 				Bend[Side->Cloth].Roll -= 26.*SidePush*Echo;
 				Bend[Side->Arm].Roll += 13.*SidePush*Echo;
 			}
-			if (Bone == Side->Arm || Bone == Side->Elbow || Bone == Side->Wrist ||
-				Bone == Side->Hand || (Bone == SwordIndex && Side == &Left))
+			if (Bone == Side->Arm || Bone == Side->Elbow || Bone == Side->Wrist || Bone == Side->Hand)
 			{
 				const double Distal = Bone == Side->Arm ? .48 : 1.;
 				Away = .62*SidePush + .42*Dir.Y;
@@ -432,8 +452,8 @@ void FWightMotion::Respond(const FTransform& Base, float Dt, float Time, bool Re
 		Shift += FVector(-5.+4.*Dir.X, (Low ? 16. : 7.)*Away, 2.*Dir.Z) * Push;
 		Shift.Z -= (Low ? 18. : 3.) * Buckle;
 		Bend[Hips] += FRotator(2., -9.*Away, (Low ? -14. : 3.)*Away) * Buckle;
-		Bend[Waist] += FRotator(4.-5.*Dir.X, 11.*Away, 9.*Away) * Push;
-		Bend[Chest] += FRotator(6., 14.*Away, 10.*Away) * (Low ? Echo : Strike);
+		Bend[Waist] += FRotator(4.-5.*Dir.X, 8.*Away + 3.*Contact.Twist, 9.*Away) * Push;
+		Bend[Chest] += FRotator(6.+4.*Dir.Z, 8.*Away + 7.*Contact.Twist, 10.*Away) * (Low ? Echo : Strike);
 		Bend[Throat] += FRotator(9., 10.*Away, -8.*Away) * (Contact.High ? Strike : Echo);
 		Bend[Nape] += FRotator(-8., -16.*Away, 11.*Away) * Echo;
 		Bend[Head] += FRotator(16.+7.*Dir.Z, 23.*Dir.Y, 16.*Dir.Y) * (Contact.High ? Strike : .5*Echo);
@@ -448,8 +468,10 @@ void FWightMotion::Respond(const FTransform& Base, float Dt, float Time, bool Re
 		const FTransform& Parent = Parents[I] == INDEX_NONE ? MeshToFeet : Joints[Parents[I]];
 		Joints[I] = Authored[I] * Parent;
 		if (I == Hips) { Joints[I].AddToTranslation(Shift.GetClampedToMaxSize(30.) * Weight); }
-		if (I != Hips && Bend[I].IsNearlyZero()) { continue; }
-		Joints[I].SetRotation((Bend[I]*Weight).Quaternion() * Joints[I].GetRotation());
+		FRotator Offset = Bend[I] * Weight;
+		if (I == Head) { Offset += MaskFlinch * (1. - Weight); }
+		if (I != Hips && Offset.IsNearlyZero()) { continue; }
+		Joints[I].SetRotation(Offset.Quaternion() * Joints[I].GetRotation());
 		Place(I);
 	}
 	const double SupportWeight = Falling ? Weight : 1.;

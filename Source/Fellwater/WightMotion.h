@@ -17,7 +17,7 @@ public:
 	static constexpr double WalkSpeed = 95., RunSpeed = 365., SideSpeed = 72.;
 	bool Initialize(UPoseableMeshComponent& Body);
 	static float Duration(EWightMove Move);
-	void Hit(FName Bone, const FVector& WorldDirection, float AppliedDamage);
+	void Hit(FName Bone, const FVector& WorldPoint, const FVector& WorldDirection, float AppliedDamage, float Strength);
 	void Pose(EWightMove Move, float Seconds, float Dt, const FTransform& Base);
 	FName Footfall() const { return Landing; }
 	FVector Point(FName Bone) const;
@@ -40,6 +40,7 @@ private:
 		int32 Joint;
 		FVector Direction;
 		double Strength;
+		double Twist;
 		double Age;
 		bool High;
 	};
