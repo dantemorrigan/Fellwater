@@ -708,11 +708,15 @@ three-second cooldown and never interrupts an active voice.
 | Moonfall | House in the woods under the moon (Shadowfall) | House hint, sword pickup and first conjured fireball |
 | Hearth Vale | Night Village | Looking toward Blackspire, then making progress up the road |
 
+**Menu of the Damned** loops at the main title and its submenus.
+**Music** and **Master volume** control it. The meadow ambience pauses
+at the title. The theme fades out under the loading screen when you start
+a game or enter free exploration. Pausing gameplay keeps its own mix.
+
 The ignition key cuts the radio before the driver steps out.
 [The score](Source/Fellwater/FellScore.cpp) fades in on entry, dips under
-speech and danger cues and fades out before story travel. The title has
-no location theme. The four tracks and the fourteen vocal takes were
-supplied for this project. The original MP3s live under
+speech and danger cues and fades out before story travel. The five tracks
+and fourteen vocal takes were supplied for this project. The original MP3s live under
 [ArtSource/Audio/Performance](ArtSource/Audio/Performance) with short
 IDs. The game reads the imported Sound Waves in `/Game/Dale/Audio`.
 Keep both `Score` and `Dialogue` in the cook via the existing
@@ -724,7 +728,10 @@ NumPy and FFmpeg available. This prepares 48 kHz PCM16 WAVs in
 breaths intact and adds short reflections for each setting. With the
 editor and game closed, run the editor Python commandlet on
 [import_fell_audio.py](Tools/import_fell_audio.py) to import those WAVs.
-Only the four tracks loop.
+Only the five music tracks loop. To update just the title, pass
+`--title-only` to the preparation script and `-FellTitleOnly` to the
+editor commandlet. The stereo title asset keeps the full 229.992 seconds,
+including its natural decay into the next play.
 
 ### Adding a recording
 

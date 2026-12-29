@@ -168,6 +168,17 @@ float UFellSoundscape::EffectsVolumeFor(UWorld* World)
 	return Mix ? Mix->EffectsVolume : 1.f;
 }
 
+void UFellSoundscape::PauseTitleAmbience(bool bPause)
+{
+	// Pausing the beds keeps slider previews from bringing the meadow back.
+	SetComponentTickEnabled(!bPause);
+	for (UAudioComponent* Bed : Beds)
+	{
+		if (Bed) { Bed->SetPaused(bPause); }
+	}
+	if (bPause && BirdVoice.IsValid()) { BirdVoice->Stop(); }
+}
+
 void UFellSoundscape::MenuClick(bool bConfirm)
 {
 	if (Clips.IsEmpty()) { return; }

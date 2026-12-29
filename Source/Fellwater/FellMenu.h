@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FellSettings.h"
+#include "FellScore.h"
 #include "Widgets/SCompoundWidget.h"
 
 class AFellwaterWalker;
@@ -44,6 +45,8 @@ private:
 	TSharedRef<SWidget> Option(int32 Row);
 
 	TWeakObjectPtr<AFellwaterWalker> Walker;
+	FFellScore TitleScore;
+	double TitleFadeEnd = 0.;
 	TSharedPtr<SBox> Page;
 	TSharedPtr<SWidget> Quill;
 	struct FPreview

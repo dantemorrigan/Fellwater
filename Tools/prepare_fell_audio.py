@@ -12,7 +12,8 @@ TAKES = (
     "Dream", "DreamsStay", "ForestCube", "DejaVu", "Here", "Where", "Armor",
     "Sword", "HouseHint", "Magic", "Wow", "Castle", "HurtA", "HurtB",
 )
-TRACKS = ("CountryRadio", "StartingField", "HouseUnderMoon", "NightVillage")
+TITLE = "MenuOfTheDamned"
+TRACKS = ("CountryRadio", "StartingField", "HouseUnderMoon", "NightVillage", TITLE)
 
 SPEECH = (
     "highpass=f=72,equalizer=f=158:t=q:w=1.0:g=0.8,equalizer=f=320:t=q:w=1.15:g=-1.35,"
@@ -93,9 +94,11 @@ def main():
     root = Path(__file__).resolve().parents[1]
     parser.add_argument("--source", type=Path, default=root / "ArtSource" / "Audio" / "Performance")
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--title-only", action="store_true")
     args = parser.parse_args()
     output = root / "Saved" / "VoiceImport"
-    for group, ids in (("Dialogue", TAKES), ("Score", TRACKS)):
+    groups = {"Score": (TITLE,)} if args.title_only else {"Dialogue": TAKES, "Score": TRACKS}
+    for group, ids in groups.items():
         for name in ids:
             source = args.source / (name + ".mp3")
             process(args.ffmpeg, source, name, output / group / (name + ".wav"))

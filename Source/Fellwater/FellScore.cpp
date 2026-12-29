@@ -15,6 +15,7 @@ namespace
 	{
 		switch (Scene)
 		{
+		case EFellScore::Title:   return TEXT("/Game/Dale/Audio/Score/MenuOfTheDamned.MenuOfTheDamned");
 		case EFellScore::Radio:   return TEXT("/Game/Dale/Audio/Score/CountryRadio.CountryRadio");
 		case EFellScore::Field:   return TEXT("/Game/Dale/Audio/Score/StartingField.StartingField");
 		case EFellScore::House:   return TEXT("/Game/Dale/Audio/Score/HouseUnderMoon.HouseUnderMoon");
@@ -56,18 +57,25 @@ void FFellScore::Stop()
 	Current = EFellScore::Silent;
 }
 
+float FFellScore::FadeOut()
+{
+	float Fade = 0.f;
+	if (Track.IsValid())
+	{
+		Fade = Current == EFellScore::Radio ? .08f : Current == EFellScore::Title ? .24f : 1.25f;
+		UE_LOG(LogTemp, Display, TEXT("Score: fade %s over %.2f s"), ScorePath(Current), Fade);
+		Track->FadeOut(Fade, 0.f, EAudioFaderCurve::SCurve);
+		Track.Reset(); // Auto-destroy at the end of the fade.
+	}
+	Stop(); // Also cancel a request that has not finished loading.
+	return Fade;
+}
+
 void FFellScore::Tick(AActor& Listener, EFellScore Scene, bool bDialogue, bool bDanger, float DeltaSeconds)
 {
 	if (Scene != Current || (Scene != EFellScore::Silent && Owner.Get() != &Listener))
 	{
-		if (Track.IsValid())
-		{
-			const float Fade = Current == EFellScore::Radio ? .08f : 1.25f;
-			UE_LOG(LogTemp, Display, TEXT("Score: fade %s over %.2f s"), ScorePath(Current), Fade);
-			Track->FadeOut(Fade, 0.f, EAudioFaderCurve::SCurve);
-			Track.Reset(); // Auto-destroy at the end of the fade.
-		}
-		Stop();
+		FadeOut();
 		const TCHAR* Path = ScorePath(Scene);
 		if (!Path) { return; }
 		Current = Scene;
@@ -102,7 +110,8 @@ void FFellScore::Tick(AActor& Listener, EFellScore Scene, bool bDialogue, bool b
 		Audio->SetVolumeMultiplier(Target);
 		Audio->RegisterComponent();
 		Loading.Reset();
-		Audio->FadeIn(bRadio ? .55f : 2.1f, 1.f, 0.f, EAudioFaderCurve::SCurve);
+		const float Intro = Scene == EFellScore::Title ? .45f : bRadio ? .55f : 2.1f;
+		Audio->FadeIn(Intro, 1.f, 0.f, EAudioFaderCurve::SCurve);
 		if (IsValid(Audio) && Audio->IsPlaying())
 		{
 			Track = Audio;

@@ -404,8 +404,13 @@ from the meadow to the encounter in Moonfall.
 - [x] Add independent Music, Voice and Radio controls to the saved mix.
 - [ ] Check individual mutes, saving after Apply and balance across
   headphones and speakers on the next packaged playtest.
-- [ ] Write a main title theme and a recurring motif that can be
-  recognised in different arrangements across the game.
+- [x] Import Menu of the Damned for the main title. Preserve the full
+  stereo take and its natural loop boundary, follow Music and Master
+  and fade out before gameplay.
+- [ ] In the next shared session, listen from the title into the drive,
+  pause and resume, then return to the title. Check for a single music
+  source, clean transitions and no meadow ambience under the theme.
+- [ ] Develop a recurring motif across the game's arrangements.
 - [x] Reserve the house theme for Moonfall. From ignition off to the
   transfer into the field, Green Forest and Blackwater Wood have no
   background music. Keep the existing spatial effects and story accents.

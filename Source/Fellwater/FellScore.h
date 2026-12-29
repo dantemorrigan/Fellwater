@@ -7,12 +7,13 @@ class UAudioComponent;
 class UFellSoundscape;
 struct FStreamableHandle;
 
-enum class EFellScore { Silent, Radio, Field, House, Village };
+enum class EFellScore { Silent, Radio, Field, House, Village, Title };
 
 class FFellScore
 {
 public:
 	void Tick(AActor& Listener, EFellScore Scene, bool bDialogue, bool bDanger, float DeltaSeconds);
+	float FadeOut();
 	void Stop();
 
 private:

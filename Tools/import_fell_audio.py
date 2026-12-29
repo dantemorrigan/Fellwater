@@ -8,12 +8,13 @@ ROOT = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
 SOURCE = ROOT / 'Saved' / 'VoiceImport'
 DEST = '/Game/Dale/Audio'
 TAG = 'FellAudioSource'
+TITLE = 'MenuOfTheDamned'
 CLIPS = {
     'Dialogue': (
         'Dream', 'DreamsStay', 'ForestCube', 'DejaVu', 'Here', 'Where', 'Armor',
         'Sword', 'HouseHint', 'Magic', 'Wow', 'Castle', 'HurtA', 'HurtB',
     ),
-    'Score': ('StartingField', 'NightVillage', 'CountryRadio', 'HouseUnderMoon'),
+    'Score': ('StartingField', 'NightVillage', 'CountryRadio', 'HouseUnderMoon', TITLE),
 }
 assets = u.EditorAssetLibrary
 
@@ -50,7 +51,9 @@ def prepare(group, name):
 
 def import_batch():
     # Validate every file and destination before allowing the first import.
-    batch = [prepare(group, name) for group, names in CLIPS.items() for name in names]
+    title_only = '-FellTitleOnly' in u.SystemLibrary.get_command_line().split()
+    groups = {'Score': (TITLE,)} if title_only else CLIPS
+    batch = [prepare(group, name) for group, names in groups.items() for name in names]
     tools = u.AssetToolsHelpers.get_asset_tools()
     for task, channels, seconds in batch:
         tools.import_asset_tasks([task])

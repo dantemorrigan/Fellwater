@@ -103,6 +103,7 @@ namespace FellMenuStyle
 void SFellMenu::Construct(const FArguments&, AFellwaterWalker* InWalker)
 {
 	Walker = InWalker;
+	if (InWalker->bAtTitle) { InWalker->Soundscape->PauseTitleAmbience(true); }
 	bGamepad = InWalker->bPadInput;
 	Quill = SNew(SBox).WidthOverride(76).HeightOverride(76)
 	[
@@ -297,7 +298,12 @@ void SFellMenu::ShowPlaces()
 void SFellMenu::Tick(const FGeometry& Geometry, double Now, float Delta)
 {
 	SCompoundWidget::Tick(Geometry, Now, Delta);
-	if (Views.IsEmpty() || bTravelling) { return; }
+	if (bTravelling) { return; }
+	if (Walker.IsValid() && Walker->bAtTitle)
+	{
+		TitleScore.Tick(*Walker.Get(), EFellScore::Title, false, false, Delta);
+	}
+	if (Views.IsEmpty()) { return; }
 	const EAction Target = Current == EPage::Places && Actions.IsValidIndex(Selected) ? Actions[Selected] : EAction::Back;
 	const float Blend = 1.f - FMath::Exp(-20.f * FMath::Min(Delta, .05f));
 	// Convert each preview's weight to opacity from front to back. A quick
@@ -317,16 +323,26 @@ void SFellMenu::Tick(const FGeometry& Geometry, double Now, float Delta)
 void SFellMenu::BeginTravel()
 {
 	bTravelling = true;
+	const float Fade = TitleScore.FadeOut();
+	if (Fade > 0.f) { TitleFadeEnd = FPlatformTime::Seconds() + Fade; }
 	SetVisibility(EVisibility::HitTestInvisible);
 }
 
 void SFellMenu::LoadingDrawn()
 {
 	if (!Walker.IsValid() || GetVisibility() == EVisibility::Collapsed) { return; }
+	// The HUD already covers this world. Let the music fade before OpenLevel
+	// flushes audio. PostRender continues to call us while Slate is hidden.
+	if (TitleFadeEnd > FPlatformTime::Seconds())
+	{
+		SetVisibility(EVisibility::Hidden);
+		return;
+	}
 	SetVisibility(EVisibility::Collapsed);
 	if (Destination.IsNone())
 	{
 		// Free exploration in the valley stays in the title world.
+		Walker->Soundscape->PauseTitleAmbience(false);
 		if (auto* Viewport = Walker->GetWorld()->GetGameViewport())
 		{
 			Viewport->RemoveViewportWidgetContent(AsShared());

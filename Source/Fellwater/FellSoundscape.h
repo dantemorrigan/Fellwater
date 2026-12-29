@@ -20,6 +20,7 @@ public:
 	float MusicVolume() const { return MusicLevel; }
 	float VoiceVolume() const { return VoiceLevel; }
 	float RadioVolume() const { return RadioLevel; }
+	void PauseTitleAmbience(bool bPause);
 	void MenuClick(bool bConfirm);
 	static float EffectsVolumeFor(UWorld* World);
 	float StoryAmbience = 1.f;
