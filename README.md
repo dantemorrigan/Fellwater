@@ -64,12 +64,20 @@ The launcher uses UE 5.9 and prebuilt
 Development Editor modules. To edit the map, open `Fellwater.uproject`
 in Unreal Editor 5.9 and press Play.
 
-### Window mode and vertical sync
+### Window mode, resolution and vertical sync
 
-Open **Settings → Display** in the standalone game. Use **Window mode**
-to select **Fullscreen**, **Borderless fullscreen** or **Windowed**, then
-choose **Apply**. Exclusive fullscreen uses a supported resolution close to
-the monitor's native size. The editor owns its own viewport during PIE.
+In this source build, open **Settings → Display** in the standalone game.
+Choose **Window mode**, then **Resolution**. Fullscreen lists modes
+reported by the current monitor. Windowed also offers common client sizes
+that fit its work area. Borderless fullscreen follows the desktop and
+locks the resolution row. The editor controls the viewport during PIE.
+
+Use the arrows, click the row or press left and right on the D-pad.
+**Apply** previews a changed output for 15 seconds. Click **Keep Changes**
+or select it with Enter or A to save. Choose **Revert**, right-click,
+press Esc or B, or wait for the countdown to restore the previous output.
+If the monitor is no longer available, the game tries a 1280 × 720 window.
+Render scale and DLSS or FSR quality control the internal image separately.
 
 **Vertical sync (VSync)** controls synchronization with the display.
 The frame limit is independent. If a DLSS frame generation mode requires
@@ -597,8 +605,9 @@ free exploration. The menu is unavailable during an execution or defeat.
 
 Use the mouse or navigate with up and down, adjust with left and right
 and confirm with Enter. On a controller use the D-pad, A and B. In
-Settings, **Apply** saves window mode and resolution through Unreal and
-menu choices under `[Fellwater.Menu]` in `GameUserSettings.ini`.
+Settings, **Apply** saves menu choices under `[Fellwater.Menu]` in
+`GameUserSettings.ini`. A change of window mode or output size needs
+confirmation first. Unreal stores the confirmed dimensions and mode.
 **Back** discards pending edits, including volume previews. Changing
 [**Subtitles**](#dialogue-and-subtitles) saves that choice immediately.
 **Defaults** stages the original values for the next Apply.
@@ -1020,6 +1029,16 @@ from one object to the next.
 The raised guard, revised cuts and new contact response are part of the
 0.9.0 source and Windows playtest builds.
 
+This branch revises the wind-ups and adds the display confirmation
+described above. Both changes are separate from the 0.9.0 download.
+For a regular chain, watch the hilt lift on the right, cross to a left
+guard and rise above the line of sight for the descending cut. The heavy
+opener dips before the high lift. Its return gathers low on the left.
+The hands share one hilt throughout. At the crossing, the elbows stay
+bent and the grip moves closer to the chest. The blade follows the
+shorter reach. The attack windows, input buffer, camera lens and
+collision sweep are unchanged.
+
 In free exploration the knight starts with the sword drawn in the valley
 and sheathed at the other three destinations. Press once per cut. Tap again as
 the blade accelerates to queue the next cut. Forehand, backhand and a
@@ -1040,7 +1059,9 @@ as the right hand draws the blade. Press R or X again to reverse the
 
 At rest the blade rises to the upper right and leaves the top of the
 16:9 view. The right hand sits just below the guard and the left supports
-the lower wrap. The hands absorb the walking stride together. During
+the lower wrap. With the sword fully drawn the glove centres sit
+10.6 cm apart. The left thumb comes up under the right palm and the
+elbow follows the lift. The hands absorb the walking stride together. During
 quiet stretches two fingers at a time ease their pressure on the grip.
 Turning quickly, running or starting a combat action interrupts the motion.
 Looking down brings the low grip in front of the right hip. The left
@@ -1325,6 +1346,23 @@ against the wight in one pass. The game replaces
 Add `-LogCmds="LogTemp Verbose"` to log each sword and wight sound,
 its gain and playback pitch. The normal walking mix is saved separately.
 
+To check the two changes together, launch from the project root with a
+fresh, isolated `Saved/TurnReview.ini` and no other session running.
+
+```powershell
+& "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=1600 -ResY=900 -ForceRes -DisplayReview -WindupReview "-GameUserSettingsINI=$PWD\Saved\TurnReview.ini" -log=WindupReview.log
+```
+
+The display check opens Settings, confirms 1280 × 720, lets the next
+preview expire and confirms 1600 × 900. It then selects **Free Exploration
+→ Fellwater Valley**. Look for `DisplayReview`, `WindupReview` and
+`SwordReview` in the log and `Display*.png`, `Load*.png` and `Cut*.png`
+in `Saved/Screenshots`. Use `-SwordReview -WindupReview` to inspect
+the cuts directly. The review measures each angle between the forearm
+and the wrist-to-grip line when the blade crosses the view axis. It also
+logs the largest angle sampled during the strokes. The tip measurement compares the blade component
+with the grip used by the sweep. It does not measure damage to an enemy.
+
 Launch with `-SwordReview` for a single input and contact check. The review
 injects controller button events through the player controller, then a
 keyboard step and a mouse cut at the wall. It saves eight `Knight*.png`
@@ -1402,10 +1440,10 @@ both vendor plugins. It counts engine ticks and RHI presents separately.
 & "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=1600 -ResY=900 -ForceRes -GraphicsReview "-GameUserSettingsINI=$PWD\Saved\GraphicsReview.ini" -log=GraphicsReview.log
 ```
 
-To check the three window modes, VSync and camera turns on the RTX 3080,
-close Unreal and run this Development check with both rendering plugins.
-It switches to fullscreen briefly, measures borderless gameplay at desktop
-size, then restores a window and exits. Use a separate settings file as shown.
+For the extended camera turn profile on the RTX 3080, close Unreal and
+run this Development check with both rendering plugins. The menu review
+checks confirmation and timeout in a window before the profile starts.
+Use a fresh settings file as shown.
 
 ```powershell
 & "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=1600 -ResY=900 -ForceRes -DisplayReview -TurnReview "-GameUserSettingsINI=$PWD\Saved\TurnReview.ini" -log=TurnReviewFinal.log
@@ -1693,6 +1731,15 @@ and materials. Other encounters still use `SK_Hollow`.
   four-slot Blender preview of the grip, two glove sockets and armature.
   Scrub the timeline markers for the stride, light and heavy chains,
   guard and counter. Crossing markers show the blade passing the aim line.
+  Check the two-hand loads at frames 146, 202, 263, 450 and 536.
+  The study shows the linked timing. Edit the five individual actions
+  for the original key times before the game accelerates the transitions.
+  Each cut has three slots. **Grip centre** moves the hilt and turns
+  the torso. **Upper socket** and **Lower socket** turn the palms
+  around the wrap and tilt them along it. Their local Z offsets are
+  +6.14 and −4.46 cm. For Unreal, negate the Blender Z and Y angles
+  for yaw and pitch and mirror each elbow guide's Y coordinate.
+  Scrub frames 163, 213, 277, 474 and 554 to inspect the crossing poses.
   Collision, finger seating and the final elbow solve run in Unreal.
   The lower glove is a mirrored, linked copy. Each
   fluted plate, rolled cuff and rivet is a separate mesh island within
@@ -1922,7 +1969,23 @@ Reimporting directly from the low-resolution art sources resets these maps.
 The short-edge counter and attack timing are original poses. Motion
 references include [Kingdom Come's longsword combinations](https://www.youtube.com/watch?v=3Ym1lgFdx8U&t=13s)
 and [Torn Banner's combat discussion](https://chivalry2.com/2022/03/24/advanced-combat-twitch-stream-recap/).
-No character, animation or weapon files from either game are included.
+The five revised cuts use the knight's existing rig. Reference material
+for the first-person view includes the following sources.
+
+- [Triternion's Alpha 17 notes](https://steamcommunity.com/groups/mordhau/announcements/detail/1702811255256201835)
+  and [Mordhau's melee dev blog](https://www.youtube.com/watch?v=p-B4AwgArwA).
+  The load should show the arms and lead smoothly into the swing.
+- [Chivalry 2's combat guide](https://www.youtube.com/watch?v=p9KY53GJTLs)
+  and [alternate overhead hitbox correction](https://chivalry2.com/2023/06/06/chivalry-2-hotfix-2-8-2/).
+  Review both directions of a chain against the moving edge.
+- [Warhorse's Kingdom Come: Deliverance II gameplay showcase](https://www.youtube.com/watch?v=lPN_yQkvW8M)
+  and [combat notes](https://www.deepsilver.com/games/kingdom-come-deliverance-ii/news/patch-12).
+  Check that a change of guard leaves the opponent in view.
+- [Raphael Colantonio's Dark Messiah presentation](https://media.gdcvault.com/gdc07/slides/S3736i1.pdf#page=14),
+  slides 14–15 and 26–27. Telegraph intent before the active sweep and
+  let the first valid contact drive the response.
+
+No character, animation or weapon data from these games is included.
 
 - [Alegreya and Alegreya SC](https://github.com/huertatipografica/Alegreya/tree/d5e2cdc60dfba9c9645a59a1c3b07243cc868013/fonts/ttf)
   by Juan Pablo del Peral for Huerta Tipográfica supply the menu and HUD

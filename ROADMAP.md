@@ -7,6 +7,29 @@ separately through **Free Exploration**.
 The frame-rate target is approximately 60 FPS at 2560 × 1440
 on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
+## Longsword and display settings · development branch after 0.9.0
+
+- [x] Revise five two-handed cuts in the existing Blender actions and
+  linked study. Keep the original blade, FOV and hit windows. Bring
+  the support glove 1.78 cm closer and key its rotation on the hilt.
+  Carry the end of each chain link into the next preparation.
+- [x] Add a monitor-aware output resolution row and timed confirmation.
+  Keep the borderless desktop size separate from DLSS and FSR quality.
+- [x] Run the [combined check](README.md#swordplay) from title settings
+  through Free Exploration. Confirm 1280 × 720, time out a new preview
+  and confirm 1600 × 900. Restart in a window without size overrides.
+- [x] Check the revised grip in the valley at 1600 × 900. Both chains
+  played, with 10.60 cm between glove centres at all five wind-ups.
+  The blade struck the stone wall. The largest measured tip difference
+  was 0.188 cm. The cuff gap rounded to 0.00 cm.
+- [ ] Inspect the left wrist 0.58 s into the descending cut. The angle
+  between forearm and wrist-to-grip line briefly reached 52.9°. The
+  review caught four of five crossings. Sample the forehand between
+  ticks and check finger seating, reach and clipping against a moving wight.
+- [ ] Check a physical controller, mouse clicks, exclusive fullscreen,
+  borderless desktop sizing and a monitor change. Recheck framing if
+  work on another branch changes the camera or carry pose.
+
 ## Project changes since the 0.8.0 playtest
 
 - [x] Restrict the Hearth refit to terrain planting. Protect the raised

@@ -425,53 +425,112 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 	}
 	if (bDisplay)
 	{
-		FTSTicker::GetCoreTicker().AddTicker(TEXT("DisplayReview"), 1.f, [Pawn = MakeWeakObjectPtr(&Walker), Step = 0](float) mutable
+		FTSTicker::GetCoreTicker().AddTicker(TEXT("DisplayReview"), .75f,
+			[Pawn = MakeWeakObjectPtr(&Walker), Step = 0, RollbackAt = 0.](float) mutable
 		{
 			if (!Pawn.IsValid()) { return false; }
 			if (FScreenshotRequest::IsScreenshotRequested()) { return true; }
-			if (Step == 0 || Step == 3 || Step == 4)
+			using F = FFellSettings;
+			const bool bTurns = FParse::Param(FCommandLine::Get(), TEXT("TurnReview"));
+			const FIntPoint Start(1600,900), Small(1280,720);
+			const auto Actual = F::FOutput::Current();
+			const auto Fail = [&](const TCHAR* Reason)
 			{
-				const auto* View = Pawn->GetWorld()->GetGameViewport()->Viewport;
-				const auto Mode = View->GetWindowMode();
-				const FIntPoint Size = View->GetSizeXY();
-				const int32 Sync = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"))->GetInt();
-				const auto Expected = Step == 0 ? EWindowMode::Windowed : Step == 3 ? EWindowMode::Fullscreen : EWindowMode::WindowedFullscreen;
-				UE_LOG(LogTemp, Display, TEXT("DisplayReview: %s VSync=%d %dx%d"), LexToString(Mode), Sync, Size.X, Size.Y);
-				if (Mode != Expected || Sync != int32(Step == 3)) { UE_LOG(LogTemp, Error, TEXT("DisplayReview: unexpected viewport state")); }
-			}
-			switch (Step++)
+				UE_LOG(LogTemp, Error, TEXT("DisplayReview: step %d, %s, actual %s %dx%d"),
+					Step, Reason, LexToString(Actual.Mode), Actual.Size.X, Actual.Size.Y);
+				FPlatformMisc::RequestExit(false);
+				return false;
+			};
+			if (Actual.Mode != EWindowMode::Windowed) { return Fail(TEXT("expected Windowed")); }
+			const auto Saved = [](FIntPoint Expected)
+			{
+				const auto* Branch = GConfig->FindBranch(TEXT("GameUserSettings"), GGameUserSettingsIni);
+				if (!Branch) { return false; }
+				FConfigFile File;
+				File.Read(Branch->IniPath);
+				const TCHAR* Section = TEXT("/Script/Engine.GameUserSettings");
+				int32 X, Y, Mode;
+				return File.GetInt(Section, TEXT("ResolutionSizeX"), X) && File.GetInt(Section, TEXT("ResolutionSizeY"), Y)
+					&& File.GetInt(Section, TEXT("FullscreenMode"), Mode) && Mode == EWindowMode::Windowed
+					&& FIntPoint(X, Y) == Expected;
+			};
+			const auto SelectSize = [&](FIntPoint Target)
+			{
+				F Options = *Pawn->Settings;
+				Options.ReadWindowMode();
+				MenuKey(EKeys::Home);
+				for (int32 I = 0; I < F::Resolution; ++I) { MenuKey(EKeys::Gamepad_DPad_Down); }
+				for (int32 I = 0; I <= Options.Rows[F::Resolution].Max; ++I)
+				{
+					if (Options.SelectedOutput().Size == Target) { return true; }
+					Options.Adjust(F::Resolution, 1);
+					MenuKey(EKeys::Gamepad_DPad_Right);
+				}
+				return false;
+			};
+			const auto Apply = [] { MenuKey(EKeys::End); MenuKey(EKeys::Enter); };
+			switch (Step)
 			{
 			case 0:
+				if (Actual.Size != Start) { return Fail(TEXT("start at 1600x900")); }
 				MenuKey(EKeys::Home);
 				MenuKey(EKeys::Down);
 				MenuKey(EKeys::Down);
 				MenuKey(EKeys::Enter);
-				MenuKey(EKeys::End);
-				MenuKey(EKeys::Left);
-				MenuKey(EKeys::Enter);
-				AdjustRight(FFellSettings::Upscaler);
-				AdjustRight(FFellSettings::FrameGeneration);
-				AdjustRight(FFellSettings::Reflex);
-				AdjustRight(FFellSettings::WindowMode);
-				AdjustRight(FFellSettings::VSync);
+				if (bTurns)
+				{
+					MenuKey(EKeys::End);
+					MenuKey(EKeys::Left);
+					MenuKey(EKeys::Enter);
+					AdjustRight(F::Upscaler);
+					AdjustRight(F::FrameGeneration);
+					AdjustRight(F::Reflex);
+				}
+				if (!SelectSize(Small)) { return Fail(TEXT("1280x720 missing")); }
 				break;
 			case 1: MenuShot(TEXT("DisplaySettings.png")); break;
+			case 2: Apply(); break;
 			case 3:
+				if (Actual.Size != Small || Saved(Small)) { return Fail(TEXT("expected unsaved preview")); }
+				MenuShot(TEXT("DisplayConfirm.png"));
+				break;
+			case 4:
+				MenuKey(EKeys::Home);
+				MenuKey(EKeys::Gamepad_FaceButton_Bottom);
+				if (!Saved(Small)) { return Fail(TEXT("Keep Changes did not save")); }
+				UE_LOG(LogTemp, Display, TEXT("DisplayReview: confirmed 1280x720 with gamepad"));
 				MenuKey(EKeys::Enter);
-				AdjustRight(FFellSettings::WindowMode);
-				AdjustRight(FFellSettings::VSync);
-				[[fallthrough]];
-			case 2:
-				MenuKey(EKeys::End);
-				MenuKey(EKeys::Enter);
+				if (!SelectSize(Start)) { return Fail(TEXT("1600x900 missing")); }
+				Apply();
+				RollbackAt = FPlatformTime::Seconds() + 15.5;
+				break;
+			case 5:
+				if (Actual.Size != Start || !Saved(Small)) { return Fail(TEXT("preview changed saved settings")); }
+				break;
+			case 6:
+				if (FPlatformTime::Seconds() < RollbackAt) { return true; }
+				if (Actual.Size != Small || !Saved(Small)) { return Fail(TEXT("timeout did not restore 1280x720")); }
+				UE_LOG(LogTemp, Display, TEXT("DisplayReview: timeout restored 1280x720"));
+				if (!SelectSize(Start)) { return Fail(TEXT("cannot restore initial size")); }
+				Apply();
 				break;
 			default:
+				if (Actual.Size != Start) { return Fail(TEXT("restore failed")); }
 				MenuKey(EKeys::Home);
-				MenuKey(EKeys::Down);
 				MenuKey(EKeys::Enter);
-				MenuKey(EKeys::Enter);
+				if (!Saved(Start)) { return Fail(TEXT("1600x900 not saved")); }
+				UE_LOG(LogTemp, Display, TEXT("DisplayReview: confirmed 1600x900 with keyboard"));
+				if (bTurns || FParse::Param(FCommandLine::Get(), TEXT("WindupReview")))
+				{
+					MenuKey(EKeys::Home);
+					MenuKey(EKeys::Down);
+					MenuKey(EKeys::Enter);
+					MenuKey(EKeys::Enter);
+				}
+				else { FPlatformMisc::RequestExit(false); }
 				return false;
 			}
+			++Step;
 			return true;
 		});
 		return;

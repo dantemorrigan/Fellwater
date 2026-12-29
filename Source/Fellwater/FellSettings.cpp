@@ -2,7 +2,6 @@
 
 #include "AudioDevice.h"
 #include "Engine/World.h"
-#include "GenericPlatform/GenericWindow.h"
 #include "FellSoundscape.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ConfigCacheIni.h"
@@ -50,6 +49,7 @@ FFellSettings::FFellSettings()
 		{ LOCTEXT("Scale", "Render scale"), TEXT("ScaleStep"), 10, 10 },
 		{ LOCTEXT("AA", "Anti-aliasing"), TEXT("AntiAliasing"), 2, 3 },
 		{ LOCTEXT("WindowMode", "Window mode"), nullptr, EWindowMode::WindowedFullscreen, EWindowMode::Windowed },
+		{ LOCTEXT("Resolution", "Resolution"), nullptr, 0, 0 },
 		{ LOCTEXT("VerticalSync", "Vertical sync (VSync)"), TEXT("VSync"), 0, 1 },
 		{ LOCTEXT("FPS", "Frame limit"), TEXT("FrameCapIndex"), 0, UE_ARRAY_COUNT(FrameCaps) - 1 },
 		{ LOCTEXT("Upscaler", "Upscaling"), TEXT("Upscaler"), Native, FSR },
@@ -157,6 +157,7 @@ bool FFellSettings::Enabled(int32 Index) const
 	if (Index == UpscaleQuality) { return Rows[Upscaler].Value != Native; }
 	if (Index == Reflex) { return bReflex; }
 	if (Index == WindowMode) { return !GIsEditor && FPlatformProperties::SupportsWindowedMode(); }
+	if (Index == Resolution) { return Enabled(WindowMode) && Resolutions.Num() > 1; }
 	if (Index == FrameGeneration) { return Supports(FrameGeneration, 1) || MaxDLSSFrames >= 2; }
 	return Index != RayShadows || (bRayCapable && Rows[Shadows].Value != ShadowsOff);
 }
@@ -187,6 +188,8 @@ void FFellSettings::Adjust(int32 Index, int32 Direction)
 		Row.Value = (Row.Value + Direction + Row.Max + 1) % (Row.Max + 1);
 	}
 	while (!Supports(Index, Row.Value));
+	if (Index == WindowMode) { CollectResolutions(); }
+	if (Index == Resolution) { PreferredSize = Resolutions[Row.Value]; }
 	if (Index == Upscaler && !Supports(UpscaleQuality, Rows[UpscaleQuality].Value))
 	{
 		Rows[UpscaleQuality].Value = 1;
@@ -224,6 +227,15 @@ FText FFellSettings::ValueText(int32 Index) const
 		if (Value == EWindowMode::Fullscreen) { return LOCTEXT("Fullscreen", "Fullscreen"); }
 		if (Value == EWindowMode::WindowedFullscreen) { return LOCTEXT("Borderless", "Borderless fullscreen"); }
 		return LOCTEXT("Windowed", "Windowed");
+	}
+	if (Index == Resolution)
+	{
+		if (!Resolutions.IsValidIndex(Value)) { return LOCTEXT("Unavailable", "Unavailable"); }
+		const FIntPoint Size = Resolutions[Value];
+		return FText::Format(Rows[WindowMode].Value == EWindowMode::WindowedFullscreen
+			? LOCTEXT("DesktopSize", "{0} × {1} (desktop)") : LOCTEXT("OutputSize", "{0} × {1}"),
+			FText::AsNumber(Size.X, &FNumberFormattingOptions::DefaultNoGrouping()),
+			FText::AsNumber(Size.Y, &FNumberFormattingOptions::DefaultNoGrouping()));
 	}
 	if (Index == VSync) { return UseVSync() ? LOCTEXT("On", "On") : Off; }
 	if (Index == Subtitles) { return SubtitlesEnabled() ? LOCTEXT("On", "On") : Off; }

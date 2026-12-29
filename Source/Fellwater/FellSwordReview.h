@@ -23,6 +23,10 @@ private:
 	int32 Frames = 0;
 	int32 Seen = 0;
 	int32 Contacts = 0;
+	int32 Crossings = 0;
+	double PeakWristAngle = 0.;
+	double MaxCuffGap = 0.;
+	double MaxTipGap = 0.;
 	double LastRecoil = 0;
 	bool Lodged = false;
 	bool Pulled = false;

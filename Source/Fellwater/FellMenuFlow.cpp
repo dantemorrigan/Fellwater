@@ -9,6 +9,7 @@
 #include "FellWarmup.h"
 #include "GameDelegates.h"
 #include "FellMenuReview.h"
+#include "FellSwordReview.h"
 #include "FellSoundscape.h"
 #include "FellSpawn.h"
 #include "FellWight.h"
@@ -116,6 +117,12 @@ void AFellwaterWalker::CloseMenu(bool bTravelling)
 			GoToView(TEXT("Wall"));
 			SetActorHiddenInGame(false);
 			Warmup = MakeShared<FFellWarmup>();
+#if !UE_BUILD_SHIPPING
+			if (GetWorld()->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("WindupReview")))
+			{
+				Review = MakeShared<FFellSwordReview>();
+			}
+#endif
 		}
 		return;
 	}

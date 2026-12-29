@@ -1,6 +1,6 @@
 // Facing frame, centimetres from the player's feet. The knee and thrust
 // keys are corrected to the moving contact points during play.
-constexpr FKeyPose ExecutionStroke[] = {
+const FKeyPose ExecutionStroke[] = {
 	{   0,  43, 17,139,  39,   4, 83,   2 },
 	{  18,  26, 34,140,  18,  69, 18,  24 },
 	{  30,  14, 39,126, -17,  99, 10,  33 },

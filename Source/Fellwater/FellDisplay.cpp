@@ -27,26 +27,9 @@ namespace
 		return !GIsEditor && GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
 	}
 
-	FIntPoint MonitorPixels(const FMonitorInfo& Screen, bool bExclusive)
+	FIntPoint PixelSize(const FPlatformRect& Rect)
 	{
-		// Slate's desktop size can be in logical pixels on a scaled Windows desktop.
-		FIntPoint Size(Screen.NativeWidth, Screen.NativeHeight);
-		if (Size.X <= 0 || Size.Y <= 0) { Size = Screen.MaxResolution; }
-		if (bExclusive)
-		{
-			// An unsupported size makes SceneViewport select the first DXGI mode.
-			FScreenResolutionArray Modes;
-			RHIGetAvailableResolutionsForDisplay(Modes, true, Screen.NativeHandle);
-			const FIntPoint Target = Size;
-			int32 Best = MAX_int32;
-			for (const FScreenResolutionRHI& Mode : Modes)
-			{
-				const FIntPoint Candidate(Mode.Width, Mode.Height);
-				const int32 Distance = (Target - Candidate).SizeSquared();
-				if (Distance < Best) { Size = Candidate; Best = Distance; }
-			}
-		}
-		return Size;
+		return FIntPoint(Rect.Right - Rect.Left, Rect.Bottom - Rect.Top);
 	}
 
 #if FELL_WITH_NVIDIA
@@ -57,45 +40,130 @@ namespace
 #endif
 }
 
+FFellSettings::FOutput FFellSettings::FOutput::Current()
+{
+	if (const FViewport* View = GameViewport())
+	{
+		return {View->GetSizeXY(), View->GetWindowMode(), View->GetCurrentMonitorIndex()};
+	}
+	return {};
+}
+
+bool FFellSettings::FOutput::IsActive() const
+{
+	const FOutput Actual = Current();
+	if (Actual.Mode != Mode || Actual.Monitor != Monitor) { return false; }
+	// Leaving exclusive mode can restore a different desktop size.
+	if (Mode == EWindowMode::WindowedFullscreen && FSlateApplication::IsInitialized())
+	{
+		const auto& Screens = FSlateApplication::Get().GetCachedDisplayMetricsByRef().MonitorInfo;
+		if (Screens.IsValidIndex(Monitor)) { return Actual.Size == PixelSize(Screens[Monitor].DisplayRect); }
+	}
+	return Actual.Size == Size;
+}
+
+void FFellSettings::FOutput::Request() const
+{
+	if (!GameViewport() || Size.X <= 0 || Size.Y <= 0) { return; }
+	UGameUserSettings* User = GEngine->GetGameUserSettings();
+	if (!User) { return; }
+	// UE 5.9 auto-confirms windowed resizes in UGameEngine::OnViewportResized.
+	// Keep the old preference in memory too, in case the game exits during the preview.
+	const FIntPoint Saved = User->GetScreenResolution();
+	UGameUserSettings::RequestResolutionChange(Size.X, Size.Y, Mode, false, Monitor);
+	IConsoleManager::Get().CallAllConsoleVariableSinks();
+	if (User->GetScreenResolution() != Saved)
+	{
+		User->SetScreenResolution(Saved);
+		User->ConfirmVideoMode();
+	}
+}
+
 void FFellSettings::ReadWindowMode()
 {
-	// Alt+Enter and launch arguments can override the saved mode.
-	if (const FViewport* View = GameViewport()) { Rows[WindowMode].Value = View->GetWindowMode(); }
+	// Alt+Enter, dragging a window and launch arguments can override the saved mode.
+	if (!GameViewport()) { return; }
+	const FOutput Output = FOutput::Current();
+	Rows[WindowMode].Value = Output.Mode;
+	PreferredSize = Output.Size;
+	CollectResolutions();
+}
+
+void FFellSettings::CollectResolutions()
+{
+	Resolutions.Reset();
+	const FOutput Actual = FOutput::Current();
+	const auto Mode = EWindowMode::ConvertIntToWindowMode(Rows[WindowMode].Value);
+	const auto& Metrics = FSlateApplication::Get().GetCachedDisplayMetricsByRef();
+	const auto& Screens = Metrics.MonitorInfo;
+	const FMonitorInfo* Screen = Screens.IsValidIndex(Actual.Monitor) ? &Screens[Actual.Monitor] : nullptr;
+	const FIntPoint Desktop = Screen ? PixelSize(Screen->DisplayRect) : FIntPoint(Metrics.PrimaryDisplayWidth, Metrics.PrimaryDisplayHeight);
+	FIntPoint Target = PreferredSize;
+
+	if (Mode != EWindowMode::WindowedFullscreen)
+	{
+		const bool bWindow = Mode == EWindowMode::Windowed;
+		const FIntPoint Work = Screen ? PixelSize(Screen->WorkArea) : Desktop;
+		const auto Add = [&](FIntPoint Size)
+		{
+			if (Size.X <= 0 || Size.Y <= 0) { return; }
+			if (bWindow && (Size.X + 16 > Work.X || Size.Y + 40 > Work.Y)) { return; }
+			Resolutions.AddUnique(Size);
+		};
+
+		FScreenResolutionArray Modes;
+		if (Screen) { RHIGetAvailableResolutionsForDisplay(Modes, true, Screen->NativeHandle); }
+		else { RHIGetAvailableResolutions(Modes, true); }
+		for (const auto& Entry : Modes) { Add(FIntPoint(Entry.Width, Entry.Height)); }
+		if (bWindow)
+		{
+			// Window client sizes do not require exclusive DXGI modes.
+			Add(FIntPoint(1280, 720));
+			Add(FIntPoint(1600, 900));
+			Add(FIntPoint(1920, 1080));
+			const float Scale = FMath::Min3(1.f, .75f * Work.X / 1600.f, .75f * Work.Y / 900.f);
+			const FIntPoint Default(FMath::RoundToInt(1600 * Scale), FMath::RoundToInt(900 * Scale));
+			if (Resolutions.IsEmpty()) { Add(Default); }
+			if (Mode != Actual.Mode && (Target.X >= Work.X || Target.Y >= Work.Y)) { Target = Default; }
+		}
+		// Keep custom launch sizes and manually resized windows exactly as they are.
+		if (Mode == Actual.Mode && Actual.Size.X > 0 && Actual.Size.Y > 0) { Resolutions.AddUnique(Actual.Size); }
+	}
+	if (Resolutions.IsEmpty()) { Resolutions.Add(Desktop); }
+	Resolutions.Sort([](FIntPoint A, FIntPoint B) { return A.X == B.X ? A.Y < B.Y : A.X < B.X; });
+	FOption& Row = Rows[Resolution];
+	Row.Max = Resolutions.Num() - 1;
+	Row.Value = 0;
+	for (int32 I = 1; I <= Row.Max; ++I)
+	{
+		if ((Target - Resolutions[I]).SizeSquared() < (Target - Resolutions[Row.Value]).SizeSquared()) { Row.Value = I; }
+	}
+}
+
+FFellSettings::FOutput FFellSettings::SelectedOutput() const
+{
+	const int32 Index = Rows[Resolution].Value;
+	if (!Resolutions.IsValidIndex(Index)) { return FOutput::Current(); }
+	return {Resolutions[Index], EWindowMode::ConvertIntToWindowMode(Rows[WindowMode].Value), FOutput::Current().Monitor};
 }
 
 void FFellSettings::SaveDisplay() const
 {
-	FViewport* View = GameViewport();
-	if (!View) { return; }
+	if (!GameViewport()) { return; }
 	UGameUserSettings* User = GEngine->GetGameUserSettings();
 	if (!User) { return; }
 
-	const auto Mode = EWindowMode::ConvertIntToWindowMode(Rows[WindowMode].Value);
-	const int32 Monitor = View->GetCurrentMonitorIndex();
+	const FOutput Output = FOutput::Current();
 	const auto& Screens = FSlateApplication::Get().GetCachedDisplayMetricsByRef().MonitorInfo;
-	if (Screens.IsValidIndex(Monitor)) { User->SetDisplayProperties(Screens[Monitor].ID, Monitor); }
-
-	FIntPoint Size = View->GetSizeXY();
-	const bool bSwitch = Mode != View->GetWindowMode();
-	if (bSwitch)
-	{
-		if (Screens.IsValidIndex(Monitor))
-		{
-			Size = MonitorPixels(Screens[Monitor], Mode == EWindowMode::Fullscreen);
-		}
-		if (!Screens.IsValidIndex(Monitor) || Size.X <= 0 || Size.Y <= 0) { Size = User->GetDesktopResolution(); }
-		if (Mode == EWindowMode::Windowed)
-		{
-			// Leave room for the window frame and taskbar on smaller monitors.
-			const float Scale = FMath::Min3(1.f, .75f * Size.X / 1600.f, .75f * Size.Y / 900.f);
-			Size = FIntPoint(FMath::RoundToInt(1600 * Scale), FMath::RoundToInt(900 * Scale));
-		}
-	}
-	User->SetScreenResolution(Size);
-	User->SetFullscreenMode(Mode);
+	if (Screens.IsValidIndex(Output.Monitor)) { User->SetDisplayProperties(Screens[Output.Monitor].ID, Output.Monitor); }
+	User->SetScreenResolution(Output.Size);
+	User->SetFullscreenMode(Output.Mode);
 	User->SetVSyncEnabled(UseVSync());
-	// The launcher or a developer's -windowed flag should only affect startup.
-	if (bSwitch) { User->ApplyResolutionSettings(false); }
+	if (Output.Mode != EWindowMode::Windowed && User->GetPreferredFullscreenMode() != Output.Mode)
+	{
+		// Preserve the newly confirmed fullscreen preference for Alt+Enter.
+		User->ApplyResolutionSettings(false);
+	}
 	User->ConfirmVideoMode();
 	User->SaveSettings();
 }
@@ -120,7 +188,7 @@ void FFellSettings::DetectDisplay()
 			bool bSupported, bFixed;
 			float Optimal, Min, Max, Sharpness;
 			UDLSSLibrary::GetDLSSModeInformation(Modes[Index], Size, bSupported, Optimal, bFixed, Min, Max, Sharpness);
-			if (bSupported) { DLSSScale[Index] = Optimal; }
+			DLSSScale[Index] = bSupported ? Optimal : 0.f;
 		}
 	}
 	bReflex = UStreamlineLibraryReflex::IsReflexSupported();
@@ -133,6 +201,14 @@ void FFellSettings::DetectDisplay()
 		}
 	}
 #endif
+}
+
+void FFellSettings::RefreshUpscaling()
+{
+	// DLSS reports supported quality levels and input scale for the current output size.
+	DetectDisplay();
+	if (!Supports(Upscaler, Rows[Upscaler].Value)) { Rows[Upscaler].Value = Native; }
+	if (!Supports(UpscaleQuality, Rows[UpscaleQuality].Value)) { Rows[UpscaleQuality].Value = 1; }
 }
 
 bool FFellSettings::Supports(int32 Index, int32 Value) const
@@ -177,7 +253,7 @@ void FFellSettings::ApplyDisplay() const
 	// FSR saves and restores screen percentage on its enable edge. Release it before setting DLSS or native scale.
 	if (bFSR && Method != FSR) { ApplyCVar(FSRActive, 0); }
 #if FELL_WITH_NVIDIA
-	if (DLSSScale[1] > 0 && UDLSSLibrary::IsDLSSEnabled() != (Method == DLSS))
+	if (!GIsEditor && UDLSSLibrary::IsDLSSSupported() && UDLSSLibrary::IsDLSSEnabled() != (Method == DLSS))
 	{
 		UDLSSLibrary::EnableDLSS(Method == DLSS);
 	}
@@ -224,9 +300,17 @@ FText FFellSettings::DisplayHint(int32 Index) const
 		return LOCTEXT("VolumeHelp", "Apply saves the mix. Back restores the previous levels.");
 	}
 	if (GIsEditor) { return LOCTEXT("Standalone", "Use standalone play for window modes, DLSS, FSR and Reflex."); }
+	if (Index == Resolution)
+	{
+		if (Rows[WindowMode].Value == EWindowMode::WindowedFullscreen)
+		{
+			return LOCTEXT("DesktopHelp", "Borderless fullscreen uses the desktop resolution. Switch window mode to change it.");
+		}
+		return LOCTEXT("ResolutionHelp", "Choose the output size. Render scale, DLSS and FSR only change the internal resolution.");
+	}
 	if (Index == WindowMode)
 	{
-		return LOCTEXT("WindowHelp", "Choose a window mode, then select Apply to switch.");
+		return LOCTEXT("WindowHelp", "Apply previews the new display settings. Confirm within 15 seconds to keep them.");
 	}
 	if (Index == VSync)
 	{

@@ -28,11 +28,14 @@ public:
 	virtual TOptional<TSharedRef<SWidget>> OnMapCursor(const FCursorReply& Reply) const override;
 
 private:
-	enum class EAction { Play, Explore, Valley, Moonfall, Hearth, Blackwater, Title, Spawn, Remove, SafeGround, Settings, Controls, Keyboard, Gamepad, Quit, Apply, Defaults, Back };
-	enum class EPage { Home, Places, Settings, Controls };
+	enum class EAction { Play, Explore, Valley, Moonfall, Hearth, Blackwater, Title, Spawn, Remove, SafeGround, Settings, Controls, Keyboard, Gamepad, Quit, Apply, Defaults, Back, Keep };
+	enum class EPage { Home, Places, Settings, Controls, ConfirmDisplay };
 	void ShowHome(EAction Focus = EAction::Play);
 	void ShowPlaces();
 	void ShowSettings(bool bReturning = false);
+	void PreviewDisplay();
+	void RevertDisplay();
+	void FinishRevert();
 	void ShowControls();
 	void BeginPage(EPage PageType);
 	void ShowList(TSharedRef<SWidget> Choices, FText Heading);
@@ -60,6 +63,10 @@ private:
 	TArray<FPreview> Views;
 	TArray<EAction> Actions;
 	FFellSettings Draft;
+	FFellSettings::FOutput PreviousOutput;
+	FFellSettings::FOutput PendingOutput;
+	double ConfirmUntil = 0.;
+	double RestoreUntil = 0.;
 	FText Message;
 	int32 Selected = 0;
 	int32 HoveredRow = INDEX_NONE;
