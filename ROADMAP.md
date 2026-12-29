@@ -195,8 +195,18 @@ from the meadow to the encounter in Moonfall.
   walking fingers. Keep the original fitted cuff and ignition reach.
 - [x] Centre the key bow and ring, retime the thumb and index pinch and
   bake free, flashlight and overhand cube poses from the fitted rigs.
-- [ ] Inspect the combined cabin and trail review in an isolated save
-  directory. Verify the same assets in the next cooked Win64 build.
+- [x] Run Start Demo at 1600 × 900 in Development with an empty save
+  directory on 29 December 2026. The game loaded 40 fitted groups and
+  the FNG2 poses. Capture both steering directions, ignition, loose hands
+  at rest and in stride, the flashlight draw and the Hollow handoff.
+  The same session reached the meadow. The score log showed the title
+  fade before the radio and no music cue from ignition off to the field.
+  Both hurt takes were present in the recorded mix at 5.01 and 8.62 s.
+  The 7.01 s request met a busy voice, so the timer alone was not tested.
+- [ ] Verify the same assets in the next cooked Win64 build. Retain the
+  approved poses. The handoff is dark and triangles under the palm cut
+  across the edges of a 10 cm test cube by up to 12 mm. Review the
+  visible contact before any further adjustment.
 - [ ] Optional later polish of the door take. Review palm orientation,
   the outside grip on the window frame and weight transfer before
   considering the longer exit again.
