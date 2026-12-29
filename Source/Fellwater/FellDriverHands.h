@@ -9,6 +9,7 @@ class FFellDriverHands
 {
 public:
 	static FString SelectTake(const FString& Folder,TSharedPtr<FFellDriverHands>& Out);
+	static void TaperCuff(FVector3f& Point, FVector3f& Normal, const FVector3f& Wrist, const FVector3f& Forward);
 	void Bind(UProceduralMeshComponent& Mesh,FName Name);
 	void Animate(float Time);
 	void SetLamp(float Power);

@@ -103,11 +103,11 @@ from the meadow to the encounter in Moonfall.
 - [x] On an RTX 3080 at 1600 × 900 with DLSS Quality, ray-traced shadows
   and FSR frame generation enabled during play, compare engine frame
   times over the same GreenForest route. Use the reference part of
-  `BayReview.log` and the current run in `BayControl.log`. Discard the
+  `BayReview.log` and the first revision in `BayControl.log`. Discard the
   first run's second measurement, which used the free exploration map.
   The camera check now targets GreenForest on both visits.
 
-  | View | Reference FPS | Current FPS | Reference p95 ms | Current p95 ms |
+  | View | Reference FPS | First revision FPS | Reference p95 ms | First revision p95 ms |
   | --- | ---: | ---: | ---: | ---: |
   | Braking | 59.3 | 64.3 | 29.22 | 26.02 |
   | Pull-off | 33.1 | 40.9 | 34.05 | 33.86 |
@@ -124,9 +124,32 @@ from the meadow to the encounter in Moonfall.
   loading frames and no isolated brightness spikes on 2,968 sampled upper
   strips. The hands braced, the leaves rotated 2.11 degrees, the cut
   fired at 2.682 s and the review exited through the main menu.
-- [ ] Profile the remaining GPU cost of the moving pull-off. Stable 60 FPS
-  there and performance at native 2560 × 1440 remain unverified. Review
-  low-light visibility and turns by hand with mouse and controller. The
+- [x] Reduce mirror cost on the moving pull-off. The first change
+  staggered captures and used a lighter road surface and tree mesh
+  (`MirrorReview.log`, 55.2 FPS, p95 21.21 ms). The final pass used
+  simplified instances throughout the reflected woodland. Both runs
+  used the same graphics settings and measured the same part of the
+  drive as `BayControl.log`. The main view retains full forest detail.
+
+  | View | BayControl FPS | CabinReview FPS | BayControl p95 ms | CabinReview p95 ms |
+  | --- | ---: | ---: | ---: | ---: |
+  | Braking | 64.3 | 99.0 | 26.02 | 11.47 |
+  | Pull-off | 40.9 | 95.8 | 33.86 | 12.05 |
+  | Idle | 89.2 | 109.5 | 21.56 | 10.41 |
+  | Outside | 99.2 | 106.4 | 11.82 | 10.28 |
+  | Rear three-quarter | 76.9 | 99.2 | 22.61 | 11.56 |
+
+  The 574 pull-off frames in `CabinReview.log` peaked at 12.85 ms.
+  Average GPU time fell from 20.83 to 8.63 ms. The cabin and left
+  mirrors updated at 30.5 and 30.7 Hz with zero double captures.
+  The right mirror was out of view. The rear view recorded a 40.33 ms
+  peak and one runtime PSO creation in the same sampling window.
+- [x] Check both cuffs while steering, the reach, grip, key turn,
+  release and withdrawal with the local fitted hands. The lit flank
+  confirmed the orange and cream finish. Ignition frames include
+  screenshot readbacks and are excluded from the comparison.
+- [ ] Check the rear-view spike and native 2560 × 1440 performance.
+  Review low-light visibility and turns by hand with mouse and controller. The
   simulated stick turned 119 degrees, but the opposite simulated mouse
   input moved only 7 degrees. Confirm both directions on hardware.
 

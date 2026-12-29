@@ -23,7 +23,12 @@ public:
 	float PassingTime() const { return float(Passing); }
 	void ReviewStation(double Time);
 	double ReviewClock() const { return Clock; }
-	int32 ReviewCaptures() const { return MirrorUpdates; }
+	FIntVector ReviewCaptures() const
+	{
+		FIntVector Count = FIntVector::ZeroValue;
+		for (int32 I=0; I<Mirrors.Num() && I<3; ++I) { Count[I] = Mirrors[I].Captures; }
+		return Count;
+	}
 	void ReviewLook(double Yaw, double Tilt = 0.) { LookYaw = Yaw; LookPitch = Tilt; }
 #endif
 	float PromptAlpha() const { return HintAlpha; }

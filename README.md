@@ -743,12 +743,19 @@ The 847 m drive follows the measured arc length of the centreline.
 The speedometer, engine pitch and wheel rotation share one speed curve.
 The driver follows the sweep of the road over 16 m. Both hands and
 the steering wheel move together, with engine vibration applied to
-the chassis. The lay-by has dark tyre hollows, damp grit and broken
+the chassis. With the local fitted hands, the leather cuffs taper inside
+the gloves. During shutdown, the torso leans toward the dashboard and the
+elbow follows the wrist while the fingers turn the key.
+The lay-by has dark tyre hollows, damp grit and broken
 edges of dry grass, gravel and sod around the contact patches.
-Each mirror renders a rear view from its own position. Visible mirrors
-target 36 updates per second with staggered captures and reduced detail
-in the distance. Dust drifts past the glass. Occasional insects leave
-a brief trace on the curved windscreen.
+Each mirror renders from its own position. Moving mirrors target 32 Hz,
+stationary ones 8 Hz. At most one mirror updates per engine frame.
+The most overdue visible mirror goes first. Only reflected views use
+the compact road and trail survey and simplified woodland instances.
+Rebuild `Content/Drive/MirrorGrade.bin` with `python Tools/mirror_terrain.py`
+after changing either survey. The suspension still samples the original road.
+Dust drifts past the glass. Occasional insects leave a brief trace on
+the curved windscreen.
 
 The same character stays in GreenForest throughout the exit. The driver
 releases the key, the image fades out over 0.54 seconds, and the closed
@@ -852,6 +859,14 @@ It skips the Hollow, Valley and Moonfall. Screenshots and short raw
 400 × 225 BGRA clips go to `Saved/Screenshots/BayReview`. Add `-BayControl`
 to run only the current parking setup and stop beyond the chapel. That
 short route writes to `Saved/Screenshots/BayControl`.
+
+Use `-game -JourneyReview -MirrorReview` for the parking section alone.
+The log includes per-mirror rates and the number of frames that rendered
+more than one mirror. Replace `-MirrorReview` with `-CabinReview` to check
+the cuffs while steering both ways, the key turn and the lit side of
+the parked car. Neither mode takes screenshots during braking or pull-off.
+Exclude `KeyWithShots` from performance comparisons. Frames are stored
+under `Saved/Screenshots/MirrorReview` or `Saved/Screenshots/CabinReview`.
 
 Alternatively, add `-ApproachReview` for a short steering sample, the
 parked car and a walk through the concealed turn. Those frames go

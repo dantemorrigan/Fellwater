@@ -65,6 +65,33 @@ def section(y, d):
             x += (-9.6-curve(CENTER,y))*min(1.,(half-3.75)/3.35)
     return x, -y, wild
 
+def road_vertex(y, distance, repairs):
+    d = distance
+    if d < -6.5:
+        # Fan the outer columns into the last 60 cm of the bank.
+        # No rolled-over lip, overlap or open edge at the join.
+        t = (d+6.5)/(-59.+6.5)
+        near = -6.5-.6*t**.57
+        d = near+(d-near)*smooth(95.,129.,abs(y))
+    x, _, z = section(y,d)
+    if d < -6.5 and abs(y) <= 95.:
+        # Share height and cross-slope with the peat on the
+        # other side. The asphalt and tyre tracks are untouched.
+        border = ground(-2.5,-y)
+        slope = (ground(-2.4,-y)-border)*10.
+        z += (border+slope*(x+2.5)-z)*smooth(6.5,7.05,-d)
+    repair = 0.
+    for cy,cx,length,width,depth in repairs:
+        r = hypot((y-cy)/length,(d-cx)/width)
+        r *= 1.+.11*sin(6*y+9*d)+.078*cos(7*y-4*d)
+        bowl = 1.-smooth(.24,1.,r)
+        rim = 1.-smooth(0.,.32,abs(r-.94))
+        z += depth*bowl + .008*rim
+        repair = max(repair,.84*bowl+.46*rim)
+    bay = smooth(-71.,-37.,y)*(1.-smooth(5.,16.,y)) if d<0 else 0.
+    return (x*100,-y*100,z*100,d,y,
+        smooth(3.56,4.4,abs(d)),smooth(4.7+bay,7.2,abs(d)),repair,1)
+
 def write(road_only=False):
     # d increases to the left of the driver. In the existing map the
     # western limit of the trail is x=-2.5 from y=-95 to y=95.
@@ -97,31 +124,7 @@ def write(road_only=False):
         for y in reversed(ys):
             repairs = [patch for patch in REPAIRS if abs(y-patch[0]) < 1.4*patch[2]]
             for distance in cross:
-                d = distance
-                if d < -6.5:
-                    # Fan the outer columns into the last 60 cm of the bank.
-                    # No rolled-over lip, overlap or open edge at the join.
-                    t = (d+6.5)/(-59.+6.5)
-                    near = -6.5-.6*t**.57
-                    d = near+(d-near)*smooth(95.,129.,abs(y))
-                x, _, z = section(y,d)
-                if d < -6.5 and abs(y) <= 95.:
-                    # Share height and cross-slope with the peat on the
-                    # other side. The asphalt and tyre tracks are untouched.
-                    border = ground(-2.5,-y)
-                    slope = (ground(-2.4,-y)-border)*10.
-                    z += (border+slope*(x+2.5)-z)*smooth(6.5,7.05,-d)
-                repair = 0.
-                for cy,cx,length,width,depth in repairs:
-                    r = hypot((y-cy)/length,(d-cx)/width)
-                    r *= 1.+.11*sin(6*y+9*d)+.078*cos(7*y-4*d)
-                    bowl = 1.-smooth(.24,1.,r)
-                    rim = 1.-smooth(0.,.32,abs(r-.94))
-                    z += depth*bowl + .008*rim
-                    repair = max(repair,.84*bowl+.46*rim)
-                bay = smooth(-71.,-37.,y)*(1.-smooth(5.,16.,y)) if d<0 else 0.
-                stream.write(vertex.pack(x*100,-y*100,z*100,d,y,
-                    smooth(3.56,4.4,abs(d)),smooth(4.7+bay,7.2,abs(d)),repair,1))
+                stream.write(vertex.pack(*road_vertex(y, distance, repairs)))
     # The physics samples are the same crown profile used by the road mesh.
     folder = ROOT/'Content/Drive'
     folder.mkdir(exist_ok=True,parents=True)

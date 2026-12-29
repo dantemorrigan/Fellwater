@@ -52,6 +52,13 @@ def trail_ground(x,y):
     cutting += smooth(.5,6.,east)*(.57*cos(.17*y)+.24*sin(.81*y+.63*x))
     return z+(cutting-z)*weight
 
+def wood_vertex(x, y, threshold):
+    z = trail_ground(x,y) if threshold else ground(x,y)
+    wear = (1-smooth(-.29,.34,edge(x,y)))*smooth(-11,-6,x)*(1-smooth(57,62,x))
+    wet = .37+.25*cos(2.53*x-.74*y)+.16*sin(5.21*y+.86*x)+.13*cos(4.61*x+3.24*y)
+    shade = .5+.22*sin(.82*x-.73*y)+.13*cos(2.8*y+.31*x)+.12*cos(1.7*x+3.7*y)
+    return (100*x,100*y,100*z,x,y,wear,wet,shade,1)
+
 def write(name='SM_Blackwater', stations=None):
     xs = axis_samples([(-84,0),(-15,1.28),(-3,.28),(61,.105),(68,.25),(95,.87),(204,1.62)])
     if name == 'SM_GreenThreshold':
@@ -64,11 +71,7 @@ def write(name='SM_Blackwater', stations=None):
         stream.write(pack('<ii',len(xs),len(ys)))
         for x in xs:
             for y in ys:
-                z = trail_ground(x,y) if name == 'SM_GreenThreshold' else ground(x,y)
-                wear = (1-smooth(-.29,.34,edge(x,y)))*smooth(-11,-6,x)*(1-smooth(57,62,x))
-                wet = .37+.25*cos(2.53*x-.74*y)+.16*sin(5.21*y+.86*x)+.13*cos(4.61*x+3.24*y)
-                shade = .5+.22*sin(.82*x-.73*y)+.13*cos(2.8*y+.31*x)+.12*cos(1.7*x+3.7*y)
-                stream.write(vertex.pack(100*x,100*y,100*z,x,y,wear,wet,shade,1))
+                stream.write(vertex.pack(*wood_vertex(x, y, name == 'SM_GreenThreshold')))
     print(f'Blackwater survey {len(xs)} x {len(ys)}')
 
 if __name__ == '__main__':

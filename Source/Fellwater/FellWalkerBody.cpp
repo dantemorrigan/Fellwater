@@ -1,5 +1,6 @@
 #include "FellWalkerBody.h"
 
+#include "FellDriverHands.h"
 #include "FellSedan.h"
 #include "FellSoundscape.h"
 #include "Fellwater.h"
@@ -74,6 +75,7 @@ FFellWalkerBody::FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car)
 	Body = Mesh;
 	Cuffs[0] = Car.Find(TEXT("L_Coat"));
 	Cuffs[1] = Car.Find(TEXT("R_Coat"));
+	KeyHand = Car.Find(bFitted ? TEXT("R_Skin") : TEXT("R_Palm"));
 	// Keep the authored wrist transforms alive for steering and the key.
 	for (const TCHAR* Name : {TEXT("L_Coat"), TEXT("R_Coat"), TEXT("L_Shoulder"), TEXT("R_Shoulder"),
 		TEXT("KneeLeft"), TEXT("KneeRight")})
@@ -278,6 +280,33 @@ void FFellWalkerBody::AimArm(int32 Shoulder, FVector Wrist)
 	Place(Elbow+1,Wrist,FQuat(Skinning.Bone[Elbow].GetRotation()));
 }
 
+void FFellWalkerBody::ReachKey(const FTransform& Chassis, const FVector& Wrist, const FVector& ToElbow, double Weight)
+{
+	// At the ignition the fingers are constrained to the key. Solve back
+	// from that grip, letting the shoulder drop instead of kinking the wrist.
+	const FTransform Hand = KeyHand->GetComponentTransform().GetRelativeTransform(Chassis);
+	const FVector Collar(Skinning.Bone[16].TransformPosition(Bind[16]));
+	const FVector Shoulder(Skinning.Bone[17].TransformPosition(Bind[17]));
+	const FVector Elbow(Skinning.Bone[18].TransformPosition(Bind[18]));
+	const double Upper = (Bind[18]-Bind[17]).Size();
+	const double Lower = (Bind[19]-Bind[18]).Size();
+	const FVector Palm = (Wrist-Hand.GetLocation()).GetSafeNormal();
+	const FVector Guide = FMath::Lerp(ToElbow,Palm,.26).GetSafeNormal();
+	const FVector Back = FMath::Lerp((Elbow-Wrist).GetSafeNormal(),Guide,Weight).GetSafeNormal();
+	const FVector Hinge = Wrist+Back*Lower;
+	const FVector SocketPoint = Hinge+(Shoulder-Hinge).GetSafeNormal()*Upper;
+	Link(16,Collar,SocketPoint);
+	Link(17,SocketPoint,Hinge);
+
+	// Rotate the leather with the palm about the forearm, never about
+	// the elbow pole. Only the distal end follows the full key turn.
+	const FVector Across = Hand.GetRotation().GetAxisY();
+	const double Roll = FMath::Atan2(Across.Z,Across.Y)*Weight;
+	const FQuat Bend = FQuat::FindBetweenVectors(FVector(Bind[19]-Bind[18]),-Back);
+	Place(18,Hinge,FQuat(-Back,Roll*.48)*Bend);
+	Place(19,Wrist,FQuat(-Back,Roll)*Bend);
+}
+
 void FFellWalkerBody::Dress(bool Left, bool Right)
 {
 	for (int32 I=1; I<=2; ++I)
@@ -302,17 +331,19 @@ void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame)
 	}
 	Body->SetWorldTransform(Chassis);
 	FVector Wrist[2];
+	FVector ToElbow;
 	for (int32 I=0; I<2; ++I)
 	{
 		const FTransform Grip = Cuffs[I]->GetComponentTransform().GetRelativeTransform(Chassis);
 		Wrist[I] = Grip.TransformPosition(FVector(1.1,0.,0.));
+		if (I == 1) { ToElbow = Grip.GetRotation().GetAxisX(); }
 	}
-	if (bSeated && Wrist[0].Equals(LastWrist[0],.07) && Wrist[1].Equals(LastWrist[1],.07)) { return; }
+	if (bSeated && Frame <= 0.f && Wrist[0].Equals(LastWrist[0],.07) && Wrist[1].Equals(LastWrist[1],.07)) { return; }
 	// Local coordinates of the front cushion, steering column and pedals
 	// in Saloon.blend. Keep the upper back below the authored camera.
 	const double Lean = FMath::SmoothStep(.24f,.86f,Frame)*(1.-FMath::SmoothStep(1.43f,1.82f,Frame));
 	const FVector Hip(-29.,-36.,64.);
-	const FQuat Torso = FRotator(-4.8*Lean,3.5*Lean,2.8*Lean).Quaternion();
+	const FQuat Torso = FRotator(-11.*Lean,-12.*Lean,8.*Lean).Quaternion();
 	const FVector Scale(1.,1.,.84);
 	const FTransform Seat(Torso,Hip,Scale);
 	for (int32 I=0; I<Joints; ++I)
@@ -334,10 +365,12 @@ void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame)
 		AimArm(13+4*I,Wrist[I]);
 		LastWrist[I] = Wrist[I];
 	}
+	const double Reach = FMath::SmoothStep(.39f,.80f,Frame)*(1.-FMath::SmoothStep(1.48f,1.82f,Frame));
+	if (Reach > 0. && KeyHand.IsValid()) { ReachKey(Chassis,Wrist[1],ToElbow,Reach); }
 	Skin(*Body.Get(),0);
+	bSeated = true;
 	Dress(true,true);
 	Body->SetVisibility(true);
-	bSeated = true;
 }
 
 void FFellWalkerBody::FitSleeves()
@@ -367,6 +400,14 @@ float FFellWalkerBody::Skin(UProceduralMeshComponent& Mesh, int32 Section, bool 
 {
 	FSection& Part = Sections[Section];
 	float Sole = MAX_flt;
+	const bool FitCuff = bSeated && bFitted && Sleeve;
+	FVector3f Wrist, Forward;
+	if (FitCuff)
+	{
+		const int32 Joint = Section == 1 ? 15 : 19;
+		Wrist = Skinning.Bone[Joint].TransformPosition(Bind[Joint]);
+		Forward = (Wrist-Skinning.Bone[Joint-1].TransformPosition(Bind[Joint-1])).GetSafeNormal();
+	}
 	for (int32 I=0; I<Part.Rest.Num(); ++I)
 	{
 		const FVertex& V = Part.Rest[I];
@@ -379,6 +420,7 @@ float FFellWalkerBody::Skin(UProceduralMeshComponent& Mesh, int32 Section, bool 
 			Normal += Bone.TransformVectorNoScale(V.Normal)*W;
 			Tangent += Bone.TransformVectorNoScale(V.Tangent)*W;
 		}
+		if (FitCuff) { FFellDriverHands::TaperCuff(Point,Normal,Wrist,Forward); }
 		Part.Positions[I] = FVector(Point);
 		Part.Normals[I] = FVector(Normal.GetSafeNormal());
 		Part.Tangents[I].TangentX = FVector(Tangent.GetSafeNormal());
@@ -443,6 +485,7 @@ void FFellWalkerBody::StepInPlace(const FTransform& Frame, int32 Landed)
 
 void FFellWalkerBody::Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube)
 {
+	bSeated = false;
 	const FRotator View = Knight.GetControlRotation().GetNormalized();
 	const auto* Movement = Knight.GetCharacterMovement();
 	const bool Standing = Movement->IsMovingOnGround() && Gait < .04 && Knight.GetVelocity().SizeSquared2D() < 1.;

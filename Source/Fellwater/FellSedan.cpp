@@ -101,6 +101,87 @@ namespace Drive
 		}
 		return !In.IsError();
 	}
+
+	void ReflectionOnly(UPrimitiveComponent& Part, USceneComponent& Parent)
+	{
+		Part.SetMobility(EComponentMobility::Static);
+		Part.SetupAttachment(&Parent);
+		Part.SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part.SetGenerateOverlapEvents(false);
+		Part.SetCanEverAffectNavigation(false);
+		Part.SetCastShadow(false);
+		Part.SetVisibleInRayTracing(false);
+		Part.SetVisibleInSceneCaptureOnly(true);
+	}
+
+	// Keep the original planting, bank tilt, materials and silhouettes.
+	// A mirror can draw the cooked fallback without running a second
+	// Nanite visibility pass for a strip only 92 pixels high.
+	bool MirrorInstances(UStaticMeshComponent& Source, int32 End)
+	{
+		UStaticMesh* Mesh = Source.GetStaticMesh();
+		if (!Mesh->HasNaniteFallbackMesh(GMaxRHIShaderPlatform)) { return false; }
+		TArray<FTransform> Roots;
+		if (auto* Batch = Cast<UInstancedStaticMeshComponent>(&Source))
+		{
+			Roots.Reserve(Batch->GetInstanceCount());
+			for (int32 I=0; I<Batch->GetInstanceCount(); ++I)
+			{
+				FTransform Root;
+				if (!Batch->GetInstanceTransform(I,Root,false)) { return false; }
+				Roots.Add(Root);
+			}
+		}
+		else { Roots.Add(FTransform::Identity); }
+		auto* Stand = NewObject<UInstancedStaticMeshComponent>(Source.GetOwner(), NAME_None, RF_Transient);
+		ReflectionOnly(*Stand,Source);
+		Stand->SetStaticMesh(Mesh);
+		Stand->SetForceDisableNanite(true);
+		for (int32 Slot=0; Slot<Source.GetNumMaterials(); ++Slot)
+		{
+			Stand->SetMaterial(Slot,Source.GetMaterial(Slot));
+		}
+		Stand->SetWorldPositionOffsetDisableDistance(1600);
+		Stand->SetForcedLodModel(Mesh->GetNumLODs());
+		Stand->SetCullDistances(End*3/4,End);
+		Stand->AddInstances(Roots,false,false,false);
+		Stand->RegisterComponent();
+		return true;
+	}
+
+	// Both sections share a boundary. Keep the original pair if either
+	// survey or its material is unavailable in an older installation.
+	void MirrorTerrain(UStaticMeshComponent* Highway, UStaticMeshComponent* Trail, TArray<UPrimitiveComponent*>& Hidden)
+	{
+		if (!Highway || !Trail || !Highway->GetMaterial(0) || !Trail->GetMaterial(0)) { return; }
+		TArray<uint8> Data;
+		const FString File = FPaths::ProjectContentDir()/TEXT("Drive/MirrorGrade.bin");
+		if (!FFileHelper::LoadFileToArray(Data,*File) || Data.Num() < 4 || FMemory::Memcmp(Data.GetData(),"FMR1",4)) { return; }
+		FMemoryReader In(Data);
+		In.Seek(4);
+		FProcMeshSection Sections[2];
+		int32 Triangles = 0;
+		for (auto& Section : Sections)
+		{
+			int32 Vertices = 0, Indices = 0;
+			In << Vertices << Indices;
+			if (Vertices < 3 || Vertices > 65536 || Indices < 3 || Indices > Vertices*6 || Indices%3 ||
+				In.TotalSize()-In.Tell() < Vertices*36 + Indices*4 || !ReadMesh(In,Vertices,Indices,Section)) { return; }
+			Triangles += Indices/3;
+		}
+		if (In.Tell() != In.TotalSize()) { return; }
+		int32 Index = 0;
+		for (auto* Ground : {Highway, Trail})
+		{
+			auto* Surface = NewObject<UProceduralMeshComponent>(Ground->GetOwner(), NAME_None, RF_Transient);
+			ReflectionOnly(*Surface,*Ground);
+			Surface->SetProcMeshSection(0,Sections[Index++]);
+			Surface->SetMaterial(0,Ground->GetMaterial(0));
+			Surface->RegisterComponent();
+			Hidden.Add(Ground);
+		}
+		UE_LOG(LogTemp,Display,TEXT("Highway: mirror terrain %d triangles across road and trail"),Triangles);
+	}
 }
 
 UMaterialInterface* FellDriveMaterial()
@@ -352,18 +433,48 @@ void FFellSedan::FitMirrors()
 	// The 92-pixel-high glass resolves the tree line and the road, but
 	// not individual grass blades, moss and loose gravel. Exclude those
 	// batches before the secondary views build their draw lists.
-	TArray<UPrimitiveComponent*> GroundDetail;
+	TArray<UPrimitiveComponent*> Hidden;
+	bool NeedsNanite = false;
 	if (!bReferenceMirrors)
 	{
+		UStaticMeshComponent* Trail = nullptr;
+		int32 Fallbacks = 0;
 		for (TActorIterator<AActor> It(Driver.GetWorld()); It; ++It)
 		{
-			for (auto* Batch : TInlineComponentArray<UInstancedStaticMeshComponent*>(*It))
+			auto* Ground = Cast<UStaticMeshComponent>(It->GetRootComponent());
+			if (Ground && Ground->GetStaticMesh() && Ground->GetStaticMesh()->GetFName() == TEXT("SM_GreenThreshold"))
 			{
-				if (!Batch->GetStaticMesh() || Batch->IsCollisionEnabled()) { continue; }
-				const FBoxSphereBounds Bounds = Batch->GetStaticMesh()->GetBounds();
-				if (Bounds.BoxExtent.Z < 85. && Bounds.SphereRadius < 235.) { GroundDetail.Add(Batch); }
+				Trail = Ground;
+			}
+			for (auto* Source : TInlineComponentArray<UStaticMeshComponent*>(*It))
+			{
+				const UStaticMesh* Mesh = Source->GetStaticMesh();
+				if (!Mesh || !Source->IsVisible() || Source->GetMobility() != EComponentMobility::Static) { continue; }
+				auto* Batch = Cast<UInstancedStaticMeshComponent>(Source);
+				const FBoxSphereBounds Bounds = Mesh->GetBounds();
+				if (Batch)
+				{
+					if (!Batch->GetInstanceCount()) { continue; }
+					int32 Start, End;
+					Batch->GetCullDistances(Start,End);
+					const bool Detail = Bounds.BoxExtent.Z < 85. && Bounds.SphereRadius < 235.;
+					const bool Fringe = End > 0 && End <= 6300 && Bounds.BoxExtent.Z < 190.;
+					const bool FarSlope = Batch->HasAnyFlags(RF_Transient) && (End == 19600 || End == 26900);
+					if (Detail || Fringe || FarSlope) { Hidden.Add(Batch); continue; }
+				}
+				if (!Mesh->HasValidNaniteData()) { continue; }
+				const int32 Range = Bounds.BoxExtent.Z > 200. ? 5800 : 3400;
+				if (Drive::MirrorInstances(*Source,Range))
+				{
+					Hidden.Add(Source);
+					Fallbacks += Batch ? Batch->GetInstanceCount() : 1;
+				}
+				else { NeedsNanite = true; }
 			}
 		}
+		Drive::MirrorTerrain(RoadSurface.Get(),Trail,Hidden);
+		UE_LOG(LogTemp,Display,TEXT("Highway: %d hidden mirror batches, %d fallback instances, mirror Nanite %d"),
+			Hidden.Num(),Fallbacks,NeedsNanite);
 	}
 	for (FName Name : { FName(TEXT("MirrorCabin")), FName(TEXT("MirrorL")), FName(TEXT("MirrorR")) })
 	{
@@ -386,10 +497,15 @@ void FFellSedan::FitMirrors()
 		{
 			// At mirror resolution the far slope is already lost in the mist.
 			// Restrict these secondary views only, never the player's view.
-			Rear->MaxViewDistanceOverride = 8200.f;
-			for (auto* Detail : GroundDetail) { Rear->HideComponent(Detail); }
+			Rear->MaxViewDistanceOverride = 6800.f;
+			Rear->ShowFlags.SetNaniteMeshes(NeedsNanite);
+			for (auto* Detail : Hidden) { Rear->HideComponent(Detail); }
 			Rear->ShowFlags.SetTranslucency(false);
 			Rear->ShowFlags.SetSeparateTranslucency(false);
+			Rear->ShowFlags.SetAmbientOcclusion(false);
+			Rear->ShowFlags.SetContactShadows(false);
+			Rear->ShowFlags.SetLightShafts(false);
+			Rear->ShowFlags.SetParticles(false);
 		}
 		Rear->ShowFlags.SetMotionBlur(false);
 		Rear->ShowFlags.SetDynamicShadows(false);
@@ -419,6 +535,21 @@ void FFellSedan::Reflect(FVector Viewer,FRotator Rotation,float Field,float Dt)
 	const auto* Viewport = Driver.GetWorld()->GetGameViewport();
 	const FIntPoint Size = Viewport && Viewport->Viewport ? Viewport->Viewport->GetSizeXY() : FIntPoint(16,9);
 	const double Aspect = Size.Y > 0 ? double(Size.X)/Size.Y : 16./9.;
+	auto Capture = [this](FMirror& Mirror, FVector Aim, float Period)
+	{
+		Mirror.LastAim = Aim;
+		Mirror.Rear->SetWorldLocationAndRotation(Mirror.Surface->Bounds.Origin,Aim.Rotation());
+		Mirror.Rear->CaptureSceneDeferred();
+		Mirror.Age = bReferenceMirrors ? FMath::Fmod(Mirror.Age,Period) :
+			FMath::Min(Mirror.Age-Period,Period*.95f);
+		Mirror.LongestGap = FMath::Max(Mirror.LongestGap,Mirror.Gap);
+		Mirror.Gap = 0.f;
+		++Mirror.Captures;
+		++MirrorUpdates;
+	};
+	FMirror* Due = nullptr;
+	FVector NextAim = FVector::ZeroVector;
+	float NextPeriod = 0.f;
 	for (int32 Index=0; Index<Mirrors.Num(); ++Index)
 	{
 		auto& Mirror = Mirrors[Index];
@@ -445,15 +576,17 @@ void FFellSedan::Reflect(FVector Viewer,FRotator Rotation,float Field,float Dt)
 		Mirror.Age = Mirror.bInView ? Mirror.Age+Dt : Period*(1.f+Phase);
 		Mirror.bInView = true;
 		if (Mirror.Age < Period) { continue; }
-		Mirror.LastAim = Aim;
-		Mirror.Rear->SetWorldLocationAndRotation(Origin,Aim.Rotation());
-		Mirror.Rear->CaptureSceneDeferred();
-		Mirror.Age = FMath::Fmod(Mirror.Age,Period);
-		Mirror.LongestGap = FMath::Max(Mirror.LongestGap,Mirror.Gap);
-		Mirror.Gap = 0.f;
-		++Mirror.Captures;
-		++MirrorUpdates;
+		if (bReferenceMirrors) { Capture(Mirror,Aim,Period); continue; }
+		// Serve the longest overdue view first. A slow frame must not
+		// schedule two more captures and make the next frame slow too.
+		if (!Due || Mirror.Age-Period > Due->Age-NextPeriod)
+		{
+			Due = &Mirror;
+			NextAim = Aim;
+			NextPeriod = Period;
+		}
 	}
+	if (Due) { Capture(*Due,NextAim,NextPeriod); }
 }
 
 float FFellSedan::ExitFade() const
@@ -599,7 +732,9 @@ void FFellSedan::Present()
 	const FVector Center(24.,-36.,86.);
 	// An 11:1 ratio near centre eases to rest at the authored grip limits.
 	const double Limit = 22.;
-	const double RimAngle = Limit*FMath::Sin(FMath::Clamp(-11.*Helm.Position/Limit,-UE_DOUBLE_HALF_PI,UE_DOUBLE_HALF_PI));
+	// Settle the wheel before the right hand moves onto the fixed ignition.
+	const double Lock = FMath::Clamp(-11.*Helm.Position/Limit,-UE_DOUBLE_HALF_PI,UE_DOUBLE_HALF_PI);
+	const double RimAngle = Limit*FMath::Sin(Lock)*(1.-FMath::SmoothStep(.12f,.44f,ExitTime));
 	const FQuat Turn(FVector(.91,0.,-.41).GetSafeNormal(),FMath::DegreesToRadians(RimAngle));
 	const FTransform Steering(Turn,Center-Turn.RotateVector(Center));
 	const float Frame = ExitTime < Drive::LastFrame ? FMath::Min(ExitTime,1.82f) : Drive::LastFrame;

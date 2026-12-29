@@ -7,7 +7,7 @@
 struct FFellBayReview
 {
 	explicit FFellBayReview(bool ReturnPass);
-	void Sample(FName Section, int32 Captures);
+	void Sample(FName Section, FIntVector Captures);
 	void Finish();
 
 private:
@@ -16,7 +16,8 @@ private:
 	double Last = 0.;
 	TArray<double> Frame;
 	double Game = 0., Render = 0., RHI = 0., GPU = 0.;
-	int32 Initial = 0, Latest = 0, Requests = 0;
+	FIntVector Initial = FIntVector::ZeroValue, Latest = FIntVector::ZeroValue;
+	int32 Requests = 0, Multiple = 0;
 	uint32 FirstPSO = 0;
 };
 #endif

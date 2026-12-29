@@ -7,6 +7,25 @@
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
 
+void FFellDriverHands::TaperCuff(FVector3f& Point, FVector3f& Normal, const FVector3f& Wrist, const FVector3f& Forward)
+{
+	// The jacket has a loose 6 cm opening. Gather the last 7 cm and turn
+	// the cut edge under the glove, in the moving forearm's own frame.
+	const FVector3f Offset = Point-Wrist;
+	const float Along = Offset.Dot(Forward);
+	if (Along <= -7.f) { return; }
+	const FVector3f Radial = Offset-Forward*Along;
+	const float Gather = FMath::SmoothStep(-7.f,-1.6f,Along);
+	const float Hem = FMath::SmoothStep(-1.6f,.6f,Along);
+	const float Width = 1.f-.26f*Gather-.60f*Hem;
+	const float Length = Along-.8f*Gather+.55f*Hem-.9f*FMath::Max(0.f,Along-.4f);
+	Point = Wrist+Radial*Width+Forward*Length;
+
+	// Turn the highlight around the lip, preserving the original fold detail.
+	const float Slope = .5f*Gather*(1.f-Gather)+7.2f*Hem*(1.f-Hem);
+	Normal += Forward*(Slope*Normal.Dot(Radial.GetSafeNormal()));
+}
+
 FString FFellDriverHands::SelectTake(const FString& Folder,TSharedPtr<FFellDriverHands>& Out)
 {
 #if !UE_BUILD_SHIPPING
