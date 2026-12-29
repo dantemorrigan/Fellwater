@@ -1,6 +1,7 @@
 #include "FellCombatHUD.h"
 #include "FellHints.h"
 #include "FellMenu.h"
+#include "FellMenuReview.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
@@ -31,14 +32,19 @@ void AFellCombatHUD::PostRender()
 	Super::PostRender();
 	const auto* Knight = PlayerOwner ? Cast<AFellwaterWalker>(PlayerOwner->GetPawn()) : nullptr;
 	if (!Canvas || !Knight) { return; }
+	const bool bStoryTravel = Knight->Story && Knight->Story->IsTravelling();
 	const bool bTravel = Knight->Menu && Knight->Menu->IsTravelling();
 	// Hold the same surface across the handoff, including the new pawn
 	// before its first Tick. LoadingDrawn may release the old menu.
-	if (bTravel || !Knight->bInitializedView || Knight->Warmup)
+	if (bStoryTravel || bTravel || !Knight->bInitializedView || Knight->Warmup)
 	{
 		FFellHints::Loading(*this, Canvas->SizeX, Canvas->SizeY, Knight->Warmup ? Knight->Warmup->Progress() : FFellLoadProgress{});
 		if (Knight->Warmup) { Knight->Warmup->OverlayDrawn(); }
-		if (bTravel) { Knight->Menu.ToSharedRef()->LoadingDrawn(); }
+#if !UE_BUILD_SHIPPING
+		MarkLoadingReview();
+#endif
+		if (bStoryTravel) { Knight->Story->LoadingDrawn(); }
+		else if (bTravel) { Knight->Menu.ToSharedRef()->LoadingDrawn(); }
 	}
 }
 
@@ -47,6 +53,7 @@ void AFellCombatHUD::DrawHUD()
 	Super::DrawHUD();
 	const auto* Knight = PlayerOwner ? Cast<AFellwaterWalker>(PlayerOwner->GetPawn()) : nullptr;
 	if (!Canvas || !Knight || !Knight->bInitializedView || Knight->Warmup) { return; }
+	if (Knight->Story && Knight->Story->IsTravelling()) { return; }
 	if (Knight->Menu || Knight->Health <= 0 || Knight->Sword->Executing() || Knight->Profile) { return; }
 	if (Knight->Story && Knight->Story->Draw(*this,Canvas->SizeX,Canvas->SizeY)) { return; }
 	if (!IsValid(Knight->Opponent) && Knight->Sword->IsSheathed() && !Knight->Sword->CastingBlend()) { return; }

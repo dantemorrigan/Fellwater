@@ -6,6 +6,7 @@
 #include "FellCubeMotion.h"
 #include "FellLevel.h"
 #include "FellSoundscape.h"
+#include "FellStory.h"
 #include "FellSword.h"
 #include "Fellwater.h"
 #include "Camera/CameraTypes.h"
@@ -212,7 +213,7 @@ void FFellEpilogue::Lift(APlayerController& Pad, float Dt, FText& Hint)
 		if (Burn >= 5.f)
 		{
 			bTravelling = true;
-			UGameplayStatics::OpenLevel(&Knight,FName(FellLevel::Hearth),true,Knight.bPadInput ? TEXT("Story?Pad") : TEXT("Story"));
+			Knight.Story->Travel(FName(FellLevel::Hearth));
 			return;
 		}
 	}
@@ -308,7 +309,9 @@ void FFellEpilogue::Pose(FTransform& Left, UPoseableMeshComponent& Off, const FF
 		const double Meet = FMath::SmoothStep(.51+.05*I,1.,double(Reach));
 		const double Flat = FMath::SmoothStep(.07*I,.58+.09*I,double(Opening));
 		const FVector Splay(.42-.21*Flat,-.41*Side,.89);
-		const FQuat Flush = FRotationMatrix::MakeFromXY(Splay,-FVector::ForwardVector).ToQuat();
+		// The off-hand mesh already mirrors local Y. Reverse the frame's
+		// second axis too, so both palms face the oak.
+		const FQuat Flush = FRotationMatrix::MakeFromXY(Splay,-Side * FVector::ForwardVector).ToQuat();
 		const FQuat Lift = Eye.GetRotation()*FRotator(41.,-35.*Side,30.*Side).Quaternion();
 		const FQuat Turn = FQuat::Slerp(Lift,Contact.GetRotation()*Flush,Meet);
 		const FVector Arc = Eye.TransformPosition(FVector(24.+10.*Reach,Side*(24.-7.*Reach),-35.+20.*Reach));

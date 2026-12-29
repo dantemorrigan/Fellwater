@@ -481,6 +481,14 @@ stops, use the ignition prompt to switch off the engine and get out.
 After the driver releases the key, the screen briefly fades to black.
 You hear the door shut and regain control next to the parked car.
 
+Look down to see the driver's jacket and legs or turn over the right
+shoulder to inspect the stitched rear bench, seat belts and door panels.
+The same traveler rig carries the jacket, jeans and boots outside. Turn
+while standing still to shift weight and step around in either direction.
+Mirrors follow the eye while moving and refresh the reflected foliage
+less often when stationary. Their distance budget applies only to the
+reflected view.
+
 A deer crossing sign precedes a brief view of a dead stag on the
 shoulder. The driver glances over as the engine sound recedes. Steering
 remains live. The drive, exit and forest path all take place in one map.
@@ -776,6 +784,18 @@ review samples separate drive segments, stops at the parking bay, then
 walks the entire trail and exits in the Valley. See the frames in
 `Saved/Screenshots/TrailReview` and the support measurements in the log.
 Add `-SkipBanks` to go from the stag directly to the parked car.
+For the parking and gate check, use `-game -JourneyReview -BayReview
+-ExitAfterReview` in a 1600 × 900 window. This Development route samples
+the last part of the drive twice in one session. The first visit uses the
+previous mirror policy. The second uses the current one. Both use the
+same driver and road. The log separates braking, pull-off, idle, ignition,
+exit and rear views. The review then goes directly to Hearth, climbs the
+road past Vespers, pushes the doors and returns to the menu to quit.
+It skips the Hollow, Valley and Moonfall. Screenshots and short raw
+400 × 225 BGRA clips go to `Saved/Screenshots/BayReview`. Add `-BayControl`
+to run only the current parking setup and stop beyond the chapel. That
+short route writes to `Saved/Screenshots/BayControl`.
+
 Alternatively, add `-ApproachReview` for a short steering sample, the
 parked car and a walk through the concealed turn. Those frames go
 to `Saved/Screenshots/ApproachReview`. To isolate the approach, append

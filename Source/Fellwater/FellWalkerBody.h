@@ -1,18 +1,20 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "FellStandingTurn.h"
 #include "ProceduralMeshComponent.h"
 
 class AFellwaterWalker;
 class FFellSedan;
 
-// First-person traveler. The two lower sleeves hand off to the close-up
-// actions from the sedan when he draws the torch or takes the cube.
+// One jacket and pair of boots from the driver's seat to the forest.
 class FFellWalkerBody
 {
 public:
 	FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car);
+	void Drive(const FTransform& Chassis, float Frame);
 	void Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube);
+	void FitSleeves();
 	const FTransform& Holster() const { return Socket; }
 
 private:
@@ -39,14 +41,24 @@ private:
 	bool Load(UProceduralMeshComponent& Mesh, bool bGloves);
 	void FitGlove(FSection& Part, int32 Wrist);
 	void Animate(double Steps, double Gait);
-	float Skin(UProceduralMeshComponent& Mesh, int32 Section);
+	void Place(int32 Joint, const FVector& Target, const FQuat& Rotation, const FVector& Scale = FVector::OneVector);
+	void Link(int32 Joint, const FVector& From, const FVector& To);
+	void AimArm(int32 Shoulder, FVector Wrist);
+	void StepInPlace(const FTransform& Frame, int32 Landed);
+	void Dress(bool Left, bool Right);
+	float Skin(UProceduralMeshComponent& Mesh, int32 Section, bool Sleeve = false);
 
 	AFellwaterWalker& Knight;
 	TWeakObjectPtr<UProceduralMeshComponent> Body, Lamp;
+	TWeakObjectPtr<UProceduralMeshComponent> Cuffs[2], TorchGrip, CubeGrip;
+	FFellStandingTurn Turn;
+	FTransform BodyFrame;
+	FVector LastWrist[2];
 	FVector3f Bind[Joints];
 	FClip Idle, Walk, Run;
 	FPose Skinning;
 	FSection Sections[3];
 	FTransform Socket;
 	float Breathing = 0.f;
+	bool bFitted = false, bSeated = false, bDrawing = false, bTaking = false;
 };

@@ -1,4 +1,5 @@
 #include "FellMoonlight.h"
+#include "FellEpilogue.h"
 #include "FellLevel.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -10,7 +11,9 @@
 void UFellMoonlight::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
-	if (!InWorld.IsGameWorld() || !(FellLevel::IsMoonfall(&InWorld) || FellLevel::IsHearth(&InWorld))) { return; }
+	if (!InWorld.IsGameWorld()) { return; }
+	if (FellLevel::IsHearth(&InWorld)) { FFellEpilogue::PrepareHearth(InWorld); }
+	else if (!FellLevel::IsMoonfall(&InWorld)) { return; }
 
 	for (TActorIterator<ADirectionalLight> It(&InWorld); It; ++It)
 	{

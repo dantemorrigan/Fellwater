@@ -1,13 +1,56 @@
 #include "FellWalkerBody.h"
 
 #include "FellSedan.h"
+#include "FellSoundscape.h"
 #include "Fellwater.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
+
+namespace
+{
+	// The distributed props have their own hand, sleeve and fasteners in a
+	// single mesh. Drop only connected garment pieces, keeping fingers and
+	// the lamp intact. The separate 4K take already has hand-only sections.
+	void RemoveBakedSleeve(UProceduralMeshComponent* Prop, bool SeparateHands)
+	{
+		if (!Prop || !Prop->GetProcMeshSection(0)) { return; }
+		if (SeparateHands) { Prop->SetMeshSectionVisible(0,false); return; }
+		FProcMeshSection Part = *Prop->GetProcMeshSection(0);
+		auto& Tri = Part.ProcIndexBuffer;
+		const auto& V = Part.ProcVertexBuffer;
+		TArray<int32> Parent;
+		Parent.Reserve(V.Num());
+		for (int32 I=0; I<V.Num(); ++I) { Parent.Add(I); }
+		auto Island = [&](int32 I)
+		{
+			while (Parent[I] != I) { I = Parent[I] = Parent[Parent[I]]; }
+			return I;
+		};
+		for (int32 I=0; I<Tri.Num(); I+=3)
+		{
+			const int32 Root = Island(Tri[I]);
+			Parent[Island(Tri[I+1])] = Root;
+			Parent[Island(Tri[I+2])] = Root;
+		}
+		TArray<FBox> Bounds;
+		Bounds.Init(FBox(ForceInit),V.Num());
+		for (int32 I=0; I<V.Num(); ++I) { Bounds[Island(I)] += V[I].Position; }
+		int32 Keep = 0;
+		for (int32 I=0; I<Tri.Num(); I+=3)
+		{
+			const FBox& Box = Bounds[Island(Tri[I])];
+			if (Box.Min.Z < -12.25 || Box.Max.Z < -9.6) { continue; }
+			for (int32 J=0; J<3; ++J) { Tri[Keep++] = Tri[I+J]; }
+		}
+		Tri.SetNum(Keep,EAllowShrinking::No);
+		Prop->SetProcMeshSection(0,Part);
+	}
+}
 
 FFellWalkerBody::FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car)
 	: Knight(Owner), Lamp(Car.Find(TEXT("BeltLight")))
@@ -20,7 +63,8 @@ FFellWalkerBody::FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car)
 	Mesh->SetVisibleInRayTracing(false);
 	Mesh->SetOnlyOwnerSee(true);
 	Mesh->SetVisibility(false);
-	if (!Load(*Mesh,Car.Find(TEXT("SkinFlashlight")) != nullptr))
+	bFitted = Car.Find(TEXT("SkinFlashlight")) != nullptr;
+	if (!Load(*Mesh,bFitted))
 	{
 		UE_LOG(LogTemp,Error,TEXT("Blackwater: unable to load the traveler rig or material"));
 		Mesh->DestroyComponent();
@@ -28,6 +72,18 @@ FFellWalkerBody::FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car)
 	}
 	Mesh->RegisterComponent();
 	Body = Mesh;
+	Cuffs[0] = Car.Find(TEXT("L_Coat"));
+	Cuffs[1] = Car.Find(TEXT("R_Coat"));
+	// Keep the authored wrist transforms alive for steering and the key.
+	for (const TCHAR* Name : {TEXT("L_Coat"), TEXT("R_Coat"), TEXT("L_Shoulder"), TEXT("R_Shoulder"),
+		TEXT("KneeLeft"), TEXT("KneeRight")})
+	{
+		if (auto* Old = Car.Find(Name)) { Old->SetMeshSectionVisible(0,false); }
+	}
+	TorchGrip = Car.Find(TEXT("Flashlight"));
+	CubeGrip = Car.Find(TEXT("Reach"));
+	RemoveBakedSleeve(TorchGrip.Get(),bFitted);
+	RemoveBakedSleeve(CubeGrip.Get(),bFitted);
 	UE_LOG(LogTemp,Display,TEXT("Blackwater: traveler loaded, idle=%d walk=%d run=%d belt=%d"),
 		Idle.Keys.Num(),Walk.Keys.Num(),Run.Keys.Num(),Lamp.IsValid());
 }
@@ -122,10 +178,34 @@ bool FFellWalkerBody::Load(UProceduralMeshComponent& Mesh, bool bGloves)
 			Part.Normals.Emplace(V.Normal);
 			Part.Tangents.Emplace(FVector(V.Tangent),V.Flip != 0);
 			UV.Emplace(V.UV);
-			Colors.Emplace(V.R,V.G,V.B,255);
+			// The right lapel snap crosses two UV islands. Give both halves
+			// the same aged brass finish in bind space, including the bevel.
+			const float Snap = I == 0 ? 1.f-FMath::SmoothStep(.97f,1.36f,
+				FVector3f::Distance(V.Position,FVector3f(10.35f,13.46f,148.6f))) : 0.f;
+			Colors.Emplace(uint8(V.R*(1.f-.89f*Snap)),uint8(V.G*(1.f-.91f*Snap)),
+				uint8(V.B*(1.f-.94f*Snap)),255);
 		}
 		Mesh.CreateMeshSection(I,Part.Positions,Triangles,Part.Normals,UV,Colors,Part.Tangents,false);
 		Mesh.SetMaterial(I,Leather);
+		if (I > 0)
+		{
+			// A second index buffer ends at the jacket cuff. The same vertices
+			// and weights keep it welded to the shoulder during a close-up.
+			const int32 Wrist = I == 1 ? 15 : 19;
+			const FVector3f Along = (Bind[Wrist]-Bind[Wrist-1]).GetSafeNormal();
+			int32 Keep = 0;
+			for (int32 T=0; T<Triangles.Num(); T+=3)
+			{
+				const FVector3f Center = (Part.Rest[Triangles[T]].Position+Part.Rest[Triangles[T+1]].Position+
+					Part.Rest[Triangles[T+2]].Position)/3.f;
+				if ((Center-Bind[Wrist]).Dot(Along) > 1.5f) { continue; }
+				for (int32 J=0; J<3; ++J) { Triangles[Keep++] = Triangles[T+J]; }
+			}
+			Triangles.SetNum(Keep,EAllowShrinking::No);
+			Mesh.CreateMeshSection(I+2,Part.Positions,Triangles,Part.Normals,UV,Colors,Part.Tangents,false);
+			Mesh.SetMaterial(I+2,Leather);
+			Mesh.SetMeshSectionVisible(I+2,false);
+		}
 	}
 	return !Data.IsError() && Data.AtEnd();
 }
@@ -161,7 +241,129 @@ void FFellWalkerBody::Animate(double Steps, double Gait)
 	}
 }
 
-float FFellWalkerBody::Skin(UProceduralMeshComponent& Mesh, int32 Section)
+void FFellWalkerBody::Place(int32 Joint, const FVector& Target, const FQuat& Rotation, const FVector& Scale)
+{
+	FTransform3f& Bone = Skinning.Bone[Joint];
+	Bone = FTransform3f(FQuat4f(Rotation),FVector3f(Target),FVector3f(Scale));
+	Bone.AddToTranslation(-Bone.TransformVector(Bind[Joint]));
+}
+
+void FFellWalkerBody::Link(int32 Joint, const FVector& From, const FVector& To)
+{
+	const FVector Rest(Bind[Joint+1]-Bind[Joint]);
+	const FQuat Bend = FQuat::FindBetweenVectors(Rest,To-From);
+	Place(Joint,From,Bend);
+}
+
+void FFellWalkerBody::AimArm(int32 Shoulder, FVector Wrist)
+{
+	const int32 Elbow = Shoulder+1;
+	const FVector Collar(Skinning.Bone[Shoulder-1].TransformPosition(Bind[Shoulder-1]));
+	FVector Start(Skinning.Bone[Shoulder].TransformPosition(Bind[Shoulder]));
+	const double Upper = (Bind[Elbow]-Bind[Shoulder]).Size();
+	const double Lower = (Bind[Elbow+1]-Bind[Elbow]).Size();
+	const FVector Reach = Wrist-Start;
+	const FVector Axis = Reach.GetSafeNormal();
+	// The shoulder follows a long reach towards the key or cube. Turning
+	// the clavicle first keeps the top of the jacket closed at the seam.
+	Start += Axis*FMath::Max(0.,Reach.Size()-(Upper+Lower-1.3));
+	const double Span = FMath::Max(1.,FVector::Dist(Start,Wrist));
+	const double Along = (Upper*Upper-Lower*Lower+Span*Span)/(2.*Span);
+	const double Side = Shoulder == 13 ? -1. : 1.;
+	const FVector Pole = FVector::VectorPlaneProject(FVector(-.65,.62*Side,-1.),Axis).GetSafeNormal();
+	const FVector Hinge = Start+Axis*Along+Pole*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
+	Link(Shoulder-1,Collar,Start);
+	Link(Shoulder,Start,Hinge);
+	Link(Elbow,Hinge,Wrist);
+	Place(Elbow+1,Wrist,FQuat(Skinning.Bone[Elbow].GetRotation()));
+}
+
+void FFellWalkerBody::Dress(bool Left, bool Right)
+{
+	for (int32 I=1; I<=2; ++I)
+	{
+		const bool Sleeve = I == 1 ? Left : Right;
+		if (Body->IsMeshSectionVisible(I) == Sleeve)
+		{
+			Body->SetMeshSectionVisible(I,!Sleeve);
+			Body->SetMeshSectionVisible(I+2,Sleeve);
+		}
+		Skin(*Body.Get(),I,Sleeve);
+	}
+}
+
+void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame)
+{
+	if (!Body.IsValid() || !Cuffs[0].IsValid() || !Cuffs[1].IsValid()) { return; }
+	if (Frame > 2.24f)
+	{
+		Body->SetVisibility(false);
+		return;
+	}
+	Body->SetWorldTransform(Chassis);
+	FVector Wrist[2];
+	for (int32 I=0; I<2; ++I)
+	{
+		const FTransform Grip = Cuffs[I]->GetComponentTransform().GetRelativeTransform(Chassis);
+		Wrist[I] = Grip.TransformPosition(FVector(1.1,0.,0.));
+	}
+	if (bSeated && Wrist[0].Equals(LastWrist[0],.07) && Wrist[1].Equals(LastWrist[1],.07)) { return; }
+	// Local coordinates of the front cushion, steering column and pedals
+	// in Saloon.blend. Keep the upper back below the authored camera.
+	const double Lean = FMath::SmoothStep(.24f,.86f,Frame)*(1.-FMath::SmoothStep(1.43f,1.82f,Frame));
+	const FVector Hip(-29.,-36.,64.);
+	const FQuat Torso = FRotator(-4.8*Lean,3.5*Lean,2.8*Lean).Quaternion();
+	const FVector Scale(1.,1.,.84);
+	const FTransform Seat(Torso,Hip,Scale);
+	for (int32 I=0; I<Joints; ++I)
+	{
+		Place(I,Seat.TransformPosition(FVector(Bind[I]-Bind[0])),Torso,Scale);
+	}
+	for (int32 I=0; I<2; ++I)
+	{
+		const double Side = I == 0 ? -1. : 1.;
+		const int32 Leg = 4+4*I;
+		const FVector SeatJoint(-29.,-36.+Side*10.,57.);
+		const FVector Knee(4.5,-36.+Side*12.,60.);
+		const FVector Ankle(I ? 34.5 : 32.,-36.+Side*13.,I ? 42.6 : 41.4);
+		const FQuat Boot = FRotator(I ? 10. : 3.,Side*3.,0.).Quaternion();
+		Link(Leg,SeatJoint,Knee);
+		Link(Leg+1,Knee,Ankle);
+		Place(Leg+2,Ankle,Boot);
+		Skinning.Bone[Leg+3] = Skinning.Bone[Leg+2];
+		AimArm(13+4*I,Wrist[I]);
+		LastWrist[I] = Wrist[I];
+	}
+	Skin(*Body.Get(),0);
+	Dress(true,true);
+	Body->SetVisibility(true);
+	bSeated = true;
+}
+
+void FFellWalkerBody::FitSleeves()
+{
+	if (!Body.IsValid() || !bDrawing) { return; }
+	// Hand sockets in the authored group frames. A right palm holding the
+	// barrel has a different axis from the left palm receiving the cube.
+	if (TorchGrip.IsValid())
+	{
+		const FVector Grip = bFitted ? FVector(-.85,2.,-9.4) : FVector(.6,2.8,-9.6);
+		const FVector World = TorchGrip->GetComponentTransform().TransformPosition(Grip);
+		AimArm(17,BodyFrame.InverseTransformPosition(World));
+	}
+	if (bTaking && CubeGrip.IsValid())
+	{
+		const FVector Grip = bFitted ? FVector(-9.2,-.6,-7.) : FVector(-11.,-1.2,-7.3);
+		const FVector World = CubeGrip->GetComponentTransform().TransformPosition(Grip);
+		AimArm(13,BodyFrame.InverseTransformPosition(World));
+	}
+	Skin(*Body.Get(),0);
+	Dress(bTaking,true);
+	Body->SetWorldTransform(BodyFrame);
+	Body->SetVisibility(true);
+}
+
+float FFellWalkerBody::Skin(UProceduralMeshComponent& Mesh, int32 Section, bool Sleeve)
 {
 	FSection& Part = Sections[Section];
 	float Sole = MAX_flt;
@@ -182,42 +384,101 @@ float FFellWalkerBody::Skin(UProceduralMeshComponent& Mesh, int32 Section)
 		Part.Tangents[I].TangentX = FVector(Tangent.GetSafeNormal());
 		Sole = FMath::Min(Sole,Point.Z);
 	}
-	Mesh.UpdateMeshSection(Section,Part.Positions,Part.Normals,{},{},Part.Tangents);
+	Mesh.UpdateMeshSection(Section+(Sleeve ? 2 : 0),Part.Positions,Part.Normals,{},{},Part.Tangents);
 	return Sole;
+}
+
+void FFellWalkerBody::StepInPlace(const FTransform& Frame, int32 Landed)
+{
+	// Solve around the capsule under the eyes. The chest sits 13 cm
+	// behind that pivot, so rotating just the boot itself would skid.
+	const FVector Pivot(13.,0.,0.);
+	const double Sway = (Turn.Boots[1].Lift-Turn.Boots[0].Lift)*.37;
+	Skinning.Bone[0].AddToTranslation(FVector3f(0.f,float(Sway),float(-.38*FMath::Abs(Sway))));
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(TravelerTurn),false,&Knight);
+	for (int32 I=0; I<2; ++I)
+	{
+		const auto& Step = Turn.Boots[I];
+		const int32 Leg = I ? 4 : 8;
+		const FVector Rest(Bind[Leg+2]);
+		const double Relative = FMath::FindDeltaAngleDegrees(Frame.Rotator().Yaw,Step.Bearing);
+		const FQuat Yaw = FRotator(0.,Relative,0.).Quaternion();
+		const FVector Flat = Pivot + Yaw.RotateVector(FVector(Rest.X+4.,Rest.Y,0.)-Pivot);
+		const FVector Point = Frame.TransformPosition(Flat);
+		FVector Surface = Flat, Up = FVector::UpVector;
+		FHitResult Hit;
+		if (Knight.GetWorld()->LineTraceSingleByChannel(Hit,Point+FVector(0.,0.,29.),
+			Point-FVector(0.,0.,43.),ECC_Pawn,Query) && Knight.GetCharacterMovement()->IsWalkable(Hit))
+		{
+			Surface.Z = Hit.ImpactPoint.Z - Frame.GetLocation().Z;
+			Up = Frame.InverseTransformVectorNoScale(Hit.ImpactNormal);
+		}
+		const FQuat Boot = FQuat::FindBetweenNormals(FVector::UpVector,Up)*FRotator(Step.Pitch,Relative,0.).Quaternion();
+		const FVector Ankle = Surface+Up*Rest.Z+FVector(0.,0.,Step.Lift);
+		Place(Leg+2,Ankle,Boot);
+		Skinning.Bone[Leg+3] = Skinning.Bone[Leg+2];
+		FVector Hip(Skinning.Bone[Leg].TransformPosition(Bind[Leg]));
+		Hip.Y += Sway;
+		const double Thigh = (Bind[Leg+1]-Bind[Leg]).Size();
+		const double Shin = (Bind[Leg+2]-Bind[Leg+1]).Size();
+		const double Height = FMath::Sqrt(FMath::Max(0.,FMath::Square(Thigh+Shin-.4)-FVector::DistSquared2D(Hip,Ankle)));
+		Hip.Z = FMath::Min(Hip.Z,Ankle.Z+Height);
+		const FVector Axis = (Ankle-Hip).GetSafeNormal();
+		const double Span = FMath::Max(1.,FVector::Distance(Ankle,Hip));
+		const double Along = (Thigh*Thigh-Shin*Shin+Span*Span)/(2.*Span);
+		const FVector Bend = FRotator(0.,Relative*.57,0.).RotateVector(FVector(1.,I ? -.15 : .15,0.));
+		const FVector Knee = Hip + Axis*Along + FVector::VectorPlaneProject(Bend,Axis).GetSafeNormal()
+			*FMath::Sqrt(FMath::Max(0.,Thigh*Thigh-Along*Along));
+		Link(Leg,Hip,Knee);
+		Link(Leg+1,Knee,Ankle);
+		if (I == Landed)
+		{
+			if (auto* Audio = Knight.FindComponentByClass<UFellSoundscape>())
+			{
+				Audio->Footfall(.16f,Frame.TransformPosition(Surface));
+			}
+		}
+	}
 }
 
 void FFellWalkerBody::Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube)
 {
 	const FRotator View = Knight.GetControlRotation().GetNormalized();
-	const FQuat Facing = FRotator(0.,View.Yaw,0.).Quaternion();
+	const auto* Movement = Knight.GetCharacterMovement();
+	const bool Standing = Movement->IsMovingOnGround() && Gait < .04 && Knight.GetVelocity().SizeSquared2D() < 1.;
+	const int32 Landed = Turn.Update(Dt,View.Yaw,Standing);
+	const double Hips = FRotator::NormalizeAxis(Turn.Boots[0].Yaw +
+		.5*FMath::FindDeltaAngleDegrees(Turn.Boots[0].Yaw,Turn.Boots[1].Yaw));
+	const FQuat Facing = FRotator(0.,View.Yaw+Hips*.6,0.).Quaternion();
 	FVector Feet = Knight.GetActorLocation() - Facing.GetAxisX()*13.;
 	Feet.Z -= Knight.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	const auto* Movement = Knight.GetCharacterMovement();
 	if (Movement->IsMovingOnGround()) { Feet.Z -= Movement->CurrentFloor.FloorDist; }
+	BodyFrame = FTransform(Facing,Feet);
+	bDrawing = HasTorch;
+	bTaking = HasCube;
 	Breathing = FMath::Frac(Breathing+Dt*.25f);
-	FTransform Hip = FTransform::Identity;
 	if (auto* Mesh = Body.Get())
 	{
 		Animate(Steps,Gait);
-		Hip = FTransform(Skinning.Bone[0]);
-		// No first-person vertices reach the frustum while looking ahead at
-		// walking speed. Keep only the hip socket live outside that view.
-		const bool Visible = View.Pitch < (Gait > 1. ? 8. : -5.);
-		Mesh->SetVisibility(Visible);
-		if (Visible)
+		if (Standing) { StepInPlace(BodyFrame,Landed); }
+		// The flashlight and reaching hand receive their final transforms
+		// later this frame. Skin once, after those two wrists have moved.
+		if (!HasTorch)
 		{
-			// Remove the source rig's small floor offset while retaining
-			// the airborne part of the sprint.
-			Feet.Z -= FMath::Min(3.f,Skin(*Mesh,0));
-			if (Mesh->IsMeshSectionVisible(1) == HasCube) { Mesh->SetMeshSectionVisible(1,!HasCube); }
-			if (Mesh->IsMeshSectionVisible(2) == HasTorch) { Mesh->SetMeshSectionVisible(2,!HasTorch); }
-			if (!HasCube) { Skin(*Mesh,1); }
-			if (!HasTorch) { Skin(*Mesh,2); }
-			Mesh->SetWorldLocationAndRotation(Feet,Facing);
+			const bool Visible = View.Pitch < (Gait > 1. ? 8. : -5.) || FMath::Abs(Hips) > 50.;
+			Mesh->SetVisibility(Visible);
+			if (Visible)
+			{
+				const float Sole = Skin(*Mesh,0);
+				if (!Standing) { BodyFrame.AddToTranslation(FVector(0.,0.,-FMath::Min(3.f,Sole))); }
+				Dress(false,false);
+				Mesh->SetWorldTransform(BodyFrame);
+			}
 		}
 	}
 	const FTransform Belt(FRotator(-70.,10.,7.),FVector(17.,19.,96.));
-	Socket = Belt * Hip * FTransform(Facing,Feet);
+	const FTransform Hip = Body.IsValid() ? FTransform(Skinning.Bone[0]) : FTransform::Identity;
+	Socket = Belt * Hip * BodyFrame;
 	if (auto* Torch = Lamp.Get())
 	{
 		Torch->SetVisibility(!HasTorch);

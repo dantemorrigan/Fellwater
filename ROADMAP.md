@@ -82,6 +82,54 @@ The December 2026 development branch uses a separate Green Forest map
 based on Blackwater Wood. The downloadable 0.8.0 playtest still runs
 from the meadow to the encounter in Moonfall.
 
+### 0.9.0 playthrough fixes
+
+- [x] Use the traveler's rig in the seat and on foot. Keep both shoulders
+  in the export and retain the fitted gloves and the original knight kit.
+- [x] Refit the rear bench, restraint hardware, side panels and rear shelf.
+- [x] Limit mirror work to visible reflective faces. Keep full scenery
+  in the main view.
+- [x] Add planted turns for the traveler and the idle, sheathed knight.
+- [x] Stabilise the overlapping fog banks on the climb and relocate the
+  fir and oak nearest the bend at Vespers. Retain their collision and
+  planting depth.
+- [x] Account for the off-hand mirror when placing the knight's palm.
+- [x] Refit the bottom iron scrolls and trim the board ends at the sill.
+- [x] Present the loading surface before story travel, keep the HUD
+  covered through warm-up and retire the window before exit teardown.
+
+#### Targeted Development checks
+
+- [x] On an RTX 3080 at 1600 × 900 with DLSS Quality, ray-traced shadows
+  and FSR frame generation enabled during play, compare engine frame
+  times over the same GreenForest route. Use the reference part of
+  `BayReview.log` and the current run in `BayControl.log`. Discard the
+  first run's second measurement, which used the free exploration map.
+  The camera check now targets GreenForest on both visits.
+
+  | View | Reference FPS | Current FPS | Reference p95 ms | Current p95 ms |
+  | --- | ---: | ---: | ---: | ---: |
+  | Braking | 59.3 | 64.3 | 29.22 | 26.02 |
+  | Pull-off | 33.1 | 40.9 | 34.05 | 33.86 |
+  | Idle | 32.3 | 89.2 | 33.18 | 21.56 |
+  | Ignition | 43.3 | 91.6 | 42.83 | 24.87 |
+  | Outside | 97.3 | 99.2 | 10.96 | 11.82 |
+  | Rear three-quarter | 23.1 | 76.9 | 48.69 | 22.61 |
+
+  The rear view averaged 40.77 to 9.47 ms of GPU work, with 229 and 85
+  secondary captures respectively. Neither sample reported runtime PSO
+  creation or pending resource requests. Generated presents are excluded.
+- [x] In the first run the automated ascent reached Blackspire in 117.72 s.
+  The back-buffer probe found the heading and background on 1,317 sampled
+  loading frames and no isolated brightness spikes on 2,968 sampled upper
+  strips. The hands braced, the leaves rotated 2.11 degrees, the cut
+  fired at 2.682 s and the review exited through the main menu.
+- [ ] Profile the remaining GPU cost of the moving pull-off. Stable 60 FPS
+  there and performance at native 2560 × 1440 remain unverified. Review
+  low-light visibility and turns by hand with mouse and controller. The
+  simulated stick turned 119 degrees, but the opposite simulated mouse
+  input moved only 7 degrees. Confirm both directions on hardware.
+
 ### Vehicle and driver
 
 - [x] Match the supplied three-quarter view with cream upper panels, an

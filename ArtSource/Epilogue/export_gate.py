@@ -49,6 +49,35 @@ def load():
     return position, normal, uv, paint, slots
 
 
+def fit_sill(points, slots):
+    """Recurve the bottom scrolls around their existing strap at 68 cm."""
+    # The surveyed threshold rises a few millimetres under the outer boards.
+    # Trim the bottom end grain and the vertical iron stile only.
+    z = points[:, :, 2]
+    z[np.isclose(z, 0.)] = .95
+
+    # Reuse the ring centres from keep_blender.ironwork. Move each ring as
+    # a rigid section to retain the 11.4 cm bar, the smooth normals and UVs.
+    mask = ((slots[:, None] == 4) & (points[:, :, 1] > 90.) &
+            (points[:, :, 1] < 190.) & (z < 175.))
+    scroll = points[mask]
+    i = np.arange(32)
+    a = 5.54 * i / 31.
+    r = 58. - 1.2 * i
+    centres = np.array([[-24., 148.-radius*np.sin(angle), 68.+side*(58.-radius*np.cos(angle))]
+                        for angle, radius in zip(a, r) for side in (-1, 1)])
+    error = np.abs(np.linalg.norm(scroll[:, None, :] - centres, axis=2) - 5.7)
+    if not len(scroll) or error.min(axis=1).max() > .002:
+        raise ValueError("Check the lowest Blackspire scroll against the source rings")
+    scroll += .41 * (centres[0] - centres[error.argmin(axis=1)])
+    if scroll[:, 2].min() < 5.:
+        raise ValueError("Insufficient iron clearance at the sill")
+    points[mask] = scroll
+    if z.min() < .9:
+        raise ValueError("Unexpected geometry below the Blackspire leaves")
+    return points
+
+
 def leaf(position, slots):
     # Keep the oak, iron scrolls, studs, hinges and ring on the +Y leaf.
     # Select complete material runs so long edges are not sliced by a box.
@@ -60,9 +89,11 @@ def leaf(position, slots):
         if mat == 5:
             boards = run[position[run, :, 1].min(axis=1) >= -17.01]
             y = position[boards, :, 1]
-            # Narrow the gaps in the boards and split the centre stile.
+            # Keep a narrow groove on the face. Close it at the back so
+            # the keep's fixed ironwork cannot peek through the boards.
             center = np.rint(y / 37.8) * 37.8
-            position[boards, :, 1] = np.maximum(.55, center + (y - center) * 1.091)
+            half = np.where(position[boards, :, 0] > -2., 18.9, 17. * 1.091)
+            position[boards, :, 1] = np.maximum(.55, center + np.sign(y - center) * half)
             chosen.extend(boards)
         elif mat == 4 and len(run) == 42 and np.isclose(upper[1], 420.):
             straps = run[position[run, :, 1].max(axis=1) > 0]
@@ -72,6 +103,7 @@ def leaf(position, slots):
             chosen.extend(run)
     # The castle is a single closed Nanite mesh. Seat the working leaves
     # ahead of its fixed backing, with clearance for 2 degrees of movement.
+    position[chosen] = fit_sill(position[chosen], slots[chosen])
     position[chosen, :, 0] -= 31
     position[chosen, :, 1] -= 394
     return np.array(chosen)

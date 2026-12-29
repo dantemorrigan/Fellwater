@@ -17,6 +17,9 @@
 #include "FellSettings.h"
 #include "FellStory.h"
 #include "FellWarmup.h"
+#include "GameDelegates.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SWindow.h"
 #include "FellFireReview.h"
 #include "FellProfile.h"
 #include "FellSoundscape.h"
@@ -108,6 +111,19 @@ AFellwaterWalker::AFellwaterWalker()
 void AFellwaterWalker::BeginPlay()
 {
 	Super::BeginPlay();
+	if (GetWorld()->WorldType == EWorldType::Game)
+	{
+		// UGameEngine issues this only for a confirmed exit. Retire the
+		// standalone window before Slate and the scene release their layers.
+		FGameDelegates::Get().GetExitCommandDelegate().AddWeakLambda(this, [this]()
+		{
+			if (auto* Viewport = GetWorld()->GetGameViewport())
+			{
+				Viewport->bDisableWorldRendering = true;
+				if (auto Window = Viewport->GetWindow()) { Window->HideWindow(); }
+			}
+		});
+	}
 	FellSolids::Apply(*GetWorld());
 	LeafContact = AFellLeafContact::Start(*this);
 	bMoonfall = FellLevel::IsMoonfall(GetWorld());
@@ -329,7 +345,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 		Warmup.Reset();
 		Player->FlushPressedKeys();
 		if (bAtTitle) { OpenMenu(*Player,true); }
-		else if (Settings) { FramesBeforeInterpolation = 2; }
+		else if (Settings) { FramesBeforeInterpolation = 3; }
 #if !UE_BUILD_SHIPPING
 		if (!bAtTitle && !Story && (bMoonfall || bHearth) && GetWorld()->WorldType == EWorldType::Game
 			&& FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview")))
@@ -346,6 +362,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	{
 		Settings->SetPlaying(true);
 	}
+	if (Story && Story->IsTravelling()) { return; }
 	if (Story && Story->Ended()) { Story->Tick(*Player,DeltaSeconds); return; }
 	if (!Profile && !HearthReview && !MoonfallReview && !DuelReview && !FootworkReview && (!Review || Review->Finished()) && Health > 0.f && !Sword->Executing() &&
 		(Player->WasInputKeyJustPressed(EKeys::Tab) || Player->WasInputKeyJustPressed(EKeys::Escape) ||

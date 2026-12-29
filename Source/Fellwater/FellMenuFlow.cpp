@@ -7,6 +7,7 @@
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
 #include "FellWarmup.h"
+#include "GameDelegates.h"
 #include "FellMenuReview.h"
 #include "FellSoundscape.h"
 #include "FellSpawn.h"
@@ -76,7 +77,12 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 			|| FParse::Param(FCommandLine::Get(), TEXT("LeafReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("BlackwaterReview"));
-		if (bReviewTravel)
+		if (GetWorld()->URL.HasOption(TEXT("Finished")) && FParse::Param(FCommandLine::Get(),TEXT("BayReview")) &&
+			FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))
+		{
+			FinishBayMenuReview();
+		}
+		else if (bReviewTravel)
 		{
 			bReviewTravel = false;
 			StartMenuReview(*this, true);
@@ -119,7 +125,7 @@ void AFellwaterWalker::CloseMenu(bool bTravelling)
 	}
 	Menu.Reset();
 	Player->SetPause(false);
-	FramesBeforeInterpolation = 2;
+	FramesBeforeInterpolation = 3;
 }
 
 bool AFellwaterWalker::SpawnOpponent()
@@ -136,6 +142,7 @@ bool AFellwaterWalker::SpawnOpponent()
 
 void AFellwaterWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	FGameDelegates::Get().GetExitCommandDelegate().RemoveAll(this);
 	if (Settings) { Settings->SetPlaying(false); }
 	Warmup.Reset();
 	EncounterMesh.Reset();

@@ -8,6 +8,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
@@ -25,6 +26,7 @@ namespace Blackspire
 	// Seat the leaves 18 cm ahead of the fixed backing. At the cut the
 	// inner ends of the boards have travelled just under 15 cm.
 	const FVector Threshold(46982,0,12900);
+	const FName LeafTags[] = { TEXT("BlackspireLeft"), TEXT("BlackspireRight") };
 	constexpr double Pin = -73., Span = 394.;
 	constexpr double Plank = -44., Guard = -70.;
 	constexpr float Unseat = 1.57f, Cut = 2.68f;
@@ -170,7 +172,7 @@ bool FFellEpilogue::WalkToGate(APlayerController& Pad, float Dt)
 }
 #endif
 
-void FFellEpilogue::PrepareGate()
+void FFellEpilogue::InstallGate(UWorld& World)
 {
 	using namespace Blackspire;
 	FProcMeshSection Parts[3];
@@ -186,8 +188,9 @@ void FFellEpilogue::PrepareGate()
 	};
 	for (int32 I=0; I<2; ++I)
 	{
-		auto* Gate = Knight.GetWorld()->SpawnActor<AActor>();
+		auto* Gate = World.SpawnActor<AActor>();
 		if (!Gate) { return; }
+		Gate->Tags.Add(LeafTags[I]);
 		auto* Leaf = NewObject<UProceduralMeshComponent>(Gate);
 		Gate->SetRootComponent(Leaf);
 		const double Side = I ? 1. : -1.;
@@ -202,7 +205,6 @@ void FFellEpilogue::PrepareGate()
 			Leaf->SetMaterial(Slot,Materials[Slot]);
 		}
 		Leaf->RegisterComponent();
-		Leaves[I] = Leaf;
 		auto* Block = NewObject<UBoxComponent>(Gate);
 		Block->SetupAttachment(Leaf);
 		Block->SetRelativeLocation(FVector(Guard-Pin+24,-Span*.5,450));
@@ -210,6 +212,23 @@ void FFellEpilogue::PrepareGate()
 		Block->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		Block->SetGenerateOverlapEvents(false);
 		Block->RegisterComponent();
+	}
+	const int32 Triangles = Parts[0].ProcIndexBuffer.Num()+Parts[1].ProcIndexBuffer.Num()+Parts[2].ProcIndexBuffer.Num();
+	UE_LOG(LogTemp,Display,TEXT("Story: two Blackspire leaves, %d triangles each"),Triangles/3);
+}
+
+void FFellEpilogue::PrepareGate()
+{
+	using namespace Blackspire;
+	// Hearth installs one closed pair for both modes. Only the story can
+	// move those leaves, so returning to the gate never overlays a second pair.
+	for (TActorIterator<AActor> It(Knight.GetWorld()); It; ++It)
+	{
+		for (int32 I = 0; I < 2; ++I)
+		{
+			if (It->ActorHasTag(LeafTags[I])) { Leaves[I] = Cast<UProceduralMeshComponent>(It->GetRootComponent()); }
+		}
+		if (Leaves[0].IsValid() && Leaves[1].IsValid()) { break; }
 	}
 	// The arch's stone bounces very little light this close to the wood.
 	// Keep a soft grazing reflection confined to the two iron knockers.
@@ -223,8 +242,6 @@ void FFellEpilogue::PrepareGate()
 	Spill->SetCastShadows(false);
 	Spill->SetVolumetricScatteringIntensity(0.f);
 	Spill->RegisterComponent();
-	const int32 Triangles = Parts[0].ProcIndexBuffer.Num()+Parts[1].ProcIndexBuffer.Num()+Parts[2].ProcIndexBuffer.Num();
-	UE_LOG(LogTemp,Display,TEXT("Story: two Blackspire leaves, %d triangles each"),Triangles/3);
 }
 
 void FFellEpilogue::Approach(APlayerController& Pad, float Dt, FSwordInput& Input, FText& Hint)

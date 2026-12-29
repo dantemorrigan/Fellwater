@@ -22,6 +22,7 @@ UMaterialInstanceDynamic* FellCloudBank(UWorld* World, FVector Center);
 class FFellEpilogue
 {
 public:
+	static void PrepareHearth(UWorld& World);
 	explicit FFellEpilogue(AFellwaterWalker& Owner, FFellChapel* Chapel = nullptr);
 	void Tick(APlayerController& Pad, float Dt, bool Use, FSwordInput& Input, FText& Hint);
 	void Camera(FMinimalViewInfo& View) const;
@@ -49,6 +50,7 @@ private:
 	void PrepareMirror();
 	void Lift(APlayerController& Pad, float Dt, FText& Hint);
 	void SetMirror(const FMinimalViewInfo& View);
+	static void InstallGate(UWorld& World);
 	void PrepareGate();
 	void Approach(APlayerController& Pad, float Dt, FSwordInput& Input, FText& Hint);
 	void Open(float Dt, float Effort);

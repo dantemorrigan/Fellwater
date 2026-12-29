@@ -88,7 +88,7 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 	DressTurn();
 	Flashlight = Car.Find(TEXT("Flashlight"));
 	Reach = Car.Find(TEXT("Reach"));
-	Walker = MakeShared<FFellWalkerBody>(Knight,Car);
+	Walker = Car.Traveler;
 	auto* Torch = NewObject<USpotLightComponent>(&Knight);
 	Torch->SetIntensityUnits(ELightUnits::Candelas);
 	Torch->SetIntensity(0.f);
@@ -451,6 +451,7 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 		UpdateGrip(Dt);
 		UpdateTorch(Eye);
 		if (Visitor && Encounter >= Manifest) { CarryCube(Eye); }
+		Walker->FitSleeves();
 	}
 	if (Take < 2.55f) { return false; }
 	Brush.Reset();
@@ -779,7 +780,8 @@ void FFellForest::Camera(FMinimalViewInfo& View) const
 {
 	const double Down = FMath::SmoothStep(6.,54.,-View.Rotation.GetNormalized().Pitch);
 	const double Clearance = 14.5 + 3.*Knight.Head.Gait + .6*FMath::Max(0.,Knight.Head.GroundLag);
-	View.Location += FRotator(0.,View.Rotation.Yaw,0.).Vector()*(Down*Clearance);
+	const double Lean = 3.5*FMath::SmoothStep(46.,83.,-View.Rotation.GetNormalized().Pitch);
+	View.Location += FRotator(0.,View.Rotation.Yaw,0.).Vector()*(Down*Clearance+Lean);
 	if (Crows < 0.f) { return; }
 	const double Startle = FMath::SmoothStep(.05f,.25f,Crows)*(1.f-FMath::SmoothStep(.32f,1.15f,Crows));
 	const double FrightTime = Encounter-Fright;

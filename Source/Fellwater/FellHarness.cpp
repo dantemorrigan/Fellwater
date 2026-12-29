@@ -336,7 +336,21 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 	const double Phase = Steps * UE_DOUBLE_PI;
 	const double Stride = Walk * FMath::Cos(Phase);
 	const bool bStanding = !bAirborne && Walk < .04 && Travel.SizeSquared2D() < 1. && Base.GetUnitAxis(EAxis::Z).Z > .9999;
-	const int32 Landed = UpdateTurn(Dt, Base.Rotator().Yaw, bStanding, bWarp);
+	const bool Relaxed = bStanding && !bWarp && AtEase >= .999 && Guard < .001 && Casting < .001;
+	const double Yaw = Base.Rotator().Yaw;
+	int32 Landed = RelaxedTurn.Update(Dt,Yaw,Relaxed);
+	if (Relaxed)
+	{
+		LastYaw = Yaw;
+		SwingFoot = INDEX_NONE;
+		for (int32 I=0; I<2; ++I)
+		{
+			Sides[I].TurnYaw = RelaxedTurn.Boots[I].Yaw;
+			Sides[I].TurnLift = RelaxedTurn.Boots[I].Lift;
+			Sides[I].TurnPitch = RelaxedTurn.Boots[I].Pitch;
+		}
+	}
+	else { Landed = UpdateTurn(Dt,Yaw,bStanding,bWarp); }
 	const double Sway = Walk * FMath::Sin(Phase) + (Sides[1].TurnLift - Sides[0].TurnLift) * .18;
 	const double HipTurn = Twist * .22 - Stride * 6. + .24 * (Sides[0].TurnYaw + Sides[1].TurnYaw);
 	const FQuat Tilt = FRotator(0, HipTurn, Sway * 2.0).Quaternion();
@@ -367,7 +381,8 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 		Foot = FRotator(0, Side.TurnYaw, 0).RotateVector(Foot);
 
 		FHitResult Hit;
-		const bool bSupport = FindFloor(Side, Base, Foot, bStanding && I != SwingFoot ? 1. : Blend, bAirborne, Hit);
+		const int32 Lifted = Relaxed ? RelaxedTurn.Swing : SwingFoot;
+		const bool bSupport = FindFloor(Side, Base, Foot, bStanding && I != Lifted ? 1. : Blend, bAirborne, Hit);
 		const FVector Ground = Base.TransformPosition(FVector(Foot.X, Foot.Y, Side.FloorHeight));
 		const double Raised = Lift * (10.0 + Run * 13.0) + Side.TurnLift;
 		const float Load = bAirborne ? 0.f : float(1. - FMath::SmoothStep(.5, 6., Raised));

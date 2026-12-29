@@ -16,8 +16,10 @@ private:
 		float Height;
 		double Phase;
 		double Travel;
+		float Visibility = 1.f;
 	};
 	TArray<FLayer> Layers;
+	TWeakObjectPtr<class APlayerController> HearthView;
 	double NextDrift = 0.;
 	int32 DensityGroup = 0;
 };

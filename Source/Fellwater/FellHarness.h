@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "FellStandingTurn.h"
 
 class UPoseableMeshComponent;
 class AFellLeafContact;
@@ -53,6 +54,7 @@ private:
 	TArray<FTransform> Rest, Joints;
 	int32 Hips, Lumbar, Chest, UpperChest;
 	FSide Sides[2];
+	FFellStandingTurn RelaxedTurn;
 	FVector Direction = FVector::ForwardVector;
 	FVector LastBase = FVector::ZeroVector;
 	double LastYaw = 0.;

@@ -19,6 +19,8 @@
 #if !UE_BUILD_SHIPPING
 #include "Components/StaticMeshComponent.h"
 #include "FellFire.h"
+#include "FellBayReview.h"
+#include "FellMenuReview.h"
 #include "FellLevel.h"
 #include "Kismet/GameplayStatics.h"
 #include "Rendering/SkeletalMeshRenderData.h"
@@ -163,6 +165,8 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	auto Next = [&]() { ++Step; Wait = 0; };
 	const bool HandReview = FParse::Param(FCommandLine::Get(),TEXT("HandReview"));
 	const bool Journey = FParse::Param(FCommandLine::Get(),TEXT("JourneyReview"));
+	const bool Bay = Journey && FParse::Param(FCommandLine::Get(),TEXT("BayReview"));
+	const bool Control = Bay && FParse::Param(FCommandLine::Get(),TEXT("BayControl"));
 	const bool TrailReview = Journey && FParse::Param(FCommandLine::Get(),TEXT("TrailReview"));
 	const bool ApproachReview = TrailReview && FParse::Param(FCommandLine::Get(),TEXT("ApproachReview"));
 	const bool TurnOnly = ApproachReview && FParse::Param(FCommandLine::Get(),TEXT("TurnOnly"));
@@ -195,7 +199,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			if (FrameName.StartsWith(TEXT("Story")) && FrameName != TEXT("StoryStrike.png") &&
 				FrameName != TEXT("StoryCube.png") && FrameName != TEXT("StoryTorch.png") &&
 				FrameName != TEXT("StoryFinish.png") && FrameName != TEXT("StoryEnd.png")) { return; }
-			FrameName = FString(TurnOnly ? TEXT("TurnOnly/") : ApproachReview ? TEXT("ApproachReview/") : TrailReview ? TEXT("TrailReview/") : ChangesOnly ? TEXT("JourneyChanges/") : TEXT("Journey/"))+FrameName;
+			FrameName = FString(Control ? TEXT("BayControl/") : Bay ? TEXT("BayReview/") : TurnOnly ? TEXT("TurnOnly/") : ApproachReview ? TEXT("ApproachReview/") : TrailReview ? TEXT("TrailReview/") : ChangesOnly ? TEXT("JourneyChanges/") : TEXT("Journey/"))+FrameName;
 		}
 		if (CubeOnly && !FrameName.StartsWith(TEXT("Cube"))) { return; }
 		if (HandReview)
@@ -242,6 +246,86 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		UE_LOG(LogTemp,Error,TEXT("Journey: timeout %s step %d at %s"),*Knight.GetWorld()->GetMapName(),
 			Step,*Knight.GetActorLocation().ToCompactString());
 		FPlatformMisc::RequestExit(false);
+		return;
+	}
+	if (Bay && Sedan)
+	{
+		const bool Second = Control || Knight.GetWorld()->URL.HasOption(TEXT("ReturnPass"));
+		if (!BayReview) { BayReview = MakeShared<FFellBayReview>(Second); }
+		if (!Forest)
+		{
+			// Keep captures out of the timing windows on both visits.
+			if (Second)
+			{
+				if (Age < 2.8f) { Sedan->ReviewLook(-78.,-27.); Frame(Age,2.42f,TEXT("DriverLeft.png")); }
+				else if (Age < 3.6f) { Sedan->ReviewLook(0.,-61.); Frame(Age,3.33f,TEXT("Lap.png")); }
+				else if (Age < 4.45f) { Sedan->ReviewLook(94.,-39.); Frame(Age,4.21f,TEXT("DriverRight.png")); }
+				else if (Age < 5.3f) { Sedan->ReviewLook(125.,-15.); Frame(Age,5.05f,TEXT("Bench.png")); }
+				else { Sedan->ReviewLook(0.); }
+			}
+			if (Age < 6.f) { return; }
+			if (Step == 0) { Sedan->ReviewStation(73.); Next(); }
+			const double Time = Sedan->ReviewClock();
+			if (Time < 76.) { return; }
+			BayReview->Sample(Time < 84. ? TEXT("Brake") : Time < 90. ? TEXT("PullOff") :
+				Step <= 2 ? TEXT("Idle") : TEXT("Key"),Sedan->ReviewCaptures());
+			if (Step == 1 && Sedan->Parked()) { Next(); }
+			if (Step == 2 && Wait > 2.1f) { Tap(EKeys::E); Next(); }
+			return;
+		}
+		if (Step == 3) { Next(); }
+		if (Step == 4)
+		{
+			BayReview->Sample(TEXT("Outside"),Sedan->ReviewCaptures());
+			if (Wait < 2.2f) { return; }
+			Next();
+		}
+		if (Step == 5)
+		{
+			Pad.SetControlRotation(FRotator(-6.,90.,0.));
+			if (Knight.GetActorLocation().Y < 320. && Wait < 4.f) { Knight.Move(FVector2D(1.,0.),false,false); return; }
+			Next();
+		}
+		if (Step == 6)
+		{
+			// Rear left of the parked car with the path entering the forest on the right.
+			Pad.SetControlRotation(FRotator(-10.,-58.,0.));
+			BayReview->Sample(TEXT("Rear"),Sedan->ReviewCaptures());
+			if (Wait < 3.35f) { return; }
+			BayReview->Finish();
+			if (!Second) { Travel(FName(FellLevel::Approach)); return; }
+			Shot(TEXT("Parking.png"));
+			Next();
+		}
+		if (Step == 7)
+		{
+			if (Wait < .3f) { return; }
+			MarkTurnReview();
+			if (Wait < .9f) { Pad.SetControlRotation(FRotator(-86.,-58.,0.)); }
+			Frame(Wait,.84f,TEXT("Standing.png"));
+			// Feed real axis events into the regular controller path in opposite directions.
+			const float Pan = Wait > 1.f && Wait < 2.18f ? .81f : 0.f;
+			Pad.InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),
+				EKeys::Gamepad_RightX,Pan,Dt,1,FPlatformTime::Cycles64()));
+			if (Wait > 2.68f && Wait < 3.87f)
+			{
+				Pad.InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),
+					EKeys::MouseX,-60.f*Dt,Dt,1,FPlatformTime::Cycles64()));
+			}
+			for (const float Check : {.89f,2.5f,4.38f})
+			{
+				if (Wait >= Check && Wait-Dt < Check)
+				{
+					UE_LOG(LogTemp,Display,TEXT("BayReview: turn at %.2fs yaw %.1f position %s"),
+						Wait,Pad.GetControlRotation().Yaw,*Knight.GetActorLocation().ToCompactString());
+				}
+			}
+			Frame(Wait,1.71f,TEXT("PivotRight.png"));
+			Frame(Wait,3.56f,TEXT("PivotLeft.png"));
+			Frame(Wait,4.43f,TEXT("Planted.png"));
+			if (Wait > 4.9f) { Travel(FName(FellLevel::Hearth)); }
+			return;
+		}
 		return;
 	}
 	if (TrailReview && Storm)
@@ -517,8 +601,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		if (Age > 5.7f)
 		{
 			UE_LOG(LogTemp,Display,TEXT("Journey: Valley loaded. Skipping to the gate approach for review."));
-			bTravel = true;
-			UGameplayStatics::OpenLevel(&Knight,FName(FellLevel::Hearth),true,TEXT("Story"));
+			Travel(FName(FellLevel::Hearth));
 		}
 		return;
 	}
@@ -533,12 +616,39 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			Knight.ResetFooting();
 			Pad.SetControlRotation(FRotator(-2.,0.,0.));
 		}
+		if (Bay)
+		{
+			const double X = Knight.GetActorLocation().X;
+			if (X >= 33000. && X <= 46100.) { MarkSkyReview(); }
+			Frame(X,9320.f,TEXT("Chapel.png"));
+			Frame(X,9850.f,TEXT("ChapelBend.png"));
+			if (Control && X > 10650. && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))
+			{
+				EndFlashCheck();
+				FPlatformMisc::RequestExit(false);
+				return;
+			}
+			Frame(X,38200.f,TEXT("HighRoad.png"));
+			Frame(X,43100.f,TEXT("Ridge.png"));
+		}
 		Frame(Age,42.f,TEXT("Ascent.png"));
 		if (Step == 0 && Age>6 && Epilogue->WalkToGate(Pad,Dt)) { Next(); }
 		if (Step == 1)
 		{
-			Frame(Wait,.5f,TEXT("OpenPrompt.png"));
+			if (Bay)
+			{
+				Pad.SetControlRotation(FRotator(-2.-15.*(1.-FMath::SmoothStep(.38f,.72f,Wait)),0.,0.));
+				Frame(Wait,.28f,TEXT("Sill.png"));
+			}
+			Frame(Wait,Bay ? .86f : .5f,TEXT("OpenPrompt.png"));
 			if (Wait > 1.f) { Button(EKeys::W,true); Next(); }
+		}
+		if (Bay && Epilogue->OpeningTime() > 0.f)
+		{
+			const float T = Epilogue->OpeningTime();
+			const double Down = FMath::SmoothStep(1.35f,1.60f,T)*(1.f-FMath::SmoothStep(1.85f,2.12f,T));
+			Pad.SetControlRotation(FRotator(-2.-55.*Down,0.,0.));
+			Frame(T,1.76f,TEXT("MovingSill.png"));
 		}
 		Frame(Epilogue->OpeningTime(),1.28f,TEXT("Brace.png"));
 		Frame(Epilogue->OpeningTime(),2.20f,TEXT("Doors.png"));
@@ -626,7 +736,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		if (Step == 12 && End > 4.3f) { Shot(TEXT("StoryEnd.png")); Next(); }
 		if (Step == 13 && End > 5.1f)
 		{
-			if (FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview"))) { FPlatformMisc::RequestExit(false); return; }
+			if (!Bay && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview"))) { FPlatformMisc::RequestExit(false); return; }
 			Tap(EKeys::Gamepad_FaceButton_Bottom);
 			Next();
 		}

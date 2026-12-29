@@ -18,11 +18,13 @@ public:
 	bool Tick(APlayerController& Pad, float Dt, FText& Hint);
 	void Camera(FMinimalViewInfo& View) const;
 	void OnFoot(float Dt,float LightPower);
+	TSharedPtr<class FFellWalkerBody> Traveler;
 #if !UE_BUILD_SHIPPING
 	float PassingTime() const { return float(Passing); }
 	void ReviewStation(double Time);
 	double ReviewClock() const { return Clock; }
-	void ReviewLook(double Yaw) { LookYaw = Yaw; }
+	int32 ReviewCaptures() const { return MirrorUpdates; }
+	void ReviewLook(double Yaw, double Tilt = 0.) { LookYaw = Yaw; LookPitch = Tilt; }
 #endif
 	float PromptAlpha() const { return HintAlpha; }
 	float AnimationTime() const { return ExitTime; }
@@ -48,7 +50,7 @@ private:
 	{
 		TWeakObjectPtr<UProceduralMeshComponent> Surface;
 		TWeakObjectPtr<class USceneCaptureComponent2D> Rear;
-		FVector Normal;
+		FVector Normal, LastAim = FVector::ZeroVector;
 		float Age = 0.f, VisibleTime = 0.f, Gap = 0.f, LongestGap = 0.f;
 		int32 Captures = 0;
 		bool bInView = false;
@@ -56,7 +58,7 @@ private:
 
 	bool LoadCar();
 	void FitMirrors();
-	void Reflect(FVector Viewer, FVector Look, float Dt);
+	void Reflect(FVector Viewer, FRotator Rotation, float Field, float Dt);
 	double StationAt(double Along) const;
 	FVector RoadPoint(double Station, double Offset) const;
 	void Advance(double Dt, double Steer);
@@ -89,5 +91,6 @@ private:
 	TOptional<FVector> Stag;
 	double Glance = 0., Forewarning = 0.;
 	float ExitTime = 0.f, OutsideTime = 0.f, HintAlpha = 0.f, BrakePressure = 0.f, DeviceTime = 0.f, ParkTime = 0.f;
+	bool bReferenceMirrors = false;
 	bool bLoaded = false, bLeaving = false, bStarted = false;
 };

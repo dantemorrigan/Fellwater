@@ -15,6 +15,7 @@
 #include "InputKeyEventArgs.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "RenderingThread.h"
@@ -30,14 +31,39 @@ namespace
 {
 #if !UE_BUILD_SHIPPING
 	// Compare a narrow strip of the final SDR image across consecutive presents,
-	// including Slate. Never wait for the GPU or save the window contents.
+	// including Slate. Only the opt-in bay check also records short game clips.
 	struct FFlashCheck
 	{
-		TUniquePtr<FRHIGPUTextureReadback> Strips[6];
+		TUniquePtr<FRHIGPUTextureReadback> Strips[6], Movie[6];
 		int32 TravelFrame[UE_ARRAY_COUNT(Strips)]{};
 		int32 SinceSelection = -1, Checked = 0, Uncovered = 0;
 		int32 Slot = 0, Samples = 0, Skipped = 0, Spikes = 0;
 		double Previous = 0., Last = 0.;
+		bool bBay = false, bLoading = false, bSky = false, bTurn = false;
+		bool SkyFrame[UE_ARRAY_COUNT(Strips)]{};
+		enum EClip { None, Load, Turn, Ridge, Count };
+		EClip FullFrame[UE_ARRAY_COUNT(Strips)]{};
+		int32 FirstRow[UE_ARRAY_COUNT(Strips)]{};
+		int32 SkyCount = 0, SkyFlashes = 0, Continuous = 0;
+		double NextCapture = 0.;
+		TArray<FColor> Clips[Count];
+		FString Folder;
+
+		// Keep a short 400x225 record from the game back buffer for visual
+		// review in motion. Never force a render flush to obtain a frame.
+		void KeepFrame(TArray<FColor>& Sequence, const uint32* Data, int32 Pitch, EPixelFormat Format)
+		{
+			for (int32 Y = 2; Y < 900; Y += 4)
+			{
+				for (int32 X = 2; X < 1600; X += 4)
+				{
+					const uint32 V = Data[Y*Pitch+X];
+					if (Format == PF_A2B10G10R10) { Sequence.Emplace((V>>2)&255,(V>>12)&255,(V>>22)&255); }
+					else if (Format == PF_B8G8R8A8) { Sequence.Emplace((V>>16)&255,(V>>8)&255,V&255); }
+					else { Sequence.Emplace(V&255,(V>>8)&255,(V>>16)&255); }
+				}
+			}
+		}
 
 		void Sample(FRHITexture* Image)
 		{
@@ -45,9 +71,12 @@ namespace
 			if (!Image || Image->GetSizeX() < Width || Image->GetSizeY() < 8) { return; }
 			const bool TenBit = Image->GetFormat() == PF_A2B10G10R10;
 			if (!TenBit && Image->GetFormat() != PF_B8G8R8A8 && Image->GetFormat() != PF_R8G8B8A8) { return; }
-			const bool bTravel = SinceSelection >= 0 && SinceSelection < 20;
+			const bool Loading = bLoading, Sky = bSky;
+			const EClip Record = Sky ? Ridge : bTurn ? Turn : Loading && Checked < 150 ? Load : None;
+			bLoading = bSky = bTurn = false;
+			const bool bTravel = bBay ? Loading : SinceSelection >= 0 && SinceSelection < 20;
 			const int32 Frame = bTravel ? ++SinceSelection : 0;
-			auto& Strip = Strips[Slot];
+			auto& Strip = FullFrame[Slot] ? Movie[Slot] : Strips[Slot];
 			if (!Strip) { Strip = MakeUnique<FRHIGPUTextureReadback>(TEXT("FellFlashCheck")); }
 			else
 			{
@@ -59,12 +88,13 @@ namespace
 				uint32 Sum = 0, Background = 0, Lettering = 0;
 				for (int32 X = 0; X < Width; ++X)
 				{
-					const uint32 Pixel = Data[(X % 8) * Pitch + X];
+					const uint32 Pixel = FullFrame[Slot] ? Data[(FirstRow[Slot]+(X%8))*Pitch + 320+X] : Data[(X % 8)*Pitch+X];
 					const uint32 Green = (Pixel >> (TenBit ? 12 : 8)) & 255;
 					Sum += Green;
 					if (X < 96 || X >= Width - 96) { Background += Green; }
 					else if (Green > 40) { ++Lettering; }
 				}
+				if (FullFrame[Slot]) { KeepFrame(Clips[FullFrame[Slot]],Data,Pitch,Image->GetFormat()); }
 				Strip->Unlock();
 				const double Value = double(Sum) / Width;
 				if (TravelFrame[Slot])
@@ -72,13 +102,19 @@ namespace
 					const double Ink = double(Background) / 192.;
 					++Checked;
 					if (Ink < 5. || Ink > 25. || Lettering < 5) { ++Uncovered; }
-					UE_LOG(LogTemp, Display, TEXT("LoadingReview: present %02d, background %.1f, heading %u px"),
-						TravelFrame[Slot], Ink, Lettering);
+					if (!bBay || Checked == 1)
+					{
+						UE_LOG(LogTemp, Display, TEXT("LoadingReview: present %02d, background %.1f, heading %u px"),
+							TravelFrame[Slot], Ink, Lettering);
+					}
 				}
-				if (++Samples > 2 && FMath::Abs(Value - Previous) < 3.
+				if (SkyFrame[Slot]) { ++SkyCount; ++Continuous; }
+				else { Continuous = 0; }
+				if (++Samples > 2 && (!bBay || Continuous > 2) && FMath::Abs(Value - Previous) < 3.
 					&& FMath::Abs(Last - Value) > 8. && FMath::Abs(Last - Previous) > 8.)
 				{
 					++Spikes;
+					if (Continuous > 2) { ++SkyFlashes; }
 					UE_LOG(LogTemp, Display, TEXT("LeafReview: flash at %d (%.1f %.1f %.1f)"), Samples-1, Previous, Last, Value);
 				}
 				Previous = Last;
@@ -91,7 +127,23 @@ namespace
 			const float Scale = FMath::Min(Image->GetSizeY()/1080.f, Image->GetSizeX()/650.f);
 			const int32 Y = FMath::Clamp(FMath::RoundToInt(.46f*Image->GetSizeY() + 89.f*Scale)-4, 0, int32(Image->GetSizeY())-8);
 			TravelFrame[Slot] = Frame;
-			Strip->EnqueueCopy(Cmd, Image, FIntVector((Image->GetSizeX()-Width)/2,Y,0),0,FIntVector(Width,8,1));
+			SkyFrame[Slot] = Sky;
+			const double Now = FPlatformTime::Seconds();
+			FirstRow[Slot] = Sky ? Image->GetSizeY()*6/100 : Y;
+			FullFrame[Slot] = Record && Image->GetSizeX() == 1600 && Image->GetSizeY() == 900 &&
+				Now >= NextCapture && Clips[Record].Num() < 400*225*60 ? Record : None;
+			if (FullFrame[Slot])
+			{
+				NextCapture = Now + (Record == Turn ? 1./15. : 1./18.);
+				// UE readback objects retain the size of their first copy.
+				if (!Movie[Slot]) { Movie[Slot] = MakeUnique<FRHIGPUTextureReadback>(TEXT("FellAscent")); }
+				Movie[Slot]->EnqueueCopy(Cmd,Image,FIntVector::ZeroValue,0,FIntVector(1600,900,1));
+			}
+			else
+			{
+				const int32 Row = FirstRow[Slot];
+				Strips[Slot]->EnqueueCopy(Cmd, Image, FIntVector((Image->GetSizeX()-Width)/2,Row,0),0,FIntVector(Width,8,1));
+			}
 			Slot = (Slot + 1) % UE_ARRAY_COUNT(Strips);
 		}
 	};
@@ -172,12 +224,61 @@ void ReviewFreeLocation(UWorld& World)
 }
 
 #if !UE_BUILD_SHIPPING
+void MarkLoadingReview()
+{
+	if (FlashCheck && FlashCheck->bBay)
+	{
+		ENQUEUE_RENDER_COMMAND(MarkBayLoad)([Check = FlashCheck](FRHICommandListImmediate&) { Check->bLoading = true; });
+	}
+}
+
+void MarkTurnReview()
+{
+	if (FlashCheck && FlashCheck->bBay)
+	{
+		ENQUEUE_RENDER_COMMAND(MarkTurn)([Check = FlashCheck](FRHICommandListImmediate&) { Check->bTurn = true; });
+	}
+}
+
+void MarkSkyReview()
+{
+	if (FlashCheck && FlashCheck->bBay)
+	{
+		ENQUEUE_RENDER_COMMAND(MarkSky)([Check = FlashCheck](FRHICommandListImmediate&) { Check->bSky = true; });
+	}
+}
+
+void FinishBayMenuReview()
+{
+	FTSTicker::GetCoreTicker().AddTicker(TEXT("BayReturn"),1.2f,[](float)
+	{
+		EndFlashCheck();
+		MenuKey(EKeys::End);
+		MenuKey(EKeys::Enter);
+		return false;
+	});
+}
+
 void EndFlashCheck()
 {
 	if (!FlashCheck) { return; }
 	FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().Remove(FlashHandle);
 	ENQUEUE_RENDER_COMMAND(ReportFlashCheck)([Check = MoveTemp(FlashCheck)](FRHICommandListImmediate&)
 	{
+		if (Check->bBay)
+		{
+			UE_LOG(LogTemp,Display,TEXT("BayReview: checked %d loading frames, %d uncovered, %d sky frames, %d spikes, %d skipped, %d motion samples"),
+				Check->Checked,Check->Uncovered,Check->SkyCount,Check->SkyFlashes,Check->Skipped,Check->Clips[FFlashCheck::Ridge].Num()/90000);
+			const TCHAR* Files[] = {TEXT(""), TEXT("Loading.bgra"), TEXT("Turn.bgra"), TEXT("Ridge.bgra")};
+			for (int32 I=1; I<FFlashCheck::Count; ++I)
+			{
+				const auto& Clip = Check->Clips[I];
+				if (Clip.IsEmpty()) { continue; }
+				FFileHelper::SaveArrayToFile(MakeArrayView(reinterpret_cast<const uint8*>(Clip.GetData()),
+					Clip.Num()*int32(sizeof(FColor))),*(Check->Folder/Files[I]));
+			}
+			return;
+		}
 		UE_LOG(LogTemp, Display, TEXT("LeafReview: sampled %d presents, skipped %d, single-frame spikes %d"),
 			Check->Samples, Check->Skipped, Check->Spikes);
 		UE_LOG(LogTemp, Display, TEXT("LoadingReview: inspected %d/20 transition frames, inconsistent background or missing heading %d"),
@@ -191,6 +292,20 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(),TEXT("JourneyReview")))
 	{
+		if (FParse::Param(FCommandLine::Get(),TEXT("BayReview")))
+		{
+			FlashCheck = MakeShared<FFlashCheck, ESPMode::ThreadSafe>();
+			FlashCheck->bBay = true;
+			FlashCheck->SinceSelection = 0;
+			FlashCheck->Folder = FPaths::ProjectSavedDir()/(FParse::Param(FCommandLine::Get(),TEXT("BayControl")) ?
+				TEXT("Screenshots/BayControl") : TEXT("Screenshots/BayReview"));
+			const SWindow* GameWindow = Walker.GetWorld()->GetGameViewport()->GetWindow().Get();
+			FlashHandle = FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().AddLambda(
+				[GameWindow, Check = FlashCheck](SWindow& Window, ISlateViewportProvider& Viewport)
+				{
+					if (&Window == GameWindow) { Check->Sample(Viewport.GetBackBufferResource()); }
+				});
+		}
 		FTSTicker::GetCoreTicker().AddTicker(TEXT("JourneyMenu"),1.25f,[](float)
 		{
 			MenuKey(EKeys::Home);

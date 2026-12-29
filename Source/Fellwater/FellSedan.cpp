@@ -1,5 +1,6 @@
 #include "FellSedan.h"
 #include "FellDriverHands.h"
+#include "FellWalkerBody.h"
 
 #include "Fellwater.h"
 #include "FellJourneyAudio.h"
@@ -10,6 +11,8 @@
 #include "Algo/BinarySearch.h"
 #include "Camera/CameraTypes.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 #include "EngineUtils.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/StaticMesh.h"
@@ -17,6 +20,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -28,6 +32,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
 #include "Serialization/MemoryReader.h"
 
@@ -250,6 +256,7 @@ FFellSedan::FFellSedan(AFellwaterWalker& Owner) : Driver(Owner)
 		UE_LOG(LogTemp,Error,TEXT("Highway: missing or invalid Drive assets"));
 		return;
 	}
+	Traveler = MakeShared<FFellWalkerBody>(Owner,*this);
 	Driver.Soundscape->StoryAmbience = .09f;
 	Driver.GetCharacterMovement()->DisableMovement();
 	Driver.GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -336,8 +343,28 @@ FFellSedan::FFellSedan(AFellwaterWalker& Owner) : Driver(Owner)
 
 void FFellSedan::FitMirrors()
 {
+#if !UE_BUILD_SHIPPING
+	bReferenceMirrors = FParse::Param(FCommandLine::Get(),TEXT("BayReview")) &&
+		!Driver.GetWorld()->URL.HasOption(TEXT("ReturnPass")) && !FParse::Param(FCommandLine::Get(),TEXT("BayControl"));
+#endif
 	auto* Silver = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/M_Silvered.M_Silvered"));
 	if (!Silver) { return; }
+	// The 92-pixel-high glass resolves the tree line and the road, but
+	// not individual grass blades, moss and loose gravel. Exclude those
+	// batches before the secondary views build their draw lists.
+	TArray<UPrimitiveComponent*> GroundDetail;
+	if (!bReferenceMirrors)
+	{
+		for (TActorIterator<AActor> It(Driver.GetWorld()); It; ++It)
+		{
+			for (auto* Batch : TInlineComponentArray<UInstancedStaticMeshComponent*>(*It))
+			{
+				if (!Batch->GetStaticMesh() || Batch->IsCollisionEnabled()) { continue; }
+				const FBoxSphereBounds Bounds = Batch->GetStaticMesh()->GetBounds();
+				if (Bounds.BoxExtent.Z < 85. && Bounds.SphereRadius < 235.) { GroundDetail.Add(Batch); }
+			}
+		}
+	}
 	for (FName Name : { FName(TEXT("MirrorCabin")), FName(TEXT("MirrorL")), FName(TEXT("MirrorR")) })
 	{
 		auto* Surface = Find(Name);
@@ -355,6 +382,15 @@ void FFellSedan::FitMirrors()
 		Rear->bCaptureOnMovement = false;
 		Rear->bUseRayTracingIfEnabled = false;
 		Rear->LODDistanceFactor = 3.4f;
+		if (!bReferenceMirrors)
+		{
+			// At mirror resolution the far slope is already lost in the mist.
+			// Restrict these secondary views only, never the player's view.
+			Rear->MaxViewDistanceOverride = 8200.f;
+			for (auto* Detail : GroundDetail) { Rear->HideComponent(Detail); }
+			Rear->ShowFlags.SetTranslucency(false);
+			Rear->ShowFlags.SetSeparateTranslucency(false);
+		}
 		Rear->ShowFlags.SetMotionBlur(false);
 		Rear->ShowFlags.SetDynamicShadows(false);
 		Rear->ShowFlags.SetVolumetricFog(false);
@@ -376,26 +412,40 @@ void FFellSedan::FitMirrors()
 	}
 }
 
-void FFellSedan::Reflect(FVector Viewer,FVector Look,float Dt)
+void FFellSedan::Reflect(FVector Viewer,FRotator Rotation,float Field,float Dt)
 {
-	// Phase the small views independently. Keep the fractional period when
-	// a frame arrives late, so rendering at 60 Hz still gives 36 updates/s.
-	constexpr float Period = 1.f/36.f;
+	const FQuat View = Rotation.Quaternion();
+	const double TanHalf = FMath::Tan(FMath::DegreesToRadians(.5*Field));
+	const auto* Viewport = Driver.GetWorld()->GetGameViewport();
+	const FIntPoint Size = Viewport && Viewport->Viewport ? Viewport->Viewport->GetSizeXY() : FIntPoint(16,9);
+	const double Aspect = Size.Y > 0 ? double(Size.X)/Size.Y : 16./9.;
 	for (int32 Index=0; Index<Mirrors.Num(); ++Index)
 	{
 		auto& Mirror = Mirrors[Index];
 		if (!Mirror.Surface.IsValid() || !Mirror.Rear.IsValid()) { continue; }
 		const FVector Origin = Mirror.Surface->Bounds.Origin;
 		const FVector Sight = (Origin-Viewer).GetSafeNormal();
-		const bool InView = Look.Dot(Sight) > (Mirror.bInView ? .55 : .58);
+		const FVector Normal = Mirror.Surface->GetComponentQuat().RotateVector(Mirror.Normal);
+		const FVector Local = View.UnrotateVector(Origin-Viewer);
+		const double Margin = Mirror.Surface->Bounds.SphereRadius*(Mirror.bInView ? 1.65 : 1.45);
+		const bool InView = bReferenceMirrors ? View.GetAxisX().Dot(Sight) > (Mirror.bInView ? .55 : .58) :
+			Normal.Dot(Sight) < -.035 && Local.X > -Margin &&
+			FMath::Abs(Local.Y) <= Local.X*TanHalf+Margin && FMath::Abs(Local.Z) <= Local.X*TanHalf/Aspect+Margin;
 		if (!InView) { Mirror.bInView = false; continue; }
+		const FVector Aim = Sight.MirrorByVector(Normal);
+		// A stationary observer still sees wind in the trees. Restore live
+		// updates as soon as the eye or the reflected direction moves.
+		const bool Still = Speed < 2. && Mirror.bInView && Aim.Dot(Mirror.LastAim) > .999999;
+		const float Period = bReferenceMirrors ? 1.f/36.f : Still ? 1.f/8.f : 1.f/32.f;
 		Mirror.VisibleTime += Dt;
 		Mirror.Gap = Mirror.bInView ? Mirror.Gap+Dt : 0.f;
-		Mirror.Age = Mirror.bInView ? Mirror.Age+Dt : Period*(1.f+float(Index)/Mirrors.Num());
+		// Keep the two forward-facing views half a period apart so
+		// expensive captures do not all land on the same parked frame.
+		const float Phase = bReferenceMirrors ? float(Index)/Mirrors.Num() : (Index == 1 ? .5f : Index*.125f);
+		Mirror.Age = Mirror.bInView ? Mirror.Age+Dt : Period*(1.f+Phase);
 		Mirror.bInView = true;
 		if (Mirror.Age < Period) { continue; }
-		const FVector Normal = Mirror.Surface->GetComponentQuat().RotateVector(Mirror.Normal);
-		const FVector Aim = (Origin-Viewer).MirrorByVector(Normal);
+		Mirror.LastAim = Aim;
 		Mirror.Rear->SetWorldLocationAndRotation(Origin,Aim.Rotation());
 		Mirror.Rear->CaptureSceneDeferred();
 		Mirror.Age = FMath::Fmod(Mirror.Age,Period);
@@ -425,7 +475,7 @@ void FFellSedan::OnFoot(float Dt,float LightPower)
 	const FVector Viewer = Driver.GetPawnViewLocation();
 	if (FVector::DistSquared(Viewer,Body.GetLocation()) < 600.*600.)
 	{
-		Reflect(Viewer,Driver.GetControlRotation().Vector(),Dt);
+		Reflect(Viewer,Driver.GetControlRotation(),78.f,Dt);
 	}
 }
 
@@ -578,6 +628,7 @@ void FFellSedan::Present()
 		Mesh->SetWorldTransform(World);
 	}
 	if (Hands && ExitTime > 0.f) { Hands->Animate(Frame); }
+	if (Traveler) { Traveler->Drive(Body,Frame); }
 	for (int32 I=0; I<2; ++I)
 	{
 		const FVector Light = Body.TransformPosition(FVector(231.,I ? 61. : -61.,64.));
@@ -595,7 +646,8 @@ void FFellSedan::Camera(FMinimalViewInfo& View) const
 	if (!bLoaded) { return; }
 	const double Settle = FMath::SmoothStep(5.4f,Drive::LastFrame,ExitTime);
 	View.FOV = FMath::Lerp(91.f,78.f,float(Settle));
-	View.Location = Eye.GetLocation();
+	const double LeanRight = FMath::SmoothStep(65.,118.,LookYaw);
+	View.Location = Eye.GetLocation() + Body.TransformVector(FVector(7.,8.,2.))*LeanRight;
 	View.Rotation = (Eye.GetRotation()*FRotator(LookPitch,LookYaw,0.).Quaternion()).Rotator();
 	View.Rotation.Pitch += (1.-Settle)*.53*(HeadPitch.Position-Pitch.Position);
 	if (Stag && Glance>0.)
@@ -693,8 +745,9 @@ bool FFellSedan::Tick(APlayerController& Pad,float Dt,FText& Hint)
 	if (Parked() && (UseKey || UsePad)) { bLeaving = true; }
 	if (!bLeaving)
 	{
-		LookYaw = FMath::Clamp(LookYaw+.38*X+Pan*87.*Dt,-69.,63.);
-		LookPitch = FMath::Clamp(LookPitch+.38*Y-Tilt*61.*Dt,-32.,23.);
+		LookYaw = FMath::Clamp(LookYaw+.38*X+Pan*87.*Dt,-80.,126.);
+		const double Down = FMath::Lerp(-64.,-35.,FMath::SmoothStep(78.,115.,LookYaw));
+		LookPitch = FMath::Clamp(LookPitch+.38*Y-Tilt*61.*Dt,Down,23.);
 	}
 	else
 	{
@@ -804,7 +857,7 @@ bool FFellSedan::Tick(APlayerController& Pad,float Dt,FText& Hint)
 	}
 	FMinimalViewInfo View;
 	Camera(View);
-	Reflect(View.Location,View.Rotation.Vector(),Dt);
+	Reflect(View.Location,View.Rotation,View.FOV,Dt);
 	HintAlpha = 0.f;
 	if (Parked() || (bLeaving && ExitTime < .22f))
 	{

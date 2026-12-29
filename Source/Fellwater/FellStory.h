@@ -19,6 +19,9 @@ public:
 	void AlignBody(FTransform& Base) const;
 	void Pose(const FTransform& Base, FTransform& Right, FTransform& Left);
 	bool Draw(AFellCombatHUD& Hud, int32 Width, int32 Height) const;
+	void Travel(FName Destination);
+	bool IsTravelling() const { return bTravel; }
+	void LoadingDrawn();
 	bool Ended() const { return End >= 0; }
 	bool CanMove() const;
 	bool InCar() const { return Sedan && !Forest; }
@@ -30,6 +33,7 @@ private:
 	void Focus(FVector Point, double Alpha);
 	void Stop();
 	void Review(APlayerController& Pad, float Dt);
+	TSharedPtr<struct FFellBayReview> BayReview;
 	FKey Release;
 	TSet<FName> Frames;
 	TSharedPtr<struct FFellMeadowReview> MeadowReview;
@@ -55,6 +59,8 @@ private:
 	bool bDoorOpened = false, bWasPushing = false;
 	double Execution = -1;
 	bool bDoorShot = false;
+	FName NextLevel;
+	uint64 FirstLoadingFrame = MAX_uint64;
 	bool bScene = false, bTravel = false, bReview = false;
 	int32 Step = 0;
 	float Wait = 0;

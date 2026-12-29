@@ -7,6 +7,7 @@
 #include "FellCubeAudio.h"
 #include "FellCubeMotion.h"
 #include "FellWarmup.h"
+#include "FellSettings.h"
 #include "FellChapel.h"
 #include "FellFinale.h"
 #include "FellFire.h"
@@ -126,6 +127,36 @@ bool FFellStory::CanMove() const
 		(Steel < 0 || Steel > 5.25f) && (Flame < 0 || Flame > FellKindle::Done);
 }
 
+void FFellStory::Travel(FName Destination)
+{
+	if (bTravel || Destination.IsNone()) { return; }
+	bTravel = true;
+	NextLevel = Destination;
+	Hint = FText::GetEmpty();
+	Knight.FramesBeforeInterpolation = 0;
+	if (Knight.Settings) { Knight.Settings->SetPlaying(false); }
+}
+
+void FFellStory::LoadingDrawn()
+{
+	// One complete non-interpolated present must separate the old scene
+	// from teardown. Slate can redraw the HUD twice in one engine frame.
+	if (NextLevel.IsNone()) { return; }
+	if (FirstLoadingFrame == MAX_uint64) { FirstLoadingFrame = GFrameCounter; }
+	if (GFrameCounter <= FirstLoadingFrame) { return; }
+	const TCHAR* Options = End >= 0.f ? TEXT("quiet?Finished") :
+		Knight.bPadInput ? TEXT("quiet?Story?Pad") : TEXT("quiet?Story");
+#if !UE_BUILD_SHIPPING
+	if (Sedan && NextLevel == FName(FellLevel::Approach) && FParse::Param(FCommandLine::Get(),TEXT("BayReview")))
+	{
+		Options = TEXT("quiet?Story?ReturnPass");
+	}
+#endif
+	UE_LOG(LogTemp, Display, TEXT("Story: covered travel to %s"), *NextLevel.ToString());
+	UGameplayStatics::OpenLevel(&Knight, NextLevel, true, Options);
+	NextLevel = NAME_None;
+}
+
 FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 {
 	FSwordInput Input;
@@ -139,14 +170,14 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 		if (Pad.WasInputKeyJustPressed(EKeys::E)) { Use = true; Knight.bPadInput = false; }
 	}
 	if (bReview) { Review(Pad,Dt); }
+	if (bTravel) { return Input; }
 	if (End >= 0)
 	{
 		End += Dt;
 		if (End > 4 && (Pad.WasInputKeyJustPressed(EKeys::Enter) ||
 			Pad.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom) || Pad.WasInputKeyJustPressed(EKeys::LeftMouseButton)))
 		{
-			bTravel = true;
-			UGameplayStatics::OpenLevel(&Knight,FName(FellLevel::Valley),true,TEXT("Finished"));
+			Travel(FName(FellLevel::Valley));
 		}
 		return Input;
 	}
@@ -171,8 +202,7 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 		if (!bTravel && Forest->EncounterTime() < 0.f) { Knight.ReadControls(Pad,Dt,Input); }
 		if (Forest->Tick(Pad,Dt,Use))
 		{
-			bTravel = true;
-			UGameplayStatics::OpenLevel(&Knight,FName(FellLevel::Valley),true,Knight.bPadInput ? TEXT("Story?Pad") : TEXT("Story"));
+			Travel(FName(FellLevel::Valley));
 		}
 		Sedan->OnFoot(Dt,Forest->LightPower());
 		Hint = Forest->Prompt();
@@ -284,8 +314,7 @@ void FFellStory::Valley(APlayerController& Pad, float Dt, bool Use)
 		if (Burn >= 3.9f && Burn-Dt < 3.9f) { Knight.Pulse(.85f,.5f,.8f); }
 		if (Burn >= 5)
 		{
-			bTravel = true;
-			UGameplayStatics::OpenLevel(&Knight,FName(FellLevel::Chapel),true,Knight.bPadInput ? TEXT("Story?Pad") : TEXT("Story"));
+			Travel(FName(FellLevel::Chapel));
 		}
 	}
 	FMinimalViewInfo View;
@@ -525,7 +554,7 @@ bool FFellStory::Draw(AFellCombatHUD& Hud,int32 Width,int32 Height) const
 		FFellHints::Prompt(Hud,Width,Height,Knight.bPadInput ? LOCTEXT("ReturnPad","[A] Return to Main Menu") :
 			LOCTEXT("Return","[Enter] Return to Main Menu"),.72f);
 	}
-	if (!Hint.IsEmpty())
+	if (!Hint.IsEmpty() && Fade < .01f)
 	{
 		// Keep the rotation prompt clear of the supporting fingers.
 		FFellHints::Prompt(Hud,Width,Height,Hint,Sedan ? .93f : .865f,-1.f,Inspect >= 0 ? .63f : .5f,

@@ -49,11 +49,12 @@ def sections(body):
     groups = [({}, array('I')) for _ in range(3)]
     for tri in data.loop_triangles:
         center = sum((positions[i] for i in tri.vertices), Vector()) / 3
-        # Preserve the head and neckline on the Blender rig. Only the
-        # first-person mesh omits surfaces that could cross the near plane.
-        if center.z > 149 or (center.z > 143 and abs(center.y) < 10):
+        # The collar and shoulder caps rise to 157 cm. The jaw starts
+        # above 159 cm. Only remove the head from the first-person copy.
+        if center.z > 157.7:
             continue
-        # The cabin's close-up actions already carry the sleeve and hand.
+        # Split at the elbows. The game can switch to a cuff-only index
+        # buffer without changing weights or UVs at the seam.
         arm = abs(center.y) > 36 and center.z > 72
         vertices, indices = groups[(1 if center.y < 0 else 2) if arm else 0]
         for loop_index in tri.loops:
