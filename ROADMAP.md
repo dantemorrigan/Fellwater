@@ -340,6 +340,31 @@ from the meadow to the encounter in Moonfall.
   gate before the bar lifts. Check foliage transitions in motion, the
   balance of sound effects and 1440p frame times on target hardware.
 
+## Dialogue and subtitles · 0.9.0 source
+
+- [x] Add a default-on switch under **Settings → Audio** with immediate
+  persistence. Keep unsaved video and volume edits separate.
+- [x] Read localized Sound Wave cues or timed line segments. Track each
+  speaker's audio position, handle interruptions and clear voices at
+  world shutdown. Reserve space for story and combat prompts.
+- [x] Provide an opt-in [development check](README.md#dialogue-and-subtitles)
+  using the existing blackbird clip. No character recordings are included.
+- [x] Build the Windows Development editor target with the travel guards
+  intact and reuse the hint font helper. The separate NPC room still
+  owns its conversation panel.
+- [x] Run one 1600 × 900 game session on 29 December 2026. The Slate
+  D-pad and face-button events saved Off at the title and On in pause.
+  The blackbird played without a caption at 0.384 s, held at 0.853 s
+  through pause and showed its caption at 1.280 s after resume. The
+  final frames were clear after completion and a missing recording.
+- [ ] Import the first approved take, confirm its English text and timing,
+  and connect the corresponding story event. Check a named NPC line when
+  its dialogue is available.
+- [ ] Check the first cooked voice asset, timing with multiple cues,
+  interruption, overlapping actors and map travel. Review two-line
+  clearance with live prompts, mouse and physical controller input, and
+  persistence on the next ordinary launch.
+
 ## Original score · Planned
 
 Next after the revised demo and knight combat work. The current short

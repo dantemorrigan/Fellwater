@@ -25,6 +25,7 @@ public:
 	bool Ended() const { return End >= 0; }
 	bool CanMove() const;
 	bool InCar() const { return Sedan && !Forest; }
+	bool HasPrompt() const { return !Hint.IsEmpty(); }
 
 private:
 	void Valley(APlayerController& Pad, float Dt, bool Use);

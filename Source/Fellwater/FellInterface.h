@@ -4,6 +4,7 @@
 #include "Fonts/SlateFontInfo.h"
 
 struct FSlateBrush;
+class UFont;
 
 namespace FellUI
 {
@@ -17,4 +18,9 @@ namespace FellUI
 	FString FontPath(EFace Face);
 	FSlateFontInfo Type(EFace Face, float Size, int32 Tracking = 0);
 	const FSlateBrush* Art(FName Name);
+}
+
+namespace FellHintStyle
+{
+	UFont* Face(FellUI::EFace Role, float Points);
 }

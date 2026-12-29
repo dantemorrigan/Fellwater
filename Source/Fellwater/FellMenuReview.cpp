@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "Fellwater.h"
 #include "FellLevel.h"
+#include "FellDialogue.h"
 #include "FellSettings.h"
 #include "FellWight.h"
 #include "Framework/Application/SlateApplication.h"
@@ -367,15 +368,16 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 #endif
 	const bool bGraphics = FParse::Param(FCommandLine::Get(), TEXT("GraphicsReview"));
 	const bool bDisplay = FParse::Param(FCommandLine::Get(), TEXT("DisplayReview"));
-	if (bGraphics || bDisplay)
+	const bool bSubtitles = FParse::Param(FCommandLine::Get(), TEXT("SubtitleReview"));
+	if (bGraphics || bDisplay || bSubtitles)
 	{
 		FString Ini;
-		const FString Expected = bDisplay ? TEXT("TurnReview.ini") : TEXT("GraphicsReview.ini");
+		const FString Expected = bSubtitles ? TEXT("SubtitleReview.ini") : bDisplay ? TEXT("TurnReview.ini") : TEXT("GraphicsReview.ini");
 		const auto* Branch = GConfig->FindBranch(TEXT("GameUserSettings"), GGameUserSettingsIni);
 		if (!FParse::Value(FCommandLine::Get(), TEXT("GameUserSettingsINI="), Ini)
 			|| FPaths::GetCleanFilename(Ini) != Expected || !Branch || !FPaths::IsSamePath(Ini, Branch->IniPath))
 		{
-			UE_LOG(LogTemp, Error, TEXT("Display tests require an isolated %s"), *Expected);
+			UE_LOG(LogTemp, Error, TEXT("Menu tests require an isolated %s"), *Expected);
 			FPlatformMisc::RequestExit(false);
 			return;
 		}
@@ -537,7 +539,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 	const double Begin = FPlatformTime::Seconds();
 	FTSTicker::GetCoreTicker().AddTicker(TEXT("MenuReview"), 0.f,
 		[Pawn = MakeWeakObjectPtr(&Walker), Begin, Next = Begin + 3., Sample = 0., Step = 0, Frames = 0,
-		 bReleaseTab = false, bMoonfall, Interface, bGraphics, FirstPresent = uint64(0)](float) mutable
+		 bReleaseTab = false, bMoonfall, Interface, bGraphics, bSubtitles, FirstPresent = uint64(0)](float) mutable
 	{
 		const double Now = FPlatformTime::Seconds();
 		const auto Fail = [Step](const TCHAR* Reason)
@@ -560,6 +562,107 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 		if (Now < Next || FScreenshotRequest::IsScreenshotRequested()) { return true; }
 		UWorld* World = Pawn->GetWorld();
 		Next = Now + .45;
+#if !UE_BUILD_SHIPPING
+		if (bSubtitles)
+		{
+			const auto OpenSubtitles = [](bool bPaused)
+			{
+				MenuKey(EKeys::End);
+				MenuKey(EKeys::Gamepad_DPad_Up);
+				if (bPaused) { MenuKey(EKeys::Gamepad_DPad_Up); }
+				MenuKey(EKeys::Gamepad_FaceButton_Bottom);
+				MenuKey(EKeys::Home);
+				for (int32 I = 0; I < FFellSettings::Subtitles; ++I) { MenuKey(EKeys::Gamepad_DPad_Down); }
+			};
+			const auto SavedChoice = [&](bool Enabled)
+			{
+				FString Contents;
+				const auto* Branch = GConfig->FindBranch(TEXT("GameUserSettings"), GGameUserSettingsIni);
+				return Pawn->Settings->SubtitlesEnabled() == Enabled && Branch &&
+					FFileHelper::LoadFileToString(Contents, *Branch->IniPath) &&
+					Contents.Contains(Enabled ? TEXT("Subtitles=1") : TEXT("Subtitles=0"));
+			};
+			auto* Dialogue = World->GetSubsystem<UFellDialogue>();
+			const float Position = Dialogue->ReviewPosition();
+			const auto DrawKey = [Player](bool Down)
+			{
+				Player->InputKey(FInputKeyEventArgs(nullptr, FInputDeviceId::CreateFromInternalId(0), EKeys::R,
+					Down ? IE_Pressed : IE_Released, Down ? 1.f : 0.f, false, FPlatformTime::Cycles64()));
+			};
+			switch (Step)
+			{
+			case 0:
+				if (!Pawn->Settings->SubtitlesEnabled()) { return Fail(TEXT("expected fresh subtitle settings")); }
+				OpenSubtitles(false);
+				MenuKey(EKeys::Gamepad_DPad_Right);
+				break;
+			case 1:
+				if (!SavedChoice(false)) { return Fail(TEXT("subtitles off not saved")); }
+				MenuShot(TEXT("SubtitleOffMenu.png"));
+				break;
+			case 2:
+				MenuKey(EKeys::Gamepad_FaceButton_Right);
+				MenuKey(EKeys::Home);
+				MenuKey(EKeys::Down);
+				MenuKey(EKeys::Enter);
+				MenuKey(EKeys::Enter);
+				break;
+			case 3:
+				if (Pawn->Warmup || Pawn->Menu || Pawn->bAtTitle) { return true; }
+				if (World->IsPaused() || Pawn->IsHidden() || Pawn->Story) { return Fail(TEXT("expected valley")); }
+				DrawKey(true);
+				break;
+			case 4:
+				DrawKey(false);
+				Player->ConsoleCommand(TEXT("Fell.Dialogue demo"));
+				break;
+			case 5:
+				if (Position <= 0.f || !SavedChoice(false)) { return Fail(TEXT("expected playback with subtitles off")); }
+				UE_LOG(LogTemp, Display, TEXT("SubtitleReview: off, playing at %.3fs"), Position);
+				MenuShot(TEXT("SubtitleOff.png"));
+				break;
+			case 6: Tab(true); break;
+			case 7:
+				if (!World->IsPaused() || Position <= 0.f) { return Fail(TEXT("expected paused audio")); }
+				Sample = Position;
+				OpenSubtitles(true);
+				break;
+			case 8:
+				if (!FMath::IsNearlyEqual(double(Position), Sample, .05)) { return Fail(TEXT("audio advanced during pause")); }
+				UE_LOG(LogTemp, Display, TEXT("SubtitleReview: paused at %.3fs, still %.3fs"), Sample, Position);
+				MenuKey(EKeys::Gamepad_FaceButton_Bottom);
+				break;
+			case 9:
+				if (!SavedChoice(true)) { return Fail(TEXT("subtitles on not saved")); }
+				MenuShot(TEXT("SubtitleOnMenu.png"));
+				break;
+			case 10:
+				MenuKey(EKeys::Gamepad_FaceButton_Right);
+				MenuKey(EKeys::Gamepad_FaceButton_Right);
+				break;
+			case 11:
+				if (World->IsPaused() || Position <= Sample || !SavedChoice(true)) { return Fail(TEXT("resume")); }
+				UE_LOG(LogTemp, Display, TEXT("SubtitleReview: on, resumed at %.3fs"), Position);
+				MenuShot(TEXT("SubtitleOn.png"));
+				break;
+			case 12:
+				if (Position >= 0.f) { return true; }
+				MenuShot(TEXT("SubtitleEnded.png"));
+				break;
+			case 13: Player->ConsoleCommand(TEXT("Fell.Dialogue MissingReviewClip")); break;
+			case 14:
+				if (Position >= 0.f) { return Fail(TEXT("unexpected cue after failed playback")); }
+				MenuShot(TEXT("SubtitleMissing.png"));
+				break;
+			default:
+				UE_LOG(LogTemp, Display, TEXT("SubtitleReview: complete, finished and missing recordings clear"));
+				FPlatformMisc::RequestExit(false);
+				return false;
+			}
+			++Step;
+			return true;
+		}
+#endif
 		if (bGraphics)
 		{
 			const auto Defaults = [] { MenuKey(EKeys::End); MenuKey(EKeys::Left); MenuKey(EKeys::Enter); };
