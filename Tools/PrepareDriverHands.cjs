@@ -1,4 +1,4 @@
-// Only the optional, local ArmFit take. No fitted artwork enters Content.
+// Optional offline rebuild from the original unpacked artist maps.
 const sharp = require('sharp')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -7,7 +7,7 @@ const {execFileSync} = require('node:child_process')
 const root = path.join(__dirname, '..', 'Saved', 'ArmFit')
 const source = name => path.join(root, name + '.png')
 const intermediate = source('HandColour-x4')
-const finish = name => path.join(root, '4K', name + '.png')
+const finish = name => path.join(__dirname, '..', 'Content', 'Drive', 'Hands', name + '.png')
 const size = 4096
 sharp.concurrency(2)
 sharp.cache(false)

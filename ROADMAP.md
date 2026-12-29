@@ -188,9 +188,15 @@ from the meadow to the encounter in Moonfall.
   door on the same map. The Blender door take remains available for polish.
 - [x] Fit the worn brown jacket, black jeans, boots and belt light to the
   modern traveller. Preserve the knight's equipment and actions.
-- [x] Inspect the driver, key grip, release, cuff and flashlight frames
-  from the local fitting take. Keep the supplied experimental hands and flashlight
-  local until redistribution rights are established.
+- [x] Verify the supplied hands and flashlight against their source archives
+  and record [CC BY 4.0 attribution and adaptations](ArtSource/Drive/Hands/SOURCES.md).
+  Promote the fitted rig and textures from the local preview to Drive
+  content. Remove the alternate stock hands, including the painted
+  walking fingers. Keep the original fitted cuff and ignition reach.
+- [x] Centre the key bow and ring, retime the thumb and index pinch and
+  bake free, flashlight and overhand cube poses from the fitted rigs.
+- [ ] Inspect the combined cabin and trail review in an isolated save
+  directory. Verify the same assets in the next cooked Win64 build.
 - [ ] Optional later polish of the door take. Review palm orientation,
   the outside grip on the window frame and weight transfer before
   considering the longer exit again.
@@ -355,8 +361,7 @@ from the meadow to the encounter in Moonfall.
 - [ ] Assess the last seconds of the stag pass, dark gloves under the
   flashlight and the readability of both gauntlets at Blackspire.
   Confirm breeze detail in motion and look for occasional tree transitions
-  outside the sampled views. Review the stock hand take separately before
-  distributing a new build. The full route has not been repeated since
+  outside the sampled views. The full route has not been repeated since
   the focused changes.
 - [ ] Check the route by hand with an Xbox controller, including the
   steering limits, flashlight draw, bend in the trail and release of the
@@ -389,8 +394,7 @@ from the meadow to the encounter in Moonfall.
   about 10 dB during speech and faded out with the ignition. The three
   new sliders previewed different values and Back restored the mix.
 - [x] Recheck the revised caption position in the cabin with the local
-  hand rig. The first two lines cleared the steering prompt. The
-  local fitting assets remain outside the repository and package.
+  hand rig. The first two lines cleared the steering prompt.
 - [ ] Check the first cooked voice and music assets, hurt variations in
   combat and a named NPC line when available. Check overlapping actors,
   physical controller and mouse input, long translations and persistence

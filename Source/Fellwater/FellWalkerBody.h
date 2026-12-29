@@ -38,20 +38,20 @@ private:
 		TArray<FPose> Keys;
 		void Sample(float Phase, FPose& Out) const;
 	};
-	bool Load(UProceduralMeshComponent& Mesh, bool bGloves);
-	void FitGlove(FSection& Part, int32 Wrist);
+	bool Load(UProceduralMeshComponent& Mesh);
+	void FitSleeve(FSection& Part, TArray<int32>& Triangles, int32 Wrist);
 	void Animate(double Steps, double Gait);
 	void Place(int32 Joint, const FVector& Target, const FQuat& Rotation, const FVector& Scale = FVector::OneVector);
 	void Link(int32 Joint, const FVector& From, const FVector& To);
 	void AimArm(int32 Shoulder, FVector Wrist);
 	void ReachKey(const FTransform& Chassis, const FVector& Wrist, const FVector& ToElbow, double Weight);
 	void StepInPlace(const FTransform& Frame, int32 Landed);
-	void Dress(bool Left, bool Right);
-	float Skin(UProceduralMeshComponent& Mesh, int32 Section, bool Sleeve = false);
+	void UpdateSleeves(bool Visible);
+	float Skin(UProceduralMeshComponent& Mesh, int32 Section);
 
 	AFellwaterWalker& Knight;
 	TWeakObjectPtr<UProceduralMeshComponent> Body, Lamp;
-	TWeakObjectPtr<UProceduralMeshComponent> Cuffs[2], KeyHand, TorchGrip, CubeGrip;
+	TWeakObjectPtr<UProceduralMeshComponent> Cuffs[2], Hands[2], TorchGrip, CubeGrip;
 	FFellStandingTurn Turn;
 	FTransform BodyFrame;
 	FVector LastWrist[2];
@@ -61,5 +61,5 @@ private:
 	FSection Sections[3];
 	FTransform Socket;
 	float Breathing = 0.f;
-	bool bFitted = false, bSeated = false, bDrawing = false, bTaking = false;
+	bool bSeated = false, bDrawing = false, bTaking = false;
 };

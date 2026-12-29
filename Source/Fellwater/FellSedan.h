@@ -18,6 +18,7 @@ public:
 	bool Tick(APlayerController& Pad, float Dt, FText& Hint);
 	void Camera(FMinimalViewInfo& View) const;
 	void OnFoot(float Dt,float LightPower);
+	void AnimateGrips(float Draw,float Take) const;
 	TSharedPtr<class FFellWalkerBody> Traveler;
 #if !UE_BUILD_SHIPPING
 	float PassingTime() const { return float(Passing); }

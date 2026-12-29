@@ -18,11 +18,13 @@
 
 #if !UE_BUILD_SHIPPING
 #include "Components/StaticMeshComponent.h"
+#include "FellDialogue.h"
 #include "FellFire.h"
 #include "FellBayReview.h"
 #include "FellMenuReview.h"
 #include "FellLevel.h"
 #include "Kismet/GameplayStatics.h"
+#include "ProceduralMeshComponent.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/SkinWeightVertexBuffer.h"
 
@@ -170,6 +172,8 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	const bool Bay = Mirrors || (Journey && FParse::Param(FCommandLine::Get(),TEXT("BayReview")));
 	const bool Control = Mirrors || (Bay && FParse::Param(FCommandLine::Get(),TEXT("BayControl")));
 	const bool TrailReview = Journey && FParse::Param(FCommandLine::Get(),TEXT("TrailReview"));
+	const bool DriverHands = Cabin && TrailReview;
+	const bool CheckMix = DriverHands && FParse::Param(FCommandLine::Get(),TEXT("JourneyMix"));
 	const bool ApproachReview = TrailReview && FParse::Param(FCommandLine::Get(),TEXT("ApproachReview"));
 	const bool TurnOnly = ApproachReview && FParse::Param(FCommandLine::Get(),TEXT("TurnOnly"));
 	const bool ChangesOnly = Journey && FParse::Param(FCommandLine::Get(),TEXT("JourneyChanges"));
@@ -192,7 +196,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		}
 		return;
 	}
-	auto Shot = [&](const TCHAR* Name)
+	auto Shot = [&](const TCHAR* Name, const TCHAR* DetailMesh = nullptr)
 	{
 		if (Gestures && Step < 4) { return; }
 		FString FrameName(Name);
@@ -201,7 +205,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			if (FrameName.StartsWith(TEXT("Story")) && FrameName != TEXT("StoryStrike.png") &&
 				FrameName != TEXT("StoryCube.png") && FrameName != TEXT("StoryTorch.png") &&
 				FrameName != TEXT("StoryFinish.png") && FrameName != TEXT("StoryEnd.png")) { return; }
-			const TCHAR* Folder = Cabin ? TEXT("CabinReview/") : Mirrors ? TEXT("MirrorReview/") :
+			const TCHAR* Folder = DriverHands ? TEXT("DriverHands/") : Cabin ? TEXT("CabinReview/") : Mirrors ? TEXT("MirrorReview/") :
 				Control ? TEXT("BayControl/") : Bay ? TEXT("BayReview/") : TurnOnly ? TEXT("TurnOnly/") : ApproachReview ? TEXT("ApproachReview/") : TrailReview ? TEXT("TrailReview/") : ChangesOnly ? TEXT("JourneyChanges/") : TEXT("Journey/");
 			FrameName = FString(Folder)+FrameName;
 		}
@@ -229,8 +233,26 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			if (FrameName != TEXT("StoryStrike.png") && FrameName != TEXT("StoryCube.png") && FrameName != TEXT("StoryEnd.png")) { return; }
 			FrameName = TEXT("Interface") + FrameName;
 		}
+		// Crop the native frame around the last completed pose. Moving the
+		// camera to inspect the hand would also move the eye-relative props.
+		FIntRect Crop{};
+		if (DetailMesh && Sedan)
+		{
+			const auto* Mesh = Sedan->Find(DetailMesh);
+			FVector2D Centre;
+			if (Mesh && Mesh->IsVisible() && Pad.ProjectWorldLocationToScreen(Mesh->Bounds.Origin,Centre))
+			{
+				int32 W, H;
+				Pad.GetViewportSize(W,H);
+				const int32 Size = FMath::Min(W,2*H/3);
+				const int32 X = FMath::Clamp(FMath::RoundToInt32(Centre.X)-Size/2,0,W-Size);
+				const int32 Y = FMath::Clamp(FMath::RoundToInt32(Centre.Y)-Size/2,0,H-Size);
+				Crop = FIntRect(X,Y,X+Size,Y+Size);
+			}
+			else { UE_LOG(LogTemp,Warning,TEXT("DriverHands: cannot frame %s for %s"),DetailMesh,Name); }
+		}
 		const FString File = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Screenshots")/FrameName);
-		FScreenshotRequest::RequestScreenshot(File,false,false,false,FIntRect(),true);
+		FScreenshotRequest::RequestScreenshot(File,false,false,false,Crop,true);
 	};
 	auto Place = [&](FVector Point, FVector Offset, double Floor)
 	{
@@ -241,9 +263,9 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		Knight.Head.LastPosition = At;
 		Pad.SetControlRotation((Point-Knight.GetPawnViewLocation()).Rotation());
 	};
-	auto Frame = [&](float Clock,float At,const TCHAR* Name)
+	auto Frame = [&](float Clock,float At,const TCHAR* Name, const TCHAR* DetailMesh = nullptr)
 	{
-		if (Clock >= At && !Frames.Contains(Name)) { Frames.Add(Name); Shot(Name); }
+		if (Clock >= At && !Frames.Contains(Name)) { Frames.Add(Name); Shot(Name,DetailMesh); }
 	};
 	if (Age > (Sedan ? 182.f : Knight.bHearth ? 165.f : 85.f))
 	{
@@ -252,7 +274,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		FPlatformMisc::RequestExit(false);
 		return;
 	}
-	if (Bay && Sedan)
+	if (Bay && Sedan && !(DriverHands && Forest))
 	{
 		const bool Second = Control || Knight.GetWorld()->URL.HasOption(TEXT("ReturnPass"));
 		if (!BayReview) { BayReview = MakeShared<FFellBayReview>(Second); }
@@ -266,6 +288,12 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 				if (Crossed(3.2f)) { Button(EKeys::D,false); Button(EKeys::A,true); }
 				if (Crossed(4.4f)) { Button(EKeys::A,false); }
 				Sedan->ReviewLook(0., Age < 4.6f ? -19. : 0.);
+				if (DriverHands)
+				{
+					Frame(Age,1.9f,TEXT("Wheel.png"));
+					Frame(Age,2.82f,TEXT("RightGrip.png"),TEXT("R_Skin"));
+					Frame(Age,3.96f,TEXT("LeftGrip.png"),TEXT("L_Skin"));
+				}
 				Frame(Age,2.51f,TEXT("TurnRight.png"));
 				Frame(Age,3.65f,TEXT("TurnLeft.png"));
 				Frame(Age,5.28f,TEXT("Mirrors.png"));
@@ -281,7 +309,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 				else { Sedan->ReviewLook(0.); }
 			}
 			if (Age < 6.f) { return; }
-			if (Step == 0) { Sedan->ReviewStation(73.); Next(); }
+			if (Step == 0) { Sedan->ReviewStation(DriverHands ? 90. : 73.); Next(); }
 			const double Time = Sedan->ReviewClock();
 			if (Time < 76.)
 			{
@@ -293,6 +321,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 				const float T = Sedan->AnimationTime();
 				Frame(T,.55f,TEXT("Reach.png"));
 				Frame(T,.94f,TEXT("Grip.png"));
+				if (DriverHands) { Frame(T,1.06f,TEXT("KeyDetail.png"),TEXT("R_Skin")); }
 				Frame(T,1.18f,TEXT("Ignition.png"));
 				Frame(T,1.45f,TEXT("Release.png"));
 				Frame(T,1.70f,TEXT("Return.png"));
@@ -383,7 +412,22 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	if (TrailReview && Storm)
 	{
 		Frame(Age,3.8f,TEXT("Valley.png"));
-		if (Age > 4.6f && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview"))) { FPlatformMisc::RequestExit(false); }
+		if (CheckMix)
+		{
+			// Exercise the real voice cooldown without inflicting damage on the player.
+			for (const float Cue : {5.f,7.f,8.6f})
+			{
+				if (Age-Dt < Cue && Age >= Cue)
+				{
+					if (auto* Voice = Knight.GetWorld()->GetSubsystem<UFellDialogue>())
+					{
+						UE_LOG(LogTemp,Display,TEXT("JourneyMix: hurt cue at %.2f s, busy=%d"),Age,Voice->IsSpeaking());
+						Voice->Damage(Knight);
+					}
+				}
+			}
+		}
+		if (Age > (CheckMix ? 10.6f : 4.6f) && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview"))) { FPlatformMisc::RequestExit(false); }
 		return;
 	}
 	if (TrailReview && Sedan && !Forest)
@@ -493,6 +537,12 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	}
 	if (Forest)
 	{
+		if (DriverHands && BayReview)
+		{
+			BayReview->Finish();
+			BayReview.Reset();
+			Step = 8; // Continue the normal trail immediately after leaving the car.
+		}
 		if (TurnOnly && Step == 8)
 		{
 			// Isolate the final rise for checking the obstructed sight line.
@@ -518,7 +568,12 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			Frame(Wait,.32f,TEXT("ExitReveal.png"));
 			Frame(Wait,.84f,TEXT("Trailhead.png"));
 			if (Wait < 1.) { return; }
-			Pad.SetControlRotation(FRotator(-83.,0.,0.));
+			Pad.SetControlRotation(DriverHands ? FRotator(-88.,Pad.GetControlRotation().Yaw,0.) : FRotator(-83.,0.,0.));
+			if (DriverHands)
+			{
+				Frame(Wait,1.3f,TEXT("LeftRest.png"),TEXT("L_Skin"));
+				Frame(Wait,1.8f,TEXT("RightRest.png"),TEXT("R_Skin"));
+			}
 			Frame(Wait,1.55f,TEXT("Jacket.png"));
 			if (Wait < 2.f) { return; }
 			Step = 22;
@@ -553,7 +608,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			if (Frames.Contains(TEXT("Sedan.png"))) { Step = 3; }
 			return;
 		}
-		if (TrailReview && Here.X >= 5000. && !Frames.Contains(TEXT("BeamCheck")))
+		if (TrailReview && !DriverHands && Here.X >= 5000. && !Frames.Contains(TEXT("BeamCheck")))
 		{
 			// Stop and light the future entrance before the audio trigger.
 			if (!Frames.Contains(TEXT("StopOnTrail"))) { Frames.Add(TEXT("StopOnTrail")); Wait = 0.f; }
@@ -572,7 +627,18 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		{
 			if (Step < UE_ARRAY_COUNT(Route)-1 && Here.X > Route[Step].X-32) { ++Step; }
 			const FVector2D Towards = Route[Step]-Here;
-			const FRotator Look(-3.,FMath::RadiansToDegrees(FMath::Atan2(Towards.Y,Towards.X)),0.);
+			FRotator Look(-3.,FMath::RadiansToDegrees(FMath::Atan2(Towards.Y,Towards.X)),0.);
+			if (DriverHands)
+			{
+				// Opposite steps, with both wrists free, then watch the belt draw.
+				if (Here.X > 320. && Here.X < 740.) { Look.Pitch = -88.; }
+				Frame(Here.X,490.f,TEXT("WalkHands.png"));
+				Frame(Here.X,580.f,TEXT("WalkSwing.png"));
+				const float Crows = Forest->CrowTime();
+				Look.Pitch -= 83.*(FMath::SmoothStep(3.28f,3.76f,Crows)-FMath::SmoothStep(4.05f,4.54f,Crows));
+				Frame(Crows,3.99f,TEXT("Belt.png"));
+				Frame(Crows,6.2f,TEXT("LampDetail.png"),TEXT("SkinFlashlight"));
+			}
 			Pad.SetControlRotation(Look);
 			Knight.Move(FVector2D(1.,0.),false,false);
 		}
@@ -613,9 +679,24 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		Frame(Forest->EncounterTime(),8.7f,TEXT("Visitor.png"));
 		Frame(Forest->EncounterTime(),12.8f,TEXT("Close.png"));
 		Frame(Forest->EncounterTime(),17.35f,TEXT("Offer.png"));
-		Frame(Forest->TakeTime(),.64f,TEXT("Acceptance.png"));
+		if (DriverHands)
+		{
+			// Forest ticks after Review, before this frame is rendered.
+			const float Take = Forest->TakeTime()+Dt;
+			Frame(Take,.40f,TEXT("CubeApproach.png"));
+			Frame(Take,.56f,TEXT("CubeTouch.png"));
+			Frame(Take,.69f,TEXT("CubeGrip.png"));
+			Frame(Take,.86f,TEXT("CubeLift.png"));
+			Frame(Take,1.19f,TEXT("CubeDetail.png"),TEXT("SkinReach"));
+		}
+		else { Frame(Forest->TakeTime(),.64f,TEXT("Acceptance.png")); }
 		Frame(Forest->TakeTime(),1.02f,TEXT("Lift.png"));
 		Frame(Forest->TakeTime(),1.94f,TEXT("ForestPull.png"));
+		if (DriverHands && !CheckMix && Forest->TakeTime() >= 2.25f && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))
+		{
+			FPlatformMisc::RequestExit(false);
+			return;
+		}
 		if (Forest->OffersCube() && Forest->EncounterTime() > 17.95f && !Frames.Contains(TEXT("TakeCube")))
 		{
 			Frames.Add(TEXT("TakeCube"));

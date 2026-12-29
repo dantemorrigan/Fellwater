@@ -787,7 +787,7 @@ The 847 m drive follows the measured arc length of the centreline.
 The speedometer, engine pitch and wheel rotation share one speed curve.
 The driver follows the sweep of the road over 16 m. Both hands and
 the steering wheel move together, with engine vibration applied to
-the chassis. With the local fitted hands, the leather cuffs taper inside
+the chassis. The leather cuffs taper inside
 the gloves. During shutdown, the torso leans toward the dashboard and the
 elbow follows the wrist while the fingers turn the key.
 The lay-by has dark tyre hollows, damp grit and broken
@@ -865,18 +865,20 @@ original short score cues mark the stag, the Hollow, the pull into the
 cube and the release of the gate bar. See the [recording notes](ArtSource/Audio/Journey/SOURCES.md)
 for provenance and mix instructions.
 
-An optional Development-only fitting take under `Saved/ArmFit` replaces
-the driver's hands and flashlight on the artist's machine. It is excluded
-from Git and packaging. Use `-StockHands` for the built-in meshes.
-The local take uses one level of curved subdivision on the hands, with
-a maximum displacement of 0.65 mm. To prepare the optional 4096 px
-textures, run `node Tools/PrepareDriverHands.cjs <Real-ESRGAN-folder>`
-with Sharp available to Node. This requires the local 2048 px arm maps
-and the NCNN Vulkan release of Real-ESRGAN with x4plus weights.
-The colour pass is filtered down from 8192 px. Normals are resampled
-and renormalised, with linear treatment for the packed surface channels.
-The original maps remain the fallback when the complete `4K` set is absent.
-The knight uses the existing separate equipment and animations.
+The modern traveller uses [First Person arms by DJMaesen and Flashlight
+by MAR.COS.](ArtSource/Drive/Hands/SOURCES.md), both under CC BY 4.0.
+The fitted gloves follow the wheel, pinch the ignition key and relax
+with the gait on foot. The right fingers close around the flashlight.
+The left hand reaches over the Hollow's cube, seats its thumb and
+fingers, then turns with the cube as the arm draws back.
+
+Keep `Content/Drive/Sedan.bin` together with `Content/Drive/Hands` when
+staging. The shot, 30 fps animation and 4096 px hand maps load from
+the same content paths in Development and Shipping. Changing the save
+directory cannot select another model. Restore missing files with
+`git lfs pull`. The [driver export](ArtSource/Drive/README.md#driver-export)
+describes the editable source. The knight retains his separate equipment
+and animations.
 
 In Development, `-game -JourneyReview -ExitAfterReview` selects **Start Demo**
 from the title and saves frames in `Saved/Screenshots/Journey`. It drives
@@ -903,6 +905,13 @@ It skips the Hollow, Valley and Moonfall. Screenshots and short raw
 400 × 225 BGRA clips go to `Saved/Screenshots/BayReview`. Add `-BayControl`
 to run only the current parking setup and stop beyond the chapel. That
 short route writes to `Saved/Screenshots/BayControl`.
+
+Use `-game -JourneyReview -CabinReview -TrailReview -ExitAfterReview` to
+inspect the modern hands from the wheel to the cube. Frames and close-ups
+go to `Saved/Screenshots/DriverHands`. Add `-saveddirsuffix=DriverHands`
+for a separate save directory. Adding `-JourneyMix` records the master
+mix, continues to the meadow and exercises the two hurt voice variations
+and cooldown without changing the player's health.
 
 Use `-game -JourneyReview -MirrorReview` for the parking section alone.
 The log includes per-mirror rates and the number of frames that rendered
