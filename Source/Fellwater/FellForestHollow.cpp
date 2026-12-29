@@ -13,7 +13,7 @@
 
 namespace
 {
-	constexpr const TCHAR* HollowMesh = TEXT("/Game/Dale/Hollow/SK_Hollow.SK_Hollow");
+	constexpr const TCHAR* HollowMesh = TEXT("/Game/Dale/Hollow/SK_HollowOffer.SK_HollowOffer");
 	constexpr const TCHAR* HollowIdle = TEXT("/Game/Dale/Hollow/Animations/A_Hollow_Idle.A_Hollow_Idle");
 	constexpr const TCHAR* HollowStalk = TEXT("/Game/Dale/Hollow/Animations/A_Hollow_Stalk.A_Hollow_Stalk");
 }
@@ -125,7 +125,10 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 	const FVector Heading = Travel.SizeSquared2D() > .0001 ? Travel.GetSafeNormal2D() : Forward;
 	const double FacePlayer = FMath::SmoothStep(275.,505.,Distance)*(1.-.86*Weight);
 	const FVector Desired = FMath::Lerp(Heading,(Eye-Feet).GetSafeNormal2D(),FacePlayer);
-	Base = FTransform(FMath::Lerp(Forward,Desired,1.-FMath::Exp(-14.*Dt)).Rotation(),Feet);
+	// Commit to the handoff before the player leans in. Camera movement
+	// must not steer the outstretched arm or lift the supporting palm.
+	const double Tracking = Offer > 0.f ? 0. : 1.-FMath::Exp(-14.*Dt);
+	Base = FTransform(FMath::Lerp(Forward,Desired,Tracking).Rotation(),Feet);
 	const double Phase = FMath::Frac(Cycle());
 	const FAnimExtractContext IdleTime(FMath::Fmod(double(Clock),double(Idle->GetPlayLength())));
 	const FAnimExtractContext StalkTime(Phase*Stalk->GetPlayLength());
@@ -153,15 +156,19 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 	}
 	if (Offer > 0.f)
 	{
-		RaiseHand(Offer,Eye.Z-Base.GetLocation().Z,Take);
+		if (OfferHeight == 0.)
+		{
+			OfferHeight = FMath::Clamp(Eye.Z-Base.GetLocation().Z-45.,103.,137.);
+		}
+		RaiseHand(Offer,Take);
 		for (int32 I : { Arm, Elbow, Hand })
 		{
 			Local[I] = Joints[I].GetRelativeTransform(Joints[Rig.GetParentIndex(I)]);
 		}
 		// The idle and stalk clips both have a closed fist. Uncurl the
 		// two finger segments and spread the thumb ahead of the exchange.
-		const double Spread = FMath::SmoothStep(.08f,.61f,Offer);
-		const double Free = FMath::SmoothStep(.12f,.48f,Take);
+		const double Spread = FMath::SmoothStep(.17f,.60f,Offer);
+		const double Free = FMath::SmoothStep(.025f,.37f,Take-ContactTime);
 		auto Open = [&](int32 Bone, FVector Axis, double Angle)
 		{
 			const FQuat Turn(Axis,FMath::DegreesToRadians(Angle));
@@ -169,8 +176,8 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 			Local[Bone].SetRotation(FQuat::Slerp(Local[Bone].GetRotation(),Turn*Rest,Spread));
 		};
 		Open(Knuckle,KnuckleAxis,8.+8.*Free);
-		Open(Tips,TipsAxis,86.+10.*Free);
-		Open(Thumb,ThumbAxis,-8.-24.*Free);
+		Open(Tips,TipsAxis,80.+10.*Free);
+		Open(Thumb,ThumbAxis,-13.-19.*Free);
 	}
 	Body->RefreshBoneTransforms();
 	if (!bReported && Distance > 0. && Offer <= 0.f)
@@ -299,29 +306,24 @@ void FFellForestHollow::BendLimb(int32 Start, int32 Mid, int32 End, FVector Targ
 	Joints[End].SetLocation(Tip);
 }
 
-void FFellForestHollow::RaiseHand(double Lift, double EyeHeight, float Take)
+void FFellForestHollow::RaiseHand(double Lift, float Take)
 {
 	// Leave three supports on the ground. The free knuckle lifts first,
 	// then the wrist turns over and extends towards the player's hand.
 	const FVector Shoulder = Joints[Arm].GetLocation();
 	const FVector Upper = Joints[Elbow].GetLocation()-Shoulder;
 	const FVector Start = Joints[Hand].GetLocation();
-	const double Reach = FMath::SmoothStep(.22,1.,Lift);
-	const double Height = FMath::Clamp(EyeHeight-45.,103.,137.);
-	const FVector Gather = FMath::Lerp(Start,FVector(65.,54.,Height),FMath::SmoothStep(0.,.78,Lift));
-	// Slide clear of the player's fingers across the underside of the
-	// cube. Lower the wrist only after the player supports its weight.
-	const double Release = FMath::SmoothStep(.7f,1.16f,Take);
-	const FVector Gift = FVector(111.-13.*Release,18.,Height-8.*Release) - ExchangeSlide(Take);
+	const double Reach = FMath::SmoothStep(.40,1.,Lift);
+	const FVector Gather = FMath::Lerp(Start,FVector(65.,54.,OfferHeight),FMath::SmoothStep(0.,.60,Lift));
+	// Unload vertically as the cube lifts. The elbow draws back only once
+	// the fingertips have clearance, without sliding under the player's hand.
+	const float SinceContact = Take-ContactTime;
+	const double Lower = FMath::SmoothStep(0.f,.29f,SinceContact);
+	const double Retract = FMath::SmoothStep(.13f,.76f,SinceContact);
+	const FVector Gift(111.-23.*Retract,18.,OfferHeight-6.*Lower-5.*Retract);
 	const FVector Pole = FMath::Lerp(Upper.GetSafeNormal(),FVector(-.38,.88,-.97),FMath::SmoothStep(0.,.55,Lift));
 	BendLimb(Arm,Elbow,Hand,FMath::Lerp(Gather,Gift,Reach),Pole);
-	Joints[Hand].SetRotation(FQuat::Slerp(Joints[Hand].GetRotation(),OpenHand,FMath::SmoothStep(.03,.63,Lift)));
-}
-
-FVector FFellForestHollow::ExchangeSlide(float Take)
-{
-	// Move perpendicular to the extended fingers, clearing the thumb.
-	return FVector(.73135,.682,0.)*(23.*FMath::SmoothStep(.44f,.66f,Take));
+	Joints[Hand].SetRotation(FQuat::Slerp(Joints[Hand].GetRotation(),OpenHand,FMath::SmoothStep(.10,.59,Lift)));
 }
 
 FVector FFellForestHollow::OnPalm() const

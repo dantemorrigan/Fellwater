@@ -680,7 +680,11 @@ Changing viewpoints starts a new path.
 ## Dialogue and subtitles
 
 The 0.9.0 source includes twelve recorded English lines, two uncaptioned
-hurt reactions and timed subtitles. At the title or in pause,
+hurt reactions and timed subtitles. An opponent's damaging hit has a
+40% chance of a reaction when the voice is free and the three-second
+cooldown has elapsed. The two takes alternate on playback.
+
+At the title or in pause,
 open **Settings → Audio → Subtitles**. Click the row or an arrow, or use
 the D-pad and A. The default is **On**. Changing the switch writes only
 `Subtitles=1` or `Subtitles=0` to `[Fellwater.Menu]` immediately. Speech
@@ -775,7 +779,7 @@ six `Subtitle*.png` captures under `Saved/Screenshots` and exits. The
 missing recording warning is expected. This route passed at 1600 × 900
 with the UE 5.9 Windows editor running in game mode.
 
-To capture the full route, use `-JourneyReview -JourneyMix -ExitAfterReview`
+To sample the story mix through the gate checkpoint, use `-JourneyReview -JourneyMix -ExitAfterReview`
 with `-saveddirsuffix=JourneyMix01` in a windowed Development game.
 The review changes three volume sliders, cancels with Back and selects
 Start Demo. Check `Saved_JourneyMix01/Profiling` for up to 75 seconds of
@@ -792,7 +796,9 @@ contact patches on the road's collision mesh. The longitudinal path and
 stop are assisted. Springs drive lateral motion, pitch, roll and heave.
 The 847 m drive follows the measured arc length of the centreline.
 The speedometer, engine pitch and wheel rotation share one speed curve.
-The driver follows the sweep of the road over 16 m. Both hands and
+The driver follows the sweep of the road over 16 m. A/D and the left stick
+share a damped input with separate limits for steering and centring.
+The assisted line allows 46 cm of correction either way. Both hands and
 the steering wheel move together, with engine vibration applied to
 the chassis. The leather cuffs taper inside
 the gloves. During shutdown, the torso leans toward the dashboard and the
@@ -852,9 +858,12 @@ the Green Forest performance.
 
 The [Blender scene and export notes](ArtSource/Drive/README.md) cover
 the vehicle, opening door, hand positions and camera tracks. In game,
-the sedan uses subdued paint swatches, a 4K wear mask and roughness
-variation across the enamel and trim. The closed door shares the body's
-projection so the dust follows the wheel arches. The driver
+the sedan uses matte orange and cream enamel lit by the scene. The door
+and shell share panel coordinates in UV3. The 4K wear mask breaks up
+road film, exposed primer and local oxidation on arch lips, door seams
+and sills. Rebuild only the finish with the Unreal Python script
+`Tools/green_forest.py` and the `-SaloonFinish` switch. Add `-ForestManifest` to build the
+forest cube material in the same editor session. The driver
 on foot uses [a separate walking rig](ArtSource/Walker/README.md). See the
 [crow source](ArtSource/Forest/README.md), [audio credits](ArtSource/Audio/Journey/SOURCES.md)
 and [gate export](ArtSource/Epilogue/export_gate.py). Keep the cooked
@@ -876,8 +885,11 @@ The modern traveller uses [First Person arms by DJMaesen and Flashlight
 by MAR.COS.](ArtSource/Drive/Hands/SOURCES.md), both under CC BY 4.0.
 The fitted gloves follow the wheel, pinch the ignition key and relax
 with the gait on foot. The right fingers close around the flashlight.
-The left hand reaches over the Hollow's cube, seats its thumb and
-fingers, then turns with the cube as the arm draws back.
+The Hollow opens its palm and extends the arm over 5.65 seconds. Sparks
+converge as a cold rim reveals the faces of a full-sized cube. The Hollow
+waits for input. The traveller hesitates over the cube, closes the left
+hand about 5.7 seconds after input and holds it there for another 0.58 s
+before lifting. The light, fingers and lift share one animation clock.
 
 Keep `Content/Drive/Sedan.bin` together with `Content/Drive/Hands` when
 staging. The shot, 30 fps animation and 4096 px hand maps load from
@@ -890,8 +902,10 @@ and animations.
 In Development, `-game -JourneyReview -ExitAfterReview` selects **Start Demo**
 from the title and saves frames in `Saved/Screenshots/Journey`. It drives
 and walks the new chapters using scripted input. It also positions the
-knight near the crater and chapel props and aligns both stars. Check the
-log for any recovery moves before judging route coverage.
+knight near the crater and chapel props and aligns both stars. On entering
+Hearth Vale the review starts at the Blackspire gate checkpoint and
+pushes the doors. The village and climb remain playable in normal games.
+This check does not measure coverage of that walk.
 Add `-JourneyChanges` to that review to check the drive, handoff and
 Valley arrival, then skip directly to the Blackspire approach. This
 development shortcut saves to `Saved/Screenshots/JourneyChanges` and
@@ -906,19 +920,25 @@ For the parking and gate check, use `-game -JourneyReview -BayReview
 the last part of the drive twice in one session. The first visit uses the
 previous mirror policy. The second uses the current one. Both use the
 same driver and road. The log separates braking, pull-off, idle, ignition,
-exit and rear views. The review then goes directly to Hearth, climbs the
-road past Vespers, pushes the doors and returns to the menu to quit.
+exit and rear views. The review then goes directly to the gate checkpoint,
+pushes the doors and returns to the menu to quit.
 It skips the Hollow, Valley and Moonfall. Screenshots and short raw
 400 × 225 BGRA clips go to `Saved/Screenshots/BayReview`. Add `-BayControl`
-to run only the current parking setup and stop beyond the chapel. That
-short route writes to `Saved/Screenshots/BayControl`.
+to sample only the current parking setup before the same gate check.
+That route writes to `Saved/Screenshots/BayControl`.
 
 Use `-game -JourneyReview -CabinReview -TrailReview -ExitAfterReview` to
 inspect the modern hands from the wheel to the cube. Frames and close-ups
 go to `Saved/Screenshots/DriverHands`. Add `-saveddirsuffix=DriverHands`
 for a separate save directory. Adding `-JourneyMix` records the master
-mix, continues to the meadow and exercises the two hurt voice variations
-and cooldown without changing the player's health.
+mix and continues to the meadow. No damage voices are injected on waking.
+
+Use `-game -JourneyReview -ExchangeReview -ExitAfterReview` to sample A/D,
+a simulated left stick, braking, both sides of the handoff and the first
+10.6 seconds in the meadow. Add `-TurnOnly` to skip to the parked car,
+inspect the flank and rear wheel arch, then go directly to the last bend
+and stop after the lift. Frames go to `Saved/Screenshots/ExchangeReview`
+or `Saved/Screenshots/PalmReview` respectively.
 
 Use `-game -JourneyReview -MirrorReview` for the parking section alone.
 The log includes per-mirror rates and the number of frames that rendered
@@ -1598,6 +1618,13 @@ from the project root. Append `-- --clips-only` to skip the texture bake.
 For the first import, `Tools/hollow.py` uses the legacy FBX factory
 with `Interchange.FeatureFlags.Import.FBX=False`. Use **Reimport** on
 existing assets after edits. Check timing markers if a clip changes length.
+
+For Green Forest, run [hollow_palm.py](Tools/hollow_palm.py) in Blender
+5.3 on the original Hollow scene to export `SK_HollowOffer.fbx`. It
+replaces the distal part of the right hand in memory with four separate
+clawed fingers. Use `Tools/hollow.py -ForestHand` in the Unreal editor
+for the first import. This mesh shares the original skeleton, clips
+and materials. Other encounters still use `SK_Hollow`.
 
 ### Valley and character source
 

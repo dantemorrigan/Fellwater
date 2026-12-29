@@ -37,20 +37,21 @@ def save():
     ue.log('Storm saved '+mat.get_path_name())
 
 
-def custom(code, pins, result):
+def custom(code, pins, result, x=-620, y=160):
     inputs = []
     for key in pins:
         pin = ue.CustomInput()
         pin.set_editor_property('input_name', key)
         inputs.append(pin)
-    expression = node('Custom', -620, 160, inputs=inputs, code=code, output_type=result)
+    expression = node('Custom', x, y, inputs=inputs, code=code, output_type=result)
     for key, src in pins.items():
         if not graph.connect_material_expressions(src, '', expression, key):
             raise RuntimeError(key)
     return expression
 
 
-if '-RipplesOnly' in ue.SystemLibrary.get_command_line() or '-CubeOnly' not in ue.SystemLibrary.get_command_line():
+manifest = '-ForestManifest' in ue.SystemLibrary.get_command_line()
+if not manifest and ('-RipplesOnly' in ue.SystemLibrary.get_command_line() or '-CubeOnly' not in ue.SystemLibrary.get_command_line()):
     mat = create('M_DropWave')
     mat.set_editor_properties(dict(blend_mode=ue.BlendMode.BLEND_TRANSLUCENT,
                                    shading_model=ue.MaterialShadingModel.MSM_UNLIT))
@@ -94,7 +95,7 @@ return float4(tint,.78*Amplitude*coverage*(.062/width));
     save()
 
 if '-RipplesOnly' not in ue.SystemLibrary.get_command_line():
-    mat = create('M_Obsidian')
+    mat = create('M_ForestObsidian' if manifest else 'M_Obsidian')
     finish(node('Constant3Vector', -310,-360,constant=ue.LinearColor(.024,.026,.031,1)), prop.MP_BASE_COLOR)
     finish(node('Constant',-310,-230,r=.97), prop.MP_METALLIC)
     finish(node('Constant',-310,-90,r=.036), prop.MP_ROUGHNESS)
@@ -163,9 +164,35 @@ if '-RipplesOnly' not in ue.SystemLibrary.get_command_line():
             'AxisY':node('VectorParameter',-1090,430,parameter_name='AxisY'),
             'Burn':node('ScalarParameter',-1090,680,parameter_name='Burn',default_value=-1.),
             'Lift':node('ScalarParameter',-1090,840,parameter_name='Lift',default_value=0.)}
+    if manifest:
+        # Only the prologue uses a masked surface. The fixed 10 cm shell
+        # condenses from the palm, with a cold rim at the active front.
+        mat.set_editor_property('blend_mode',ue.BlendMode.BLEND_MASKED)
+        edge = custom(NOISE + """
+        if (Condense >= 1.) return 1.;
+        float3 p = (SurfaceWS - CentreWS) * .2;
+        float2 plane = p.xy + float2(.61,.93)*p.z;
+        float billow = turb.curl(plane*2.3 + float2(.4,-.6)*Condense);
+        float fragments = turb.field(plane*13. + billow*1.6);
+        float front = 3.6*Condense-1.8 - p.z + .89*(billow-.5) + .45*(fragments-.5);
+        return saturate(.5 + .33*front);
+        """,dict(SurfaceWS=node('WorldPosition',-1850,930),
+                 CentreWS=node('ObjectPositionWS',-1850,1110),
+                 Condense=node('ScalarParameter',-1850,1270,parameter_name='Condense',default_value=1.)),
+                      out.CMOT_FLOAT1, -1440, 1040)
+        mat.set_editor_property('opacity_mask_clip_value',.5)
+        finish(edge,prop.MP_OPACITY_MASK)
+        pins['Crust'] = edge
+        cosmos = cosmos.replace('return sky;', """
+        float frost = 1.-smoothstep(.5,.58,Crust);
+        float3 voidColour = float3(.003,.005,.012)*(1.+dust);
+        float3 glint = float3(.23,.59,1.3)*(.27+1.45*dust)*frost;
+        return lerp(voidColour,sky,smoothstep(.59,.91,Crust))+glint;
+        """)
     finish(custom(cosmos,pins,out.CMOT_FLOAT3),prop.MP_EMISSIVE_COLOR)
     save()
 
+if not manifest and '-RipplesOnly' not in ue.SystemLibrary.get_command_line():
     mat = create('M_StarDust')
     mat.set_editor_properties(dict(blend_mode=ue.BlendMode.BLEND_ADDITIVE, two_sided=True,
                                    shading_model=ue.MaterialShadingModel.MSM_UNLIT))

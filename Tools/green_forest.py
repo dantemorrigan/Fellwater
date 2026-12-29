@@ -134,6 +134,35 @@ float splash = saturate(Panel.x*(.19+.66*grit+.29*fleck));
 float rub = saturate(Panel.y*(.16+1.27*Marks.r+.46*grit));
 return float3(splash, rub, saturate(Grain.r*.72+Marks.r*.43)*rub);
 """,dict(Marks=finish_mask,Grain=grain,Panel=spray),-1370,-1380)
+    # UV3 is zero on trim, glass, the upholstery and the instruments.
+    # On the shell it gives the continuous X/Z of the closed door in cm.
+    sheet = node(mat,'TextureCoordinate',-1870,-1770,coordinate_index=3)
+    # A longer sample of the same packed steel grain keeps the islands of
+    # exposed primer readable beyond the first couple of mip levels.
+    blotch_uv = node(mat,'TextureCoordinate',-2260,-2010,coordinate_index=1,u_tiling=.078,v_tiling=.078)
+    blotch = sample(mat,packed,blotch_uv,-1900,-2010)
+    damage = custom(mat,'Sill seams, worn arch lips and exposed primer',"""
+float paint = step(.99,Sheet.y);
+float x = Sheet.x*256.;
+float z = (Sheet.y-1.)*256.;
+float d = abs(abs(x)-132.);
+float crown = lerp(67.,69.,step(0.,x));
+float wheel = length(float2(d,(z-31.)*39./(crown-31.)));
+float lip = abs(wheel-39.) + max(0.,26.-z);
+float door = min(abs(x+23.),min(abs(x-72.),abs(x+111.)));
+float crust = (Blotch.g-.465)*8. + (Blotch.b-.66)*1.3 + (Marks.g-.46)*4.;
+float pits = (Grain.b-.66)*1.9 + (Marks.b-.66)*1.3 + .55*crust;
+float arch = (1.-smoothstep(2.,10.,lip+3.*crust))*step(24.,z);
+float sill = 1.-smoothstep(25.,40.,z+crust*5.);
+float seam = (1.-smoothstep(.7,4.1,door+crust*1.9))*(1.-smoothstep(40.,81.,z));
+float edge = max(seam,max(sill,arch))*saturate(Panel.y*1.25);
+float flake = smoothstep(-.17,.25,pits + .38*crust + .24*Blotch.r);
+float rust = smoothstep(.12,.65,edge*(.21+flake));
+float primer = smoothstep(.41,.62,edge+.5*pits)*(1.-rust)*saturate(edge*2.);
+float chips = max(primer,.57*smoothstep(.068,.18,Marks.r+.58*Grain.r)*(.1+.79*edge+.20*Panel.x));
+float film = saturate(.05+.65*Panel.x+.09*edge+.18*crust);
+return paint*float3(rust,chips,film);
+""",dict(Sheet=sheet,Panel=spray,Grain=grain,Marks=finish_mask,Blotch=blotch),-1310,-1760)
     pigment = node(mat,'VertexColor',-1940,80)
     finish = node(mat,'TextureCoordinate',-1940,310)
     face = node(mat,'ReflectionVectorWS',-1830,760)
@@ -147,38 +176,57 @@ aged *= (1.+vinyl*.43*(Grain.b-.66))*(1.+.23*(Marks.g-.47));
 float3 scuff = lerp(float3(.25,.21,.17),float3(.46,.47,.43),Finish.y);
 aged = lerp(aged,scuff,saturate(.52*Dirt.z+.12*Grain.r*vinyl));
 float3 dust = float3(.088,.063,.041)*(.58+.86*Grain.g);
-return lerp(aged,dust,.48*Dirt.x);
-""",dict(Ink=pigment,Grain=grain,Marks=finish_mask,Dirt=dirt,Finish=finish),-790,-810)
+float3 original = lerp(aged,dust,.48*Dirt.x);
+float3 oxide = lerp(float3(.013,.004,.002),float3(.205,.057,.009),smoothstep(.42,.56,Marks.g+.45*Marks.r));
+float3 enamel = base*(.95+.34*(Marks.g-.46)+.072*(Grain.b-.67));
+enamel = lerp(enamel,float3(.26,.224,.163),Wear.g);
+enamel = lerp(enamel,oxide,Wear.r);
+float3 mud = float3(.056,.046,.031)*(.55+.75*Grain.g+.47*Marks.r);
+enamel = lerp(enamel,mud,saturate(Wear.b*(.43+.34*smoothstep(.39,.55,Grain.g))*(1.-.73*max(Wear.r,Wear.g))));
+return lerp(original,enamel,step(.99,Sheet.y));
+""",dict(Ink=pigment,Grain=grain,Marks=finish_mask,Dirt=dirt,Finish=finish,
+         Wear=damage,Sheet=sheet),-790,-810)
     rough = custom(mat,'Pitted chrome, road film and hairline cuts',"""
 float vinyl = smoothstep(.32,.54,Finish.x);
 float pores = (Grain.b-.66)*lerp(.066,.36,vinyl);
 float metal = (Marks.g-.47)*(.15+.33*Finish.y);
 float patina = pores+metal+Grain.r*.12+Dirt.x*.28+Dirt.z*.38;
-return clamp(Finish.x+patina,.10,.94);
-""",dict(Grain=grain,Marks=finish_mask,Dirt=dirt,Finish=finish),-690,-250,True)
+float enamel = .53 + .34*(Marks.g-.46) + .096*(Grain.b-.67) + .18*Wear.b;
+enamel = lerp(enamel,.66,Wear.g);
+enamel = lerp(enamel,.86,Wear.r);
+return clamp(lerp(Finish.x+patina,enamel,step(.99,Sheet.y)),.10,.94);
+""",dict(Grain=grain,Marks=finish_mask,Dirt=dirt,Finish=finish,Wear=damage,Sheet=sheet),-690,-250,True)
     leather = sample(mat,u.load_asset('/Game/Dale/Knight/Leather_Normal'),uv,-1790,-220,True)
     pores = custom(mat,'Grain pressed into the upholstery',"""
 float depth = lerp(.035,.42,smoothstep(.36,.58,Finish.x));
-return normalize(float3(Hide.xy*depth,1.));
-""",dict(Hide=leather,Finish=finish),-720,-530)
-    polished = custom(mat,'Lacquer mask','return (1.-smoothstep(.28,.46,Finish.x))*(1.-Finish.y)*.72;',
-                      dict(Finish=finish),-810,60,True)
-    metal = custom(mat,'Metal finish','return saturate(Finish.y);',dict(Finish=finish),-910,-180,True)
+float relief = .045+.24*Wear.r+.12*Wear.g+.10*Wear.b;
+return normalize(float3(Hide.xy*lerp(depth,relief,step(.99,Sheet.y)),1.));
+""",dict(Hide=leather,Finish=finish,Wear=damage,Sheet=sheet),-720,-530)
+    polished = custom(mat,'Lacquer mask',"""
+float trim = (1.-smoothstep(.28,.46,Finish.x))*(1.-Finish.y)*.72;
+float wax = .06*(1.-saturate(Wear.r+Wear.g+Wear.b));
+return lerp(trim,wax,step(.99,Sheet.y));
+""",dict(Finish=finish,Sheet=sheet,Wear=damage),-810,60,True)
+    coat_roughness = custom(mat,'Oxidised lacquer','return lerp(.158,.48,step(.99,Sheet.y));',
+                            dict(Sheet=sheet),-515,240,True)
+    metal = custom(mat,'Metal finish',"""
+return lerp(saturate(Finish.y),.42*Wear.g*(1.-Wear.r),step(.99,Sheet.y));
+""",dict(Finish=finish,Wear=damage,Sheet=sheet),-910,-180,True)
     shine = custom(mat,'Rain sky on curved trim and warm dials',"""
 float3 ray = normalize(Direction);
 float2 coord = float2(.26+atan2(ray.y,ray.x)*.159155,.498-asin(clamp(ray.z,-.999,.999))*.31831);
 float cloud = Texture2DSampleLevel(Dome,DomeSampler,coord,4.).r;
 float3 horizon = lerp(float3(.045,.066,.049),float3(.59,.75,.82),smoothstep(-.04,.22,ray.z));
 float reflection = .024+.29*saturate(cloud);
-return Colour*Lamp + horizon*reflection*(.58*Finish.y+.065*Coat);
+return Colour*Lamp + horizon*reflection*(.58*Finish.y+.065*Coat)*(1.-step(.99,Sheet.y));
 """,dict(Colour=dye,Lamp=node(mat,'ScalarParameter',-1270,520,parameter_name='Backlight',default_value=0.),
-         Finish=finish,Coat=polished,Direction=face,Dome=dome),-760,545)
+         Finish=finish,Coat=polished,Direction=face,Dome=dome,Sheet=sheet),-760,545)
     # The custom data inputs of the UE clear coat shading model.
     pins = {k.replace('_',''):getattr(props,k) for k in dir(props) if k.startswith('MP_CUSTOM_DATA')}
     outputs = {props.MP_BASE_COLOR:dye,props.MP_ROUGHNESS:rough,props.MP_METALLIC:metal,props.MP_EMISSIVE_COLOR:shine,props.MP_NORMAL:pores}
     if 'MPCUSTOMDATA0' in pins:
         outputs[pins['MPCUSTOMDATA0']] = polished
-        outputs[pins['MPCUSTOMDATA1']] = node(mat,'Constant',-390,210,r=.158)
+        outputs[pins['MPCUSTOMDATA1']] = coat_roughness
     save(mat,outputs)
 
 def verge(mat,tint,relief,sheen,road):
@@ -724,6 +772,11 @@ if __name__ == '__main__':
         roadside_details()
         dale.save()
         road_preview()
+    elif '-SaloonFinish' in u.SystemLibrary.get_command_line():
+        upholstery()
+        u.log('SALOON FINISH SAVED')
+        if '-ForestManifest' in u.SystemLibrary.get_command_line():
+            import storm
     elif '-SaloonMaterials' in u.SystemLibrary.get_command_line():
         coachwork()
         u.log('SALOON MATERIALS SAVED')

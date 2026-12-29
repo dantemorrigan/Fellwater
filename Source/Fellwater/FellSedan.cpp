@@ -262,9 +262,10 @@ bool FFellSedan::LoadCar()
 
 					// Match the enamel swatches, leaving lenses, dials and plates intact.
 					const bool Nickel = (Tyre || (Trim && (FMath::Abs(P.X)>178. || FMath::Abs(P.Y)>76. || P.Z>131.))) && Point.UV0.Y>.70;
-					if (Point.Color == FColor(216,94,25)) { Point.Color = FColor(203,94,36); }
-					else if (Point.Color == FColor(249,113,38)) { Point.Color = FColor(231,111,49); }
-					else if (Point.Color == FColor(250,233,201)) { Point.Color = FColor(235,220,194); }
+					const bool EnamelPanel = Name == TEXT("Body") || Name == TEXT("Door");
+					if (Point.Color == FColor(216,94,25)) { Point.Color = EnamelPanel ? FColor(151,79,43) : FColor(203,94,36); }
+					else if (Point.Color == FColor(249,113,38)) { Point.Color = EnamelPanel ? FColor(166,87,46) : FColor(231,111,49); }
+					else if (Point.Color == FColor(250,233,201)) { Point.Color = EnamelPanel ? FColor(175,159,132) : FColor(235,220,194); }
 					else if (!Nickel) { continue; }
 
 					// M_Saloon adds the fine scratches from T_SaloonWear. Vary their
@@ -274,6 +275,13 @@ bool FFellSedan::LoadCar()
 					const double Dust = Tyre ? .78 : .035+Sill*(.70+.18*Patch+.17*Wake);
 					Point.UV2 = FVector2D(FMath::Min(1.,Dust),.58+.38*Patch+.22*Dust);
 					Point.UV0.X += (Nickel ? .008 : .017)+.033*Patch+.034*Dust;
+					if (EnamelPanel && !Nickel)
+					{
+						// Panel coordinates in the closed car. The shader can locate a
+						// narrow chip even inside a single door-sized triangle.
+						Point.UV3 = FVector2D(P.X/256.,1.+P.Z/256.);
+						Point.UV2.Y = FMath::SmoothStep(70.,84.,FMath::Abs(P.Y));
+					}
 				}
 			}
 			if (Text.StartsWith(TEXT("Mirror")))
@@ -629,10 +637,11 @@ void FFellSedan::OnFoot(float Dt,float LightPower)
 	}
 }
 
-void FFellSedan::FSpring::Follow(double Target, double Frequency, double Damping, double Dt)
+void FFellSedan::FSpring::Follow(double Target, double Frequency, double Damping, double Dt, double MaxRate)
 {
 	const double Omega = 2.*UE_DOUBLE_PI*Frequency;
 	Velocity += (Omega*Omega*(Target-Position)-2.*Omega*Damping*Velocity)*Dt;
+	Velocity = FMath::Clamp(Velocity,-MaxRate,MaxRate);
 	Position += Velocity*Dt;
 }
 
@@ -665,6 +674,7 @@ void FFellSedan::ReviewStation(double Time)
 	Distance = StationAt(StartArc+Travelled);
 	Speed = Drive::Pace(Clock,Passing);
 	Lane = {Time >= Drive::Trip ? Drive::Park : 182.,0.};
+	Correction = {};
 	Heave = {RoadPoint(Distance,Lane.Position).Z,0.};
 	UE_LOG(LogTemp,Display,TEXT("Highway: review station %.2fs, %.1fm"),Clock,Travelled*.01);
 }
@@ -683,7 +693,10 @@ void FFellSedan::Advance(double Dt,double Steer)
 	Distance = StationAt(StartArc+Travelled);
 	Speed = Pace(Clock,Passing)*Rate;
 	const double PullOver = FMath::SmoothStep(Length-6800.,Length-330.,Distance);
-	const double Target = FMath::Lerp(182.+68.*Steer,Park,PullOver);
+	// A key press and a stick deflection feed the same rate-limited input.
+	// Apply it before computing lateral acceleration and body roll.
+	Correction.Follow(Steer,1.08,1.,Dt,FMath::Abs(Steer) > .01 ? 1.85 : 1.55);
+	const double Target = FMath::Lerp(182.+46.*Correction.Position,Park,PullOver);
 	const double LastLateral = Lane.Velocity;
 	Lane.Follow(Target,.57,1.,Dt);
 	const FVector Center = RoadPoint(Distance,Lane.Position);
@@ -705,7 +718,7 @@ void FFellSedan::Advance(double Dt,double Steer)
 	const double SteeringAccel = Speed*Speed*Sweep.Dot(Right)/(Span*Span)+LaneAccel;
 	const double K = FMath::Max(230.,Speed);
 	const double Lock = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan(2.*Axle*SteeringAccel/(K*K))),-3.7,3.7);
-	Helm.Follow(Lock,1.7,1.,Dt);
+	Helm.Follow(Lock,1.14,1.,Dt,3.2);
 	WheelAngle += FMath::RadiansToDegrees((Travelled-Previous)/Radius);
 	// Four tyre contact heights drive the sprung body independently of wheel spin.
 	for (int32 I=0; I<4; ++I)
@@ -748,7 +761,7 @@ void FFellSedan::Present()
 	using namespace Drive;
 	const FVector Center(24.,-36.,86.);
 	// An 11:1 ratio near centre eases to rest at the authored grip limits.
-	const double Limit = 22.;
+	const double Limit = 14.;
 	// Settle the wheel before the right hand moves onto the fixed ignition.
 	const double Lock = FMath::Clamp(-11.*Helm.Position/Limit,-UE_DOUBLE_HALF_PI,UE_DOUBLE_HALF_PI);
 	const double RimAngle = Limit*FMath::Sin(Lock)*(1.-FMath::SmoothStep(.12f,.44f,ExitTime));
@@ -909,6 +922,16 @@ bool FFellSedan::Tick(APlayerController& Pad,float Dt,FText& Hint)
 	const bool CanBrake = Clock >= 70. && Clock < 89.;
 	const float Pressure = CanBrake ? (BrakeKey ? 1.f : Trigger) : 0.f;
 	const double Steering = FMath::Clamp(double(Keys+Stick),-1.,1.);
+#if !UE_BUILD_SHIPPING
+	if (Clock < 8.f && FParse::Param(FCommandLine::Get(),TEXT("ExchangeReview")))
+	{
+		if (FMath::FloorToInt(Clock*5.) != FMath::FloorToInt((Clock+Dt)*5.))
+		{
+			UE_LOG(LogTemp,Display,TEXT("Steering: %.2fs raw %.2f filtered %.2f lock %.2f lane %.1f roll %.2f"),
+				Clock,Steering,Correction.Position,Helm.Position,Lane.Position,Roll.Position);
+		}
+	}
+#endif
 	const double Before = Clock;
 	const double LastDistance = Distance;
 	const double RightTrack = Lane.Position+Drive::Track;

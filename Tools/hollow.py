@@ -113,5 +113,40 @@ def build():
     u.log('HOLLOW IMPORT COMPLETE')
 
 
+def import_offer():
+    """Keep the encounter hand on the shared 28-bone animation skeleton."""
+    world = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
+    u.SystemLibrary.execute_console_command(world, 'Interchange.FeatureFlags.Import.FBX 0')
+    destination()
+    original = existing('SK_Hollow')
+    skeleton = original.get_editor_property('skeleton')
+    options = knight['fbx_options'](True)
+    options.skeleton = skeleton
+    mesh = existing('SK_HollowOffer')
+    if not mesh:
+        mesh = import_file(source / 'SK_HollowOffer.fbx', u.SkeletalMesh, options)
+
+    def joint_names(asset):
+        component = u.SkeletalMeshComponent()
+        component.set_skeletal_mesh_asset(asset)
+        return [str(component.get_bone_name(i)) for i in range(component.get_num_bones())]
+
+    joints = joint_names(mesh)
+    if mesh.get_editor_property('skeleton') != skeleton or len(joints) != 28 or joints != joint_names(original):
+        raise RuntimeError('Incompatible forest hand skeleton')
+    materials = {str(s.material_slot_name): s.material_interface for s in original.get_editor_property('materials')}
+    slots = [s.copy() for s in mesh.get_editor_property('materials')]
+    if len(slots) != 3:
+        raise RuntimeError('Unexpected forest hand material layout')
+    for slot in slots:
+        slot.set_editor_property('material_interface', materials[str(slot.material_slot_name)])
+    mesh.set_editor_property('materials', slots)
+    save(mesh)
+    u.log(f'HOLLOW OFFER SAVED {len(joints)} matching bones, {len(slots)} materials')
+
+
 if __name__ == '__main__':
-    build()
+    if '-ForestHand' in u.SystemLibrary.get_command_line():
+        import_offer()
+    else:
+        build()

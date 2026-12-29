@@ -13,7 +13,7 @@ class FFellWalkerBody
 public:
 	FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car);
 	void Drive(const FTransform& Chassis, float Frame);
-	void Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube);
+	void Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube, float Lean = 0.f);
 	void FitSleeves();
 	const FTransform& Holster() const { return Socket; }
 
@@ -45,6 +45,7 @@ private:
 	void Link(int32 Joint, const FVector& From, const FVector& To);
 	void AimArm(int32 Shoulder, FVector Wrist);
 	void ReachKey(const FTransform& Chassis, const FVector& Wrist, const FVector& ToElbow, double Weight);
+	void LeanForCube(float Weight);
 	void StepInPlace(const FTransform& Frame, int32 Landed);
 	void UpdateSleeves(bool Visible);
 	float Skin(UProceduralMeshComponent& Mesh, int32 Section);

@@ -119,6 +119,10 @@ from the meadow to the encounter in Moonfall.
   The rear view averaged 40.77 to 9.47 ms of GPU work, with 229 and 85
   secondary captures respectively. Neither sample reported runtime PSO
   creation or pending resource requests. Generated presents are excluded.
+- [x] Start Hearth reviews at the Blackspire gate checkpoint. The normal
+  player still explores the village and walks the hill.
+- [ ] On the next gate check, confirm grounded arrival, both palms on
+  the doors and the final cut. The latest forest checks stop earlier.
 - [x] In the first run the automated ascent reached Blackspire in 117.72 s.
   The back-buffer probe found the heading and background on 1,317 sampled
   loading frames and no isolated brightness spikes on 2,968 sampled upper
@@ -201,12 +205,28 @@ from the meadow to the encounter in Moonfall.
   at rest and in stride, the flashlight draw and the Hollow handoff.
   The same session reached the meadow. The score log showed the title
   fade before the radio and no music cue from ignition off to the field.
-  Both hurt takes were present in the recorded mix at 5.01 and 8.62 s.
-  The 7.01 s request met a busy voice, so the timer alone was not tested.
-- [ ] Verify the same assets in the next cooked Win64 build. Retain the
-  approved poses. The handoff is dark and triangles under the palm cut
-  across the edges of a 10 cm test cube by up to 12 mm. Review the
-  visible contact before any further adjustment.
+  An earlier voice test injected hurt takes at 5.01 and 8.62 s.
+- [x] Remove the test calls on waking. Keep the voice clear for dialogue,
+  alternate the two hurt takes and roll a 40% chance on eligible hits.
+  No hurt event appeared during the 10.6 s meadow check in `ExchangeReview`.
+- [x] Dampen steering input and return. With A/D and simulated stick
+  input at 1600 × 900, the filtered signal settled to zero after release.
+  Braking and pull-off averaged 93.1 and 95.9 FPS in that session.
+- [x] Rework matte paint and break up the primer, rust and road spray.
+  Inspect the lit side and rear wheel arch in `PalmReview`.
+- [x] Slow the offer and reach. In the second Development check the cube
+  rested 88.6 cm from the view origin. Grip occurred 5.723 s after input
+  with zero measured displacement from the palm on the transfer frame.
+  The first sparks and chime fired, but a checkerboard appeared before
+  the black surface and the claws still shared a web.
+- [x] Compile the forest material at load in the editor. Import four
+  separate curved fingers on the same 28 joints. Reduce torch glare,
+  lean over planted feet and move the wrist in stages with a bent elbow.
+- [ ] Check the last changes in motion. Look for a clean reveal on a cold
+  cache, claw clearance during the walk and a short, hesitant overhand
+  grip. Verify on a physical controller and in the next cooked Win64 build.
+  An earlier fit test found up to 12 mm of overlap inside the glove.
+  Recheck visible contact with the 10 cm cube.
 - [ ] Optional later polish of the door take. Review palm orientation,
   the outside grip on the window frame and weight transfer before
   considering the longer exit again.
@@ -266,7 +286,9 @@ from the meadow to the encounter in Moonfall.
   path for 11.56 seconds, bringing the Hollow into the light as it moves
   through the gap. Fit the stalk cycles to the distance over the ground.
   At close range, pause for 2.45 seconds and turn the open palm up over
-  two seconds. Keep the hand extended until the player acts. The player hears their own
+  5.65 seconds. Gather sparks and reveal the full-size cube surface from
+  the palm up. Wait for input. The traveller hesitates and grips at 5.72 s,
+  then holds contact for 0.58 s before lifting. The player hears their own
   pounding heartbeat and short, ragged breaths. Add a brief recoil
   to the camera and the light. The protagonist shifts their weight back, carrying the
   shoulders and flashlight with them so the flinch reads in first person.

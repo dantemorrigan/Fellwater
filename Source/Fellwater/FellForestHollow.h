@@ -11,12 +11,13 @@ class UStaticMeshComponent;
 class FFellForestHollow
 {
 public:
+	// Seconds on the shared hand animation, before the story time remap.
+	static constexpr float ContactTime = .70f;
 	bool Create(AActor& Owner, FVector Entry, FVector StartHeading, UStaticMeshComponent* Ground);
 	void SetWalkLength(double Length);
 	void Pose(FVector Feet, FVector Eye, float Clock, float Weight, float Offer, float Take = -1.f);
 	FVector Face() const { return Base.TransformPosition(Joints[Head].GetLocation()); }
 	FVector OnPalm() const;
-	static FVector ExchangeSlide(float Take);
 	FVector Foot(FName Joint) const;
 	float Cycle() const { return float(.25 + Distance/Stride); }
 	const FTransform& Transform() const { return Base; }
@@ -35,7 +36,7 @@ private:
 	void PlantFeet(float DeltaTime);
 	void MeasureFooting();
 	void BendLimb(int32 Upper, int32 Hinge, int32 End, FVector Target, FVector Pole);
-	void RaiseHand(double Lift, double EyeHeight, float Take);
+	void RaiseHand(double Lift, float Take);
 	FSupport Legs[4];
 	TWeakObjectPtr<UStaticMeshComponent> Terrain;
 	TWeakObjectPtr<UPoseableMeshComponent> Mesh;
@@ -44,7 +45,7 @@ private:
 	FTransform Base;
 	FVector PalmOffset, KnuckleAxis, TipsAxis, ThumbAxis;
 	FQuat OpenHand;
-	double Distance = 0., Stride = 113.8, RootHeight = 0.;
+	double Distance = 0., Stride = 113.8, RootHeight = 0., OfferHeight = 0.;
 	float LastClock = -1.f;
 	int32 Misses = 0;
 	bool bReported = false;

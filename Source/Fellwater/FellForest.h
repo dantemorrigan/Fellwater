@@ -34,7 +34,7 @@ public:
 	bool OffersCube() const { return Encounter >= Offered && Take < 0.f; }
 	float CrowTime() const { return Crows; }
 	float EncounterTime() const { return Encounter; }
-	float TakeTime() const { return Take; }
+	float TakeTime(float Ahead = 0.f) const;
 	float LightPower() const;
 	FVector FocusPoint() const;
 
@@ -43,8 +43,10 @@ private:
 	static constexpr float Fright = WalkStart + 4.8f;
 	static constexpr float Arrive = WalkStart + 11.56f;
 	static constexpr float Raise = Arrive + 2.45f;
-	static constexpr float Offered = Raise + 2.f;
-	static constexpr float Manifest = Raise + 1.22f;
+	static constexpr float Gesture = 5.65f;
+	static constexpr float Offered = Raise + Gesture;
+	static constexpr float Manifest = Raise + .60f*Gesture;
+	static constexpr float Solid = Offered - .16f;
 	void ClearBend();
 	void DressTurn();
 	void GatherClouds(float Amount);
@@ -56,6 +58,7 @@ private:
 	void CarryCube(const FTransform& Eye);
 	void DrawStars(const FTransform& Eye, FVector Center);
 	float Pull() const;
+	float ReachWeight() const;
 	FVector OnTrail(FVector Position) const;
 	FVector WalkPoint(double Alpha) const;
 	FVector OnPalm() const;
@@ -93,5 +96,6 @@ private:
 #endif
 	FQuat Look;
 	float SkyPower = 0.f, Crows = -1.f, Draw = -1.f, Encounter = -1.f, Take = -1.f;
+	float ReachSeconds = -1.f;
 	bool bAtBend = false;
 };

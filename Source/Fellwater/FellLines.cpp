@@ -87,6 +87,7 @@ void UFellDialogue::Damage(AFellwaterWalker& Knight)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (IsSpeaking() || Now < NextHurt) { return; }
+	if (FMath::FRand() >= .4f) { return; }
 	Play(Knight, FellHeroLine(bSecondHurt ? TEXT("HurtB") : TEXT("HurtA")));
 	bSecondHurt = !bSecondHurt;
 	NextHurt = Now + 3.f;

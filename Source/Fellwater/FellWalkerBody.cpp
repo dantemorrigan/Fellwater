@@ -215,10 +215,25 @@ void FFellWalkerBody::AimArm(int32 Shoulder, FVector Wrist)
 	const double Upper = (Bind[Elbow]-Bind[Shoulder]).Size();
 	const double Lower = (Bind[Elbow+1]-Bind[Elbow]).Size();
 	const FVector Reach = Wrist-Start;
-	const FVector Axis = Reach.GetSafeNormal();
-	// The shoulder follows a long reach towards the key or cube. Turning
-	// the clavicle first keeps the top of the jacket closed at the seam.
-	Start += Axis*FMath::Max(0.,Reach.Size()-(Upper+Lower-1.3));
+	if (bTaking && !bSeated && Shoulder == 13)
+	{
+		// Protract the collarbone on its own radius. Reserve enough elbow
+		// flexion to put the palm down without stretching the sleeve.
+		const FVector ToGrip = Wrist-Collar;
+		const FVector Direction = ToGrip.GetSafeNormal();
+		const double Length = (Start-Collar).Size();
+		const double Distance = FMath::Max(1.,ToGrip.Size());
+		const double SpanLimit = Upper+Lower-5.;
+		const double MinForward = (Distance*Distance+Length*Length-SpanLimit*SpanLimit)/(2.*Distance);
+		const double Forward = FMath::Clamp(FMath::Max((Start-Collar).Dot(Direction),MinForward),-Length,Length);
+		const FVector Side = FVector::VectorPlaneProject(Start-Collar,Direction).GetSafeNormal();
+		Start = Collar + Direction*Forward + Side*FMath::Sqrt(FMath::Max(0.,Length*Length-Forward*Forward));
+	}
+	else
+	{
+		Start += Reach.GetSafeNormal()*FMath::Max(0.,Reach.Size()-(Upper+Lower-1.3));
+	}
+	const FVector Axis = (Wrist-Start).GetSafeNormal();
 	const double Span = FMath::Max(1.,FVector::Dist(Start,Wrist));
 	const double Along = (Upper*Upper-Lower*Lower+Span*Span)/(2.*Span);
 	const double Side = Shoulder == 13 ? -1. : 1.;
@@ -434,7 +449,26 @@ void FFellWalkerBody::StepInPlace(const FTransform& Frame, int32 Landed)
 	}
 }
 
-void FFellWalkerBody::Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube)
+void FFellWalkerBody::LeanForCube(float Weight)
+{
+	// Transfer weight over the left foot. StepInPlace solves both knees
+	// against their planted boots after the hips and shoulders have moved.
+	const FVector Hips(Skinning.Bone[0].TransformPosition(Bind[0]));
+	const FVector Shift = Weight*FVector(11.,-3.,-2.5);
+	for (int32 Joint = 0; Joint < Joints; ++Joint)
+	{
+		if (Joint >= 4 && Joint < 12 && Joint != 4 && Joint != 8) { continue; }
+		auto& Bone = Skinning.Bone[Joint];
+		const double Twist = Joint == 1 ? .3 : Joint == 2 ? .7 : 1.;
+		const bool Spine = (Joint >= 1 && Joint <= 3) || Joint >= 12;
+		const FQuat Bend = Spine ? FRotator(-29.*Weight,0.,0.).Quaternion()
+			* FRotator(0.,22.*Weight*Twist,0.).Quaternion() : FQuat::Identity;
+		const FVector Point(Bone.TransformPosition(Bind[Joint]));
+		Place(Joint,Hips+Shift+Bend.RotateVector(Point-Hips),Bend*FQuat(Bone.GetRotation()));
+	}
+}
+
+void FFellWalkerBody::Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube, float Lean)
 {
 	bSeated = false;
 	const FRotator View = Knight.GetControlRotation().GetNormalized();
@@ -454,6 +488,7 @@ void FFellWalkerBody::Tick(float Dt, double Steps, double Gait, bool HasTorch, b
 	if (auto* Mesh = Body.Get())
 	{
 		Animate(Steps,Gait);
+		if (HasCube && Lean > 0.f) { LeanForCube(Lean); }
 		if (Standing) { StepInPlace(BodyFrame,Landed); }
 		// The flashlight and reaching hand receive their final transforms
 		// later this frame. Skin once, after those two wrists have moved.

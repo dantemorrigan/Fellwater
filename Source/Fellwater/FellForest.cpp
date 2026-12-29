@@ -128,7 +128,13 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 
 	auto* Mirror = NewObject<UStaticMeshComponent>(&Knight);
 	Mirror->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Dale/Storm/SM_Obsidian.SM_Obsidian")));
-	Mirror->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/Storm/M_Obsidian.M_Obsidian")));
+	auto* Surface = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/Storm/M_ForestObsidian.M_ForestObsidian"));
+#if WITH_EDITOR
+	// The first masked draw can otherwise use the checkerboard while the
+	// editor builds the missing permutations. Do this once behind loading.
+	if (Surface) { Surface->EnsureIsComplete(); }
+#endif
+	Mirror->SetMaterial(0,Surface);
 	Mirror->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mirror->SetGenerateOverlapEvents(false);
 	Mirror->SetCastShadow(false);
@@ -137,6 +143,7 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 	Mirror->RegisterComponent();
 	Cube = Mirror;
 	Obsidian = Mirror->CreateDynamicMaterialInstance(0);
+	if (Obsidian.IsValid()) { Obsidian->SetScalarParameterValue(TEXT("Condense"),0.f); }
 	auto* Dust = NewObject<UInstancedStaticMeshComponent>(&Knight);
 	Dust->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane")));
 	Dust->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/Storm/M_StarDust.M_StarDust")));
@@ -418,20 +425,26 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 			if (Use)
 			{
 				Transfer = Visitor->OnPalm();
-				Take = 0.f;
+				ReachSeconds = Take = 0.f;
 				Hint = FText::GetEmpty();
-				Knight.Pulse(.21f,.13f,.35f);
-				const float Volume = UFellSoundscape::EffectsVolumeFor(Knight.GetWorld());
-				auto* Sound = LoadObject<USoundWave>(nullptr,TEXT("/Game/Dale/Storm/CubeFlash.CubeFlash"));
-				if (Sound) { UGameplayStatics::PlaySound2D(&Knight, Sound, .72f*Volume, .87f, 0.f, nullptr, &Knight, false); }
-				UE_LOG(LogTemp, Display, TEXT("Blackwater: cube accepted at %.2f s"), Encounter);
+				UE_LOG(LogTemp,Display,TEXT("Blackwater: reaching at %.2f s"),Encounter);
 			}
 		}
 	}
 	if (Take >= 0.f)
 	{
 		const float PreviousTake = Take;
-		Take += Dt;
+		ReachSeconds += Dt;
+		Take = TakeTime();
+		if (PreviousTake < FFellForestHollow::ContactTime && Take >= FFellForestHollow::ContactTime)
+		{
+			Knight.Pulse(.21f,.13f,.35f);
+			const float Volume = UFellSoundscape::EffectsVolumeFor(Knight.GetWorld());
+			auto* Sound = LoadObject<USoundWave>(nullptr,TEXT("/Game/Dale/Storm/CubeFlash.CubeFlash"));
+			if (Sound) { UGameplayStatics::PlaySound2D(&Knight,Sound,.72f*Volume,.87f,0.f,nullptr,&Knight,false); }
+			UE_LOG(LogTemp,Display,TEXT("Blackwater: cube accepted after %.3f s, palm drift %.3f cm"),
+				ReachSeconds,FVector::Distance(Visitor->OnPalm(),Transfer));
+		}
 		if (PreviousTake < 1.18f && Take >= 1.18f) { FellJourneyAudio::Play(Knight,TEXT("DrawnIn"),.45f); }
 		if (PreviousTake < 1.2f && Take >= 1.2f)
 		{
@@ -442,7 +455,7 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 		}
 		Knight.Soundscape->StoryAmbience = .36f*(1.f - FMath::SmoothStep(.6f,1.55f,Take));
 	}
-	Walker->Tick(Dt,Knight.Head.Steps,Knight.Head.Gait,Draw >= 0.f,Take >= 0.f);
+	Walker->Tick(Dt,Knight.Head.Steps,Knight.Head.Gait,Draw >= 0.f,Take >= 0.f,ReachWeight());
 	if (Draw >= 0.f)
 	{
 		FMinimalViewInfo View;
@@ -459,9 +472,31 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 	return true;
 }
 
+// The hand animation, palm release, light and sound all use the original
+// clip clock. Slow the approach, hesitate above the cube, then accelerate
+// smoothly back to the authored timing before the pull into the valley.
+float FFellForest::TakeTime(float Ahead) const
+{
+	if (ReachSeconds < 0.f) { return -1.f; }
+	const float T = ReachSeconds+Ahead;
+	constexpr float Contact = FFellForestHollow::ContactTime;
+	// A short intake of breath, a faltering reach, then a deliberate grip.
+	if (T < .78f) { return .06f*FMath::SmoothStep(0.f,.78f,T); }
+	if (T < 2.80f) { return .06f+.33f*FMath::SmoothStep(.78f,2.80f,T); }
+	if (T < 3.90f) { return .39f+.015f*FMath::SmoothStep(2.80f,3.90f,T); }
+	constexpr float Seated = 5.72f;
+	constexpr float LiftStart = Seated+.58f;
+	if (T < Seated) { return .405f+(Contact-.405f)*FMath::SmoothStep(3.90f,Seated,T); }
+	if (T < LiftStart) { return Contact; }
+	// Integrate a linear ramp in playback speed for a still start and a
+	// continuous join to the original one-to-one pull animation.
+	const float Lift = FMath::Min(T-LiftStart,.94f);
+	return Contact+.5f*Lift*Lift/.94f+FMath::Max(0.f,T-LiftStart-.94f);
+}
+
 float FFellForest::LightPower() const
 {
-	return FMath::SmoothStep(1.05f,1.12f,Draw)*(1.f - FMath::SmoothStep(0.f,.74f,Take));
+	return FMath::SmoothStep(1.05f,1.12f,Draw)*(1.f - FMath::SmoothStep(.58f,1.18f,Take));
 }
 
 void FFellForest::UpdateGrip(float Dt)
@@ -500,7 +535,7 @@ void FFellForest::UpdateTorch(const FTransform& Eye)
 	const float Flinch = FMath::Clamp(Encounter - Fright,0.f,.8f);
 	const float Frame = FMath::Min(Draw,1.4f) + Flinch;
 	FTransform Hand = Car.Pose(TEXT("Flashlight"),Frame);
-	const double Lower = FMath::SmoothStep(.01f,.96f,Take);
+	const double Lower = FMath::SmoothStep(.51f,1.18f,Take);
 	Hand.AddToTranslation(GripOffset+FVector(0.,0.,-Lower*12.));
 	const double AimWeight = FMath::SmoothStep(.56f,1.23f,Draw);
 	Hand.SetRotation(FRotator(Swing.X - Lower*28. + 2.8*AimWeight,Swing.Y - 3.6*AimWeight,Swing.Z).Quaternion()*Hand.GetRotation());
@@ -536,7 +571,11 @@ void FFellForest::UpdateTorch(const FTransform& Eye)
 	const float Reveal = FMath::SmoothStep(285.,550.,Covered);
 	const float Hike = 1.f-FMath::SmoothStep(4680.f,5340.f,float(Knight.GetActorLocation().X));
 	Beam->SetAttenuationRadius(FMath::Lerp(438.f+672.f*Hike,1780.f,Reveal));
-	Beam->SetIntensity(Power*FMath::Lerp(3.3f,208.f,FMath::SmoothStep(88.f,610.f,Range)));
+	// The palm is much nearer than the body. Meter for the fingertips as
+	// the beam leaves the chest so it does not wash out the claw silhouettes.
+	const float Near = FMath::SmoothStep(Raise+.28f*Gesture,Manifest,Encounter);
+	const float BeamPower = FMath::Lerp(3.3f,208.f,FMath::SmoothStep(88.f,610.f,Range));
+	Beam->SetIntensity(Power*FMath::Lerp(BeamPower,1.65f,Near));
 	if (Visitor)
 	{
 		Rim->SetWorldLocation(Visitor->Transform().GetLocation()+FVector(95.,92.,167.));
@@ -576,8 +615,9 @@ void FFellForest::BeginApproach()
 {
 	const FVector Here = Knight.GetActorLocation();
 	const FVector Path = (Bend-Here).GetSafeNormal2D();
-	// The Hollow's long arms put the offered cube 129 cm ahead of its root.
-	Mark = OnTrail(Here + Path*184.);
+	// The open palm reaches 123 cm beyond the root. Leave space to lean
+	// forward and lift the cube without standing inside the forearm.
+	Mark = OnTrail(Here + Path*204.);
 	Along.Add(Along.Last()+FVector::Dist2D(Bend,Mark));
 	Route.Add(Mark);
 	Visitor->SetWalkLength(Along.Last());
@@ -649,7 +689,8 @@ FVector FFellForest::FocusPoint() const
 	const FVector Gap = Route[19]+FVector(0.,0.,134.);
 	const FVector Face = FMath::Lerp(Gap,FMath::Lerp(Resting,Visitor->Face(),.34),
 		FMath::SmoothStep(160.,383.,Covered));
-	const double Follow = .985*FMath::SmoothStep(Raise+.98f,Offered,Encounter) + .015*FMath::SmoothStep(0.f,.72f,Take);
+	const double Follow = .985*FMath::SmoothStep(Raise+.27f*Gesture,Raise+.85f*Gesture,Encounter)
+		+ .015*FMath::SmoothStep(0.f,FFellForestHollow::ContactTime,Take);
 	return FMath::Lerp(Face,OnPalm(),Follow);
 }
 
@@ -671,8 +712,10 @@ void FFellForest::Approach(APlayerController& Pad, float Dt)
 	Covered = Alpha*Along.Last();
 	const FVector Feet = WalkPoint(Alpha);
 	const float Walking = FMath::SmoothStep(WalkStart,WalkStart+.65f,Encounter)*(1.f-FMath::SmoothStep(Arrive-.65f,Arrive,Encounter));
-	const float Offer = FMath::SmoothStep(Raise,Offered,Encounter)*(1.f-FMath::SmoothStep(1.3f,2.2f,Take));
-	Visitor->Pose(Feet,Knight.GetPawnViewLocation(),Draw,Walking,Offer,Take < 0.f ? -1.f : Take+Dt);
+	const float Frame = TakeTime(Dt);
+	const float Offer = FMath::Clamp((Encounter-Raise)/Gesture,0.f,1.f)*(1.f-FMath::SmoothStep(1.49f,2.4f,Frame));
+	Visitor->Pose(Feet,Knight.GetPawnViewLocation(),Draw,Walking,Offer,Frame);
+	if (Frame >= 0.f && Frame < FFellForestHollow::ContactTime) { Transfer = Visitor->OnPalm(); }
 	if (PreviousEncounter < 2.6f && Encounter >= 2.6f)
 	{
 		FellJourneyAudio::At(Knight,TEXT("Growl"),Visitor->Transform().GetLocation()+FVector(0.,0.,98.),.53f);
@@ -685,6 +728,13 @@ void FFellForest::Approach(APlayerController& Pad, float Dt)
 	const FRotator Facing = (FocusPoint()-Knight.GetPawnViewLocation()).Rotation();
 	const FRotator From = Look.Rotator();
 	Pad.SetControlRotation(From+(Facing-From).GetNormalized()*FMath::SmoothStep(0.f,2.14f,Encounter));
+	if (PreviousEncounter < Manifest && Encounter >= Manifest)
+	{
+		const float Volume = UFellSoundscape::EffectsVolumeFor(Knight.GetWorld());
+		auto* Chime = LoadObject<USoundWave>(nullptr,TEXT("/Game/Dale/Storm/CubeGlint.CubeGlint"));
+		if (Chime) { UGameplayStatics::PlaySound2D(&Knight,Chime,.18f*Volume,.86f,0.f,nullptr,&Knight,false); }
+		UE_LOG(LogTemp,Display,TEXT("Blackwater: condensing at %.2f s, chime=%d"),Encounter,Chime != nullptr);
+	}
 	if (PreviousEncounter < Offered && Encounter >= Offered)
 	{
 		UE_LOG(LogTemp,Display,TEXT("Blackwater: cube offered %.1f cm from the player's eye"),
@@ -700,14 +750,34 @@ float FFellForest::Pull() const
 
 void FFellForest::DrawStars(const FTransform& Eye, FVector Center)
 {
-	if (Take < 1.07f || !Stars.IsValid()) { return; }
+	if (!Stars.IsValid()) { return; }
+	const bool Forming = Encounter < Solid+.12f;
+	if (!Forming && Take < 1.07f)
+	{
+		if (Stars->GetInstanceCount()) { Stars->ClearInstances(); }
+		return;
+	}
 	const FQuat Frame = Eye.GetRotation();
 	const FQuat Face = FRotationMatrix::MakeFromZX(-Frame.GetAxisX(),Frame.GetAxisY()).ToQuat();
 	const double Depth = (Center-Eye.GetLocation()).Dot(Frame.GetAxisX());
 	FRandomStream Random(6418);
-	Orbits.Reset(86);
-	for (int32 I=0; I<86; ++I)
+	// The same stardust gathers over the palm and later pulls the viewer in.
+	const int32 Count = Forming ? 36 : 86;
+	Orbits.Reset(Count);
+	for (int32 I=0; I<Count; ++I)
 	{
+		if (Forming)
+		{
+			const double Start = Random.FRandRange(0.f,.92f);
+			const double T = FMath::Clamp((Encounter-Manifest-Start)/1.18,0.,1.);
+			const double Angle = I*2.39996 + 2.4*T;
+			const double Radius = 2.5+Random.FRandRange(9.f,19.f)*(1.-T*T);
+			const double Size = Random.FRandRange(.014f,.034f)*FMath::Sin(UE_DOUBLE_PI*T);
+			const FVector Spiral(Radius*FMath::Cos(Angle),Radius*FMath::Sin(Angle),
+				(1.-T)*Random.FRandRange(-3.f,14.f)+2.*T);
+			Orbits.Emplace(Face,Center+Spiral,FVector(Size,Size,1.));
+			continue;
+		}
 		const double Start = Random.FRandRange(1.07f,1.86f);
 		const double Life = Random.FRandRange(.42f,.75f);
 		const double T = FMath::Clamp((Take-Start)/Life,0.,1.);
@@ -722,45 +792,62 @@ void FFellForest::DrawStars(const FTransform& Eye, FVector Center)
 	else { Stars->BatchUpdateInstancesTransforms(0,Orbits,true,true,true); }
 }
 
+float FFellForest::ReachWeight() const
+{
+	// Shift the hips first, check the reach for one breath, then commit.
+	const float Lean = .62f*FMath::SmoothStep(.11f,.36f,Take) - .10f*FMath::SmoothStep(.36f,.397f,Take)
+		+ .48f*FMath::SmoothStep(.405f,.56f,Take);
+	return Lean*(1.f-FMath::SmoothStep(.84f,1.31f,Take));
+}
+
 void FFellForest::CarryCube(const FTransform& Eye)
 {
 	const float Lift = FMath::SmoothStep(.09f,.53f,Take);
 	const float Flash = FMath::SmoothStep(1.12f,1.97f,Take);
-	// Match the meadow pickup: approach over an edge, close the fingers,
-	// then roll the wrist with the load. Keep the offered cube still until
-	// the grip is seated. The Hollow clears its palm by frame 20.
+	// Come down over the edge as in the meadow. Both hands share the
+	// same world-space seating point until the fingers close.
+	constexpr float Grasp = FFellForestHollow::ContactTime;
 	const FVector Palm = OnPalm();
 	const FQuat Presented = Visitor->Transform().GetRotation() * FRotator(0.,-156.,0.).Quaternion();
 	const double Side = 90.*FMath::RoundToDouble((Eye.Rotator().Yaw-Presented.Rotator().Yaw)/90.);
 	const FQuat Edge = FRotator(0.,Side,0.).Quaternion();
 	const FQuat Contact = Presented*Edge;
-	const double Approach = FMath::SmoothStep(.05f,.49f,Take);
-	const double Seat = FMath::SmoothStep(.39f,.62f,Take);
-	const double Withdraw = FMath::SmoothStep(.70f,1.26f,Take);
+	const double Approach = FMath::SmoothStep(.13f,.41f,Take);
+	const double Advance = FMath::SmoothStep(.409f,.56f,Take);
+	const double Seat = FMath::SmoothStep(.48f,.62f,Take);
+	const double Withdraw = FMath::SmoothStep(Grasp+.075f,1.32f,Take);
+	const double Tremble = FMath::SmoothStep(.33f,.398f,Take)*(1.-FMath::SmoothStep(.405f,.54f,Take));
 	const double Align = FMath::SmoothStep(1.04f,1.81f,Take);
 	const FTransform Track = Car.Pose(TEXT("Reach"),FMath::Max(0.f,Take))*Eye;
-	const FVector Above = Palm+Contact.RotateVector(FVector(-3.,-3.,8.)*(1.-Seat));
-	const FVector ReachPoint = FMath::Lerp(Track.GetLocation(),Above,Approach)
-		+ Contact.RotateVector(FVector(-7.,-14.,15.))*(4.*Approach*(1.-Approach));
+	// Bring the bent arm up close to the chest. The fingers recoil slightly,
+	// straighten over the near edge and only then drop onto the top face.
+	const FQuat Forward = FRotator(0.,Eye.Rotator().Yaw,0.).Quaternion();
+	const double Rise = FMath::SmoothStep(.15f,.32f,Take);
+	const double Across = FMath::SmoothStep(.415f,.542f,Take);
+	const FVector Hover = Palm+Forward.RotateVector(FVector(
+		-19.*(1.-Advance)-3.1*Tremble, -10.*(1.-Across)-1.6*Tremble, 11.*(1.-Seat)-1.8*Tremble));
+	FVector ReachPoint = FMath::Lerp(Track.GetLocation(),Hover,Approach);
+	ReachPoint.Z = FMath::Lerp(Track.GetLocation().Z,Hover.Z,Rise);
 	const FVector LiftArc = Eye.GetRotation().RotateVector(FVector(-20.*Pull(),6.*Align,
 		5.83*Align+5.4*FMath::Sin(UE_DOUBLE_PI*Withdraw)));
-	const FVector Held = FMath::Lerp(ReachPoint,Track.GetLocation(),Withdraw)+LiftArc;
+	const double ClearPalm = 4.2*FMath::SmoothStep(Grasp,Grasp+.19f,Take)*(1.-Withdraw);
+	const FVector Held = FMath::Lerp(ReachPoint,Track.GetLocation(),Withdraw)+LiftArc+FVector(0.,0.,ClearPalm);
 	const FQuat Over = FRotator(0.,0.,180.).Quaternion();
 	const FQuat Settle = Eye.GetRotation()*FRotator(5.,13.,-164.).Quaternion();
-	const FQuat Roll = FQuat::Slerp(Contact,Settle,FMath::SmoothStep(.73f,1.47f,Take));
+	const FQuat Roll = FQuat::Slerp(Contact,Settle,FMath::SmoothStep(Grasp+.18f,1.55f,Take));
 	if (Take >= 0.f && Reach.IsValid())
 	{
 		Reach->SetHiddenInGame(false);
 		Reach->SetVisibility(true);
-		const FQuat Wrist = FQuat::Slerp(Track.GetRotation()*FRotator(0.,0.,115.).Quaternion(),Roll*Over,Approach);
+		const FQuat Guard = FRotator(-4.*Tremble,6.*Tremble,-9.*Tremble).Quaternion();
+		const FQuat Wrist = FQuat::Slerp(Track.GetRotation()*FRotator(0.,0.,115.).Quaternion(),Roll*Over,Approach)*Guard;
 		Reach->SetWorldTransform(FTransform(Wrist,Held));
 	}
-	const float Reveal = FMath::SmoothStep(Manifest,Manifest+.43f,Encounter);
-	const FVector Center = Take < .7f ? Palm - FVector(0.,0.,.5*FellCubeMotion::SideCm*(1.-Reveal)) : Held;
-	const FQuat Turn = Take < .7f ? Presented : Roll*Edge.Inverse();
-	// The closed fist was supporting the gait. The ember resolves into
-	// a cube only once the palm is clear of the ground.
-	const FTransform Pose(Turn,Center,FVector(.01*FellCubeMotion::SideCm*FMath::Max(.001f,Reveal)));
+	const float Reveal = FMath::SmoothStep(Manifest+.13f,Solid,Encounter);
+	const FVector Center = Take < Grasp ? Palm : Held;
+	const FQuat Turn = Take < Grasp ? Presented : Roll*Edge.Inverse();
+	// Condense the faces on a full-size shell fixed to the palm.
+	const FTransform Pose(Turn,Center,FVector(.01*FellCubeMotion::SideCm));
 	Cube->SetWorldTransform(Pose);
 	Cube->SetVisibility(true);
 	DrawStars(Eye,Center);
@@ -771,10 +858,15 @@ void FFellForest::CarryCube(const FTransform& Eye)
 		const FVector Local = Pose.InverseTransformPosition(Eye.GetLocation()) / 50.;
 		Obsidian->SetVectorParameterValue(TEXT("LocalEye"),FLinearColor(-Local.X,Local.Y,Local.Z,1));
 		Obsidian->SetScalarParameterValue(TEXT("Burn"),.486f+.033f*FMath::SmoothStep(Raise,Offered,Encounter)+Flash*.19f);
-		Obsidian->SetScalarParameterValue(TEXT("Lift"),.68f + Lift*.32f);
+		Obsidian->SetScalarParameterValue(TEXT("Condense"),Reveal);
+		Obsidian->SetScalarParameterValue(TEXT("Lift"),.68f*Reveal + Lift*.32f);
 	}
-	Glow->SetWorldLocation(Center + FVector(0.,0.,5.));
-	Glow->SetIntensity(Reveal*(.15f+.29f*FMath::SmoothStep(Raise,Offered,Encounter)+Flash*.85f)*(1.f-FMath::SmoothStep(1.94f,2.34f,Take)));
+	// Bounce the light off the near edge and over the glove as the beam drops.
+	const float Grip = FMath::SmoothStep(.24f,.6f,Take)*(1.f-FMath::SmoothStep(1.08f,1.59f,Take));
+	Glow->SetWorldLocation(Center+FVector(0.,0.,5.)+Eye.TransformVector(FVector(-11.,3.,11.))*Grip);
+	const float Charge = FMath::SmoothStep(Manifest,Manifest+.59f,Encounter)*(1.f-Reveal);
+	Glow->SetIntensity((1.12f*Charge+Reveal*(.44f+1.45f*Grip+Flash*.85f))
+		*(1.f-FMath::SmoothStep(1.94f,2.34f,Take)));
 }
 
 void FFellForest::Camera(FMinimalViewInfo& View) const
@@ -789,7 +881,11 @@ void FFellForest::Camera(FMinimalViewInfo& View) const
 	const double Flinch = FMath::SmoothStep(0.,.23,FrightTime)*(1.-FMath::SmoothStep(.33,1.51,FrightTime));
 	const double Breath = FMath::SmoothStep(.1,.83,FrightTime)*FMath::Sin(FrightTime*2.76)
 		*(.38+.3*FMath::Cos(FrightTime*1.2))*(1.-FMath::SmoothStep(7.,10.3,FrightTime));
-	View.Location += View.Rotation.RotateVector(FVector(-3.*Startle-11.*Flinch,-1.7*Flinch, Breath-2.*Flinch));
+	const double LeanIn = ReachWeight();
+	const double Inhale = FMath::SmoothStep(.17f,.39f,Take)*(1.-FMath::SmoothStep(.41f,.61f,Take));
+	View.Location += View.Rotation.RotateVector(FVector(-3.*Startle-11.*Flinch-1.3*Inhale,
+		-1.7*Flinch, Breath-2.*Flinch+.44*Inhale));
+	View.Location += FRotator(0.,View.Rotation.Yaw,0.).RotateVector(FVector(28.,-3.,-10.))*LeanIn;
 	View.Rotation += FRotator(7.*Startle+4.3*Flinch+.63*Breath,-1.9*Flinch,1.5*Startle-2.5*Flinch);
 	auto& Lens = View.PostProcessSettings;
 	View.PostProcessBlendWeight = 1.f;

@@ -52,7 +52,7 @@ private:
 	struct FSpring
 	{
 		double Position = 0., Velocity = 0.;
-		void Follow(double Target, double Frequency, double Damping, double Dt);
+		void Follow(double Target, double Frequency, double Damping, double Dt, double MaxRate = DBL_MAX);
 	};
 	struct FMirror
 	{
@@ -92,7 +92,7 @@ private:
 	TWeakObjectPtr<class USpotLightComponent> Lamps[2];
 	FTransform Body, Eye;
 	FVector Feet[4];
-	FSpring Lane, Heave, Pitch, Roll, Helm, HeadPitch, HeadRoll;
+	FSpring Correction, Lane, Heave, Pitch, Roll, Helm, HeadPitch, HeadRoll;
 	double MotorPhase = 0.;
 	double Clock = 0., Speed = 0., Distance = 0., WheelAngle = 0.;
 	double LookYaw = 0., LookPitch = 0.;
