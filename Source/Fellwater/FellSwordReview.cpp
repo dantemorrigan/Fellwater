@@ -91,6 +91,7 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 
 	const double Start = Time;
 	Time += FMath::Min(.06, double(Dt));
+	static const bool Windups = FParse::Param(FCommandLine::Get(), TEXT("WindupReview"));
 	const auto At = [&](double T) { return Start < T && Time >= T; };
 	const auto Press = [&](double T, FKey Key, double Duration = .09)
 	{
@@ -107,7 +108,8 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		{
 			FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
 			const FString File = RecordMix() ? TEXT("SwordMixWood.png") : FString(Name) + TEXT(".png");
-			FScreenshotRequest::RequestScreenshot(Path / File, false, false);
+			// A Slate capture resets the crop to the current viewport after a smaller display preview.
+			FScreenshotRequest::RequestScreenshot(Path / File, Windups, false, false, FIntRect(), true);
 		}
 	};
 	const auto Look = [&](double Pitch, double Yaw) { Player.SetControlRotation(FRotator(Pitch,Yaw,0)); };
@@ -478,6 +480,58 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 	if (Time < 0) { return; }
 	const UFellSword& Sword = *Walker.Sword;
 	if (Sword.Cut != UFellSword::ECut::None) { Seen |= 1 << int32(Sword.Cut); }
+	if (Windups && Sword.Cut < UFellSword::ECut::Riposte)
+	{
+		// Use the stroke clock. Linked wind-ups run faster and can start late after contact.
+		struct FLoad { double Time; const TCHAR* Name; const TCHAR* Crossing; FVector Direction; };
+		static const FLoad Loads[] = {
+			{.33, TEXT("LoadRight"), TEXT("CutForehand"), -FVector::RightVector},
+			{.23, TEXT("LoadLeft"), TEXT("CutBackhand"), FVector::RightVector},
+			{.36, TEXT("LoadCrown"), TEXT("CutDescending"), -FVector::UpVector},
+			{.65, TEXT("LoadHigh"), TEXT("CutHigh"), -FVector::UpVector},
+			{.46, TEXT("LoadLow"), TEXT("CutRising"), FVector::RightVector}
+		};
+		const FLoad& Load = Loads[int32(Sword.Cut)];
+		if (Sword.Elapsed >= Load.Time && !RangeShots.Contains(FName(Load.Name)))
+		{
+			RangeShots.Add(FName(Load.Name));
+			Shot(Time, Load.Name);
+			FVector2D Upper, Lower;
+			const bool Front = Player.ProjectWorldLocationToScreen(Sword.Right->GetComponentLocation(), Upper)
+				&& Player.ProjectWorldLocationToScreen(Sword.Left->GetComponentLocation(), Lower);
+			const double SpacingCm = FVector::Dist(Sword.Right->GetComponentLocation(), Sword.Left->GetComponentLocation());
+			UE_LOG(LogTemp, Display, TEXT("WindupReview %s t=%.3f spacing=%.2f cm upper=%s lower=%s"), Load.Name, Sword.Elapsed, SpacingCm,
+				Front ? *Upper.ToString() : TEXT("behind"), Front ? *Lower.ToString() : TEXT("behind"));
+		}
+		// A seated glove can still fold at the wrist. Measure both segments
+		// in world space, including the simulated lag and the final arm solve.
+		const auto WristAngle = [&](const UStaticMeshComponent& Hand, FName ElbowBone, FName HandBone)
+		{
+			const FVector Wrist = Walker.Armour->GetBoneLocation(HandBone);
+			const FVector Cuff = Hand.GetComponentTransform().TransformPosition(FFellHarness::Cuff);
+			MaxCuffGap = FMath::Max(MaxCuffGap, FVector::Dist(Cuff, Wrist));
+			const FVector Forearm = (Wrist - Walker.Armour->GetBoneLocation(ElbowBone)).GetSafeNormal();
+			const FVector Palm = (Hand.GetComponentLocation() - Wrist).GetSafeNormal();
+			return FMath::RadiansToDegrees(FMath::Acos(Forearm.Dot(Palm)));
+		};
+		const double Right = WristAngle(*Sword.Right, TEXT("RightForeArm"), TEXT("RightHand"));
+		const double Left = WristAngle(*Sword.Left, TEXT("LeftForeArm"), TEXT("LeftHand"));
+		const FVector Axis = Sword.PreviousFrame.InverseTransformVectorNoScale(Sword.Grip.GetUnitAxis(EAxis::Z));
+		const int32 Bit = 1 << int32(Sword.Cut);
+		if (!(Crossings & Bit) && Sword.Elapsed > Load.Time && Axis.X > .75 && Axis.Dot(Load.Direction) >= 0.)
+		{
+			Crossings |= Bit;
+			Shot(Time, Load.Crossing);
+			UE_LOG(LogTemp, Display, TEXT("WindupReview %s t=%.3f wrist R=%.1f L=%.1f deg"), Load.Crossing, Sword.Elapsed, Right, Left);
+		}
+		if (FMath::Max(Right, Left) > PeakWristAngle)
+		{
+			PeakWristAngle = FMath::Max(Right, Left);
+			UE_LOG(LogTemp, Verbose, TEXT("Wrist peak %s t=%.3f R=%.1f L=%.1f"), Load.Name, Sword.Elapsed, Right, Left);
+		}
+		const FVector Tip = Sword.Blade->GetComponentTransform().TransformPosition(FVector(0,0,107));
+		MaxTipGap = FMath::Max(MaxTipGap, FVector::Dist(Tip, Sword.Grip.TransformPosition(FVector(0,0,121.1))));
+	}
 	if (Sword.Recoil > LastRecoil) { ++Contacts; }
 	LastRecoil = Sword.Recoil;
 	if (At(0)) { SampleStart = FPlatformTime::Seconds(); }
@@ -530,6 +584,20 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 	if (At(16.3)) { UE_LOG(LogTemp, Display, TEXT("SwordReview drawn=%.2f"), Sword.Draw); }
 	if (Time >= 16.04 && Time < 16.5) { Look(-88,4); }
 	CheckArm(16.42, TEXT("KnightArmed"));
+#if !UE_BUILD_SHIPPING
+	if (Windups && Time >= 12.4 && Time < 16.5)
+	{
+		FMinimalViewInfo View;
+		Walker.CalcCamera(0.f, View);
+		MinFov = FMath::Min(MinFov, View.FOV);
+		MaxFov = FMath::Max(MaxFov, View.FOV);
+		if (At(16.42))
+		{
+			UE_LOG(LogTemp, Display, TEXT("WindupReview low carry pitch=%.1f, sheathe and draw FOV %.2f..%.2f"),
+				Sword.PreviousFrame.Rotator().Pitch, MinFov, MaxFov);
+		}
+	}
+#endif
 
 	// Approach the same side of the drystone wall as the traversal profile.
 	StrikeWall(16.5);
@@ -572,6 +640,12 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 	}
 	if (At(Surfaces ? 40.1 : 20.2))
 	{
+		if (Windups)
+		{
+			UE_LOG(LogTemp, Display, TEXT("WindupReview poses=%d/5 peak cuff gap=%.2f cm, rendered vs swept tip=%.3f cm"),
+				RangeShots.Num(), MaxCuffGap, MaxTipGap);
+			UE_LOG(LogTemp, Display, TEXT("WindupReview crossing mask=%d/31, peak wrist angle=%.1f deg"), Crossings, PeakWristAngle);
+		}
 		UE_LOG(LogTemp, Display, TEXT("SwordReview complete, stroke mask=%d/31 contacts=%d"), Seen, Contacts);
 		Walker.GoToView(TEXT("Wall"));
 		Done = true;

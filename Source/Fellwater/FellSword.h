@@ -83,6 +83,7 @@ private:
 	void Play(USoundWave* Clip, float Volume, float Pitch) const;
 	void SlideSound(double PreviousDraw);
 	bool Heavy() const { return Cut == ECut::HighCut || Cut == ECut::Rising; }
+	const FFellCutGrip* ActiveGrip() const { return Cut < ECut::Riposte ? &CutGrip : nullptr; }
 	bool PointLeading() const { return Cut == ECut::Riposte && Elapsed >= .21; }
 
 	UPROPERTY() TObjectPtr<AFellwaterWalker> Walker;
@@ -132,6 +133,7 @@ private:
 	double ShiftTime = -1.;
 	double ContactPause = 0.;
 	double EntryTurn = 0.;
+	FFellCutGrip CutGrip;
 	FTransform CutEntry = FTransform::Identity;
 	FQuat PalmRotation[2] = {FQuat::Identity, FQuat::Identity};
 	bool bPalmsSeated = false;

@@ -6,6 +6,15 @@
 class UPoseableMeshComponent;
 class AFellLeafContact;
 
+// Palm angles about the shared hilt and elbow guides from the Blender cut.
+struct FFellCutGrip
+{
+	double UpperYaw = 0., LowerYaw = 0.;
+	double UpperPitch = 0., LowerPitch = 0.;
+	FVector RightElbow = FVector::ZeroVector;
+	FVector LeftElbow = FVector::ZeroVector;
+};
+
 // All joint targets are solved in the walker's yaw frame, in centimetres.
 class FFellHarness
 {
@@ -14,16 +23,18 @@ public:
 	FTransform BeltFrame() const;
 	FLinearColor Soles[2] = { FLinearColor::Transparent, FLinearColor::Transparent };
 	static const FVector Cuff;
-	static FTransform GrippingHand(const FTransform& Grip, const FTransform& Base, bool bLeft, double Combat = 0.);
+	static FTransform GrippingHand(const FTransform& Grip, const FTransform& Base, bool bLeft,
+		double Combat = 0., const FFellCutGrip* Cut = nullptr);
 	static double RunBlend(double Gait) { return FMath::SmoothStep(1., 1.85, Gait); }
 	static double StepLength(double Walk, double Run, double Lateral)
 	{
 		return FMath::Lerp(58. + 32. * Walk + 65. * Run, 37. + 21. * Walk + 42. * Run, Lateral);
 	}
 	void BlendRunningHand(FTransform& Hand, int32 Side, double Phase, double Weight) const;
-	static void LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down);
+	static void LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down, const FFellCutGrip* Cut);
 	void Pose(float Dt, const FTransform& Base, double Steps, double Gait, const FVector& Velocity,
-		bool bAirborne, double Twist, double AtEase, double Guard, double Casting, const FTransform& RightWrist, const FTransform& LeftWrist);
+		bool bAirborne, double Twist, double AtEase, double Guard, double Casting,
+		const FTransform& RightWrist, const FTransform& LeftWrist, const FFellCutGrip* Cut);
 
 private:
 	struct FLimb

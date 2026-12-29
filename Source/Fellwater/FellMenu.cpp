@@ -6,6 +6,7 @@
 #include "Fellwater.h"
 #include "FellWight.h"
 #include "Brushes/SlateDynamicImageBrush.h"
+#include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -376,6 +377,12 @@ void SFellMenu::LoadingDrawn()
 FText SFellMenu::Description() const
 {
 	if (!Message.IsEmpty() || !Walker.IsValid() || !Actions.IsValidIndex(Selected)) { return Message; }
+	if (Current == EPage::ConfirmDisplay)
+	{
+		const int32 Remaining = FMath::Max(0, FMath::CeilToInt32(ConfirmUntil - FPlatformTime::Seconds()));
+		return FText::Format(LOCTEXT("PreviewTimer", "{0} · {1}\nReverting in {2} s"),
+			Draft.ValueText(FFellSettings::WindowMode), Draft.ValueText(FFellSettings::Resolution), Remaining);
+	}
 	switch (Actions[Selected])
 	{
 	case EAction::Play: return Walker->bAtTitle ? LOCTEXT("StoryDesc","Drive the empty highway to Green Forest.") : LOCTEXT("ResumeDesc","Return to the game.");
@@ -447,13 +454,14 @@ void SFellMenu::ShowList(TSharedRef<SWidget> Choices, FText Heading)
 void SFellMenu::SelectRow(int32 Row)
 {
 	if (Selected == Row) { return; }
+	if (Current == EPage::Settings) { Message = FText::GetEmpty(); }
 	Selected = Row;
 	if (Walker.IsValid()) { Walker->Soundscape->MenuClick(false); }
 }
 
 void SFellMenu::Activate(EAction Action)
 {
-	if (!Walker.IsValid() || bTravelling) { return; }
+	if (!Walker.IsValid() || bTravelling || RestoreUntil > 0.) { return; }
 	Walker->Soundscape->MenuClick(true);
 	switch (Action)
 	{
@@ -522,12 +530,25 @@ void SFellMenu::Activate(EAction Action)
 		SelectRow(Actions.IndexOfByKey(Action));
 		break;
 	case EAction::Apply:
+		PendingOutput = Draft.SelectedOutput();
+		if (!PendingOutput.IsActive()) { PreviewDisplay(); break; }
+		[[fallthrough]];
+	case EAction::Keep:
+		if (Current == EPage::ConfirmDisplay)
+		{
+			if (FPlatformTime::Seconds() >= ConfirmUntil || !PendingOutput.IsActive()) { RevertDisplay(); break; }
+			Draft.ReadWindowMode();
+			Draft.RefreshUpscaling();
+		}
 		*Walker->Settings = Draft;
 		Draft.ApplyVideo();
 		Draft.Save();
-		[[fallthrough]];
+		Draft.PreviewAudio(*Walker->Soundscape);
+		ShowHome(EAction::Settings);
+		break;
 	case EAction::Back:
-		if (Current == EPage::Controls) { ShowSettings(true); }
+		if (Current == EPage::ConfirmDisplay) { RevertDisplay(); }
+		else if (Current == EPage::Controls) { ShowSettings(true); }
 		else if (Current == EPage::Places) { ShowHome(EAction::Explore); }
 		else
 		{
@@ -536,6 +557,68 @@ void SFellMenu::Activate(EAction Action)
 		}
 		break;
 	}
+}
+
+void SFellMenu::PreviewDisplay()
+{
+	PreviousOutput = FFellSettings::FOutput::Current();
+	PendingOutput.Request();
+	if (PendingOutput.Mode == EWindowMode::WindowedFullscreen && PendingOutput.IsActive()) { Draft.ReadWindowMode(); }
+	BeginPage(EPage::ConfirmDisplay);
+	const double Started = FPlatformTime::Seconds();
+	ConfirmUntil = Started + 15.;
+	auto Choices = SNew(SVerticalBox);
+	Choices->AddSlot().AutoHeight()[ Button(EAction::Keep, LOCTEXT("Keep", "Keep Changes"), TEXT("Marks/Apply")) ];
+	Choices->AddSlot().AutoHeight()[ Button(EAction::Back, LOCTEXT("Revert", "Revert"), TEXT("Marks/Back")) ];
+	ShowList(Choices, LOCTEXT("DisplayTitle", "Display"));
+
+	// A hidden or minimized window may not paint. The core ticker also runs while paused.
+	TWeakPtr<SFellMenu> WeakMenu = SharedThis(this);
+	FTSTicker::GetCoreTicker().AddTicker(TEXT("FellDisplayPreview"), .1f, [WeakMenu, Started, Deadline = ConfirmUntil](float)
+	{
+		const auto Menu = WeakMenu.Pin();
+		if (!Menu || Menu->Current != EPage::ConfirmDisplay || Menu->ConfirmUntil != Deadline) { return false; }
+		const double Now = FPlatformTime::Seconds();
+		if (Menu->RestoreUntil > 0.)
+		{
+			if (Now < Menu->RestoreUntil && !Menu->PreviousOutput.IsActive()) { return true; }
+			Menu->FinishRevert();
+			return false;
+		}
+		// Allow two seconds for the swap chain to settle before rejecting a mismatched mode.
+		if (Now < Deadline && (Now < Started + 2. || Menu->PendingOutput.IsActive())) { return true; }
+		Menu->RevertDisplay();
+		return Menu->RestoreUntil > 0.;
+	});
+}
+
+void SFellMenu::RevertDisplay()
+{
+	PreviousOutput.Request();
+	// Restoring an exclusive mode may also take several frames.
+	if (PreviousOutput.IsActive()) { FinishRevert(); return; }
+	RestoreUntil = FPlatformTime::Seconds() + 2.;
+	Message = LOCTEXT("Restoring", "Restoring previous display settings…");
+}
+
+void SFellMenu::FinishRevert()
+{
+	RestoreUntil = 0.;
+	const bool bRestored = PreviousOutput.IsActive();
+	if (!bRestored)
+	{
+		// The original monitor may no longer be connected.
+		auto Safe = FFellSettings::FOutput::Current();
+		Safe.Mode = EWindowMode::Windowed;
+		Safe.Size = FIntPoint(1280, 720);
+		Safe.Request();
+	}
+	Draft.ReadWindowMode();
+	ShowSettings(true);
+	Selected = FFellSettings::Resolution;
+	Message = bRestored
+		? LOCTEXT("Reverted", "Previous display settings restored.")
+		: LOCTEXT("DisplayFailed", "Display changed. Check the current window size before applying.");
 }
 
 TOptional<TSharedRef<SWidget>> SFellMenu::OnMapCursor(const FCursorReply& Reply) const
@@ -586,12 +669,12 @@ FReply SFellMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 	else if (Key == EKeys::Left || Key == EKeys::A || Key == EKeys::Gamepad_DPad_Left)
 	{
 		if (Selected < FirstAction) { Change(Selected, -1); }
-		else if (bSettings || Current == EPage::Controls) { SelectRow(FMath::Max(FirstAction, Selected - 1)); }
+		else if (bSettings || Current == EPage::Controls || Current == EPage::ConfirmDisplay) { SelectRow(FMath::Max(FirstAction, Selected - 1)); }
 	}
 	else if (Key == EKeys::Right || Key == EKeys::D || Key == EKeys::Gamepad_DPad_Right)
 	{
 		if (Selected < FirstAction) { Change(Selected, 1); }
-		else if (bSettings || Current == EPage::Controls) { SelectRow(FMath::Min(Total - 1, Selected + 1)); }
+		else if (bSettings || Current == EPage::Controls || Current == EPage::ConfirmDisplay) { SelectRow(FMath::Min(Total - 1, Selected + 1)); }
 	}
 	else if (!Event.IsRepeat() && (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom))
 	{
@@ -610,6 +693,7 @@ FReply SFellMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 
 void SFellMenu::Change(int32 Row, int32 Direction)
 {
+	Message = FText::GetEmpty();
 	const int32 Previous = Draft.Rows[Row].Value;
 	Draft.Adjust(Row, Direction);
 	if (!Walker.IsValid() || (Draft.Rows[Row].Value == Previous && Row != FFellSettings::VSync)) { return; }
@@ -771,7 +855,7 @@ void SFellMenu::ShowSettings(bool bReturning)
 						+ SVerticalBox::Slot().Padding(36,8,12,0).VAlign(VAlign_Center)
 						[
 							SNew(STextBlock).Font(Type(EFace::Italic,18)).ColorAndOpacity(Silver)
-							.AutoWrapText(true).Text_Lambda([this] { return Draft.DisplayHint(Selected); })
+							.AutoWrapText(true).Text_Lambda([this] { return Message.IsEmpty() ? Draft.DisplayHint(Selected) : Message; })
 						]
 					]
 					+ SHorizontalBox::Slot().Padding(30,0,0,0)
