@@ -14,4 +14,4 @@ function exportMarks(source, names) {
 }
 
 exportMarks("Content/Interface", ["Key", "Pad", "Egrets", "Rule"]);
-exportMarks("ArtSource/Interface/Canvas", ["Star", "Wake", "Wash", "Shoulder", "Aim"]);
+exportMarks("ArtSource/Interface/Canvas", ["Star", "Wake", "Wash", "Shoulder", "Aim", "Mouse", "Stick"]);

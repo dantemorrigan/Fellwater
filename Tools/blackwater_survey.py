@@ -42,17 +42,29 @@ def ground(x,y):
     bed += smooth(94,123,x)*(3.6*cos(.22*y-.35*x)+1.36*sin(.93*y+.28*x)+.57*sin(1.4*y-1.68*x))
     return bed
 
-def write():
+def trail_ground(x,y):
+    # Feather out the old map's enclosing ridge where the road opens the
+    # western edge. Keep the path and windfall survey unchanged.
+    z = ground(x,y)
+    weight = smooth(5.,11.,abs(y))*(1.-smooth(1.8,15.,x))
+    east = x+2.5
+    cutting = .69+.118*east+.21*sin(.26*y+.31*east)+.105*cos(.53*y-.42*east)
+    cutting += smooth(.5,6.,east)*(.57*cos(.17*y)+.24*sin(.81*y+.63*x))
+    return z+(cutting-z)*weight
+
+def write(name='SM_Blackwater', stations=None):
     xs = axis_samples([(-84,0),(-15,1.28),(-3,.28),(61,.105),(68,.25),(95,.87),(204,1.62)])
-    ys = axis_samples([(-95,0),(-23,1.04),(-7,.31),(7,.083),(23,.31),(95,1.04)])
-    file = Path(__file__).resolve().parents[1]/'Saved/Work/SM_Blackwater.grid'
+    if name == 'SM_GreenThreshold':
+        xs = [-2.5] + [x for x in xs if x > -2.46]
+    ys = stations or axis_samples([(-95,0),(-23,1.04),(-7,.31),(7,.083),(23,.31),(95,1.04)])
+    file = Path(__file__).resolve().parents[1]/'Saved/Work'/f'{name}.grid'
     file.parent.mkdir(exist_ok=True,parents=True)
     vertex = Struct('<9f')
     with file.open('wb') as stream:
         stream.write(pack('<ii',len(xs),len(ys)))
         for x in xs:
             for y in ys:
-                z = ground(x,y)
+                z = trail_ground(x,y) if name == 'SM_GreenThreshold' else ground(x,y)
                 wear = (1-smooth(-.29,.34,edge(x,y)))*smooth(-11,-6,x)*(1-smooth(57,62,x))
                 wet = .37+.25*cos(2.53*x-.74*y)+.16*sin(5.21*y+.86*x)+.13*cos(4.61*x+3.24*y)
                 shade = .5+.22*sin(.82*x-.73*y)+.13*cos(2.8*y+.31*x)+.12*cos(1.7*x+3.7*y)

@@ -114,6 +114,14 @@ void AFellwaterWalker::BeginPlay()
 	bHearth = FellLevel::IsHearth(GetWorld());
 	bBlackwater = FellLevel::IsBlackwater(GetWorld());
 	Sword->Equip(*this, *Armour, *Weapon, *StrongHand, *WeakHand);
+	if (bBlackwater && GetWorld()->URL.HasOption(TEXT("Story")))
+	{
+		// Hide the knight's equipment before attaching the driver's hands.
+		for (UMeshComponent* Part : TInlineComponentArray<UMeshComponent*>(this))
+		{
+			Part->SetHiddenInGame(true);
+		}
+	}
 }
 
 float AFellwaterWalker::TakeDamage(float DamageAmount, const FDamageEvent& Event,
@@ -187,7 +195,7 @@ bool AFellwaterWalker::GoToView(FName Tag)
 		Head = {};
 		Head.LastPosition = GetActorLocation();
 		bStickRun = false;
-		Sword->ResetView();
+	Sword->ResetView();
 		return true;
 	}
 	UE_LOG(LogTemp, Warning, TEXT("Missing viewpoint camera with tag %s"), *Tag.ToString());
@@ -218,6 +226,11 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 			LoadSettings();
 			GoToView(ViewTag(0));
 			Warmup = MakeShared<FFellWarmup>();
+			if (GetWorld()->URL.HasOption(TEXT("Story")))
+			{
+				bPadInput = GetWorld()->URL.HasOption(TEXT("Pad"));
+				StartStory();
+			}
 #if !UE_BUILD_SHIPPING
 			const bool bShadowReview = ReviewFlag(TEXT("ShadowReview"));
 			const bool bRunReview = ReviewFlag(TEXT("RunReview"));
@@ -283,11 +296,12 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 				Opponent = AFellWight::Spawn(*this);
 			}
 		}
-		else if ((ReviewFlag(TEXT("StoryReview")) || (!UE_BUILD_SHIPPING && ReviewFlag(TEXT("HandReview"))))
+		else if ((GetWorld()->URL.HasOption(TEXT("Story")) || ReviewFlag(TEXT("StoryReview")) || (!UE_BUILD_SHIPPING && ReviewFlag(TEXT("HandReview"))))
 			&& !GetWorld()->URL.HasOption(TEXT("Finished")))
 		{
 			LoadSettings();
 			GoToView(TEXT("Wall"));
+			bPadInput = GetWorld()->URL.HasOption(TEXT("Pad"));
 			StartStory();
 		}
 		else
@@ -352,8 +366,11 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 		}
 		return;
 	}
-	UpdateFooting(DeltaSeconds);
-	UpdateHeadMotion(DeltaSeconds);
+	if (!Story || !Story->InCar())
+	{
+		UpdateFooting(DeltaSeconds);
+		UpdateHeadMotion(DeltaSeconds);
+	}
 	// Keep one lens for the whole exchange. Do not zoom on every step
 	// or turn the camera away from the player's chosen line of attack.
 	const bool InDuel = IsValid(Opponent) && !Opponent->IsDead();
@@ -422,7 +439,10 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	{
 		ReadControls(*Player, DeltaSeconds, Combat);
 	}
-	Sword->Advance(DeltaSeconds, Combat, GetActorLocation() + FVector(0,0,EyeOffset) + Head.Offset, Head.Steps, Head.Gait);
+	if (!(Story && bBlackwater))
+	{
+		Sword->Advance(DeltaSeconds, Combat, GetActorLocation() + FVector(0,0,EyeOffset) + Head.Offset, Head.Steps, Head.Gait);
+	}
 }
 
 void AFellwaterWalker::ExecutionFeedback(double Before, double Now)
@@ -495,7 +515,7 @@ void AFellwaterWalker::ReadControls(APlayerController& Player, float DeltaSecond
 	float DX, DY;
 	Player.GetInputMouseDelta(DX, DY);
 	FRotator Look = Player.GetControlRotation().GetNormalized();
-	const double Response = Sword->TurnScale();
+	const double Response = Story && bBlackwater ? 1. : Sword->TurnScale();
 	Look.Yaw += (DX * 1.8f + Aim.X * Turn * 155.0) * Response;
 	// FSceneViewport reverses the right stick's vertical axis before player input.
 	Look.Pitch = FMath::Clamp(Look.Pitch + (DY * 1.8f - Aim.Y * Turn * 108.0) * Response, -88.0, 88.0);
@@ -567,7 +587,9 @@ void AFellwaterWalker::UpdateHeadMotion(float DeltaSeconds)
 		if (FMath::FloorToInt(NewSteps) != FMath::FloorToInt(Head.Steps))
 		{
 			const FName Foot = FMath::FloorToInt(NewSteps) % 2 ? TEXT("LeftFoot") : TEXT("RightFoot");
-			const FVector Contact = Armour->GetBoneLocation(Foot);
+			const FVector Contact = Story && bBlackwater
+				? GetActorTransform().TransformPosition(FVector(22.,Foot == TEXT("LeftFoot") ? -12. : 12.,-88.))
+				: Armour->GetBoneLocation(Foot);
 			Soundscape->Footfall(float(0.20 + 0.40 * Strength + 0.40 * Running), Contact);
 			if (bPadInput && Running > .08 && Travel.Size2D() < 100.)
 			{
@@ -629,6 +651,14 @@ void AFellwaterWalker::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 		return;
 	}
 	const FRotator Facing(0, GetControlRotation().Yaw, 0);
+	if (Story && bBlackwater)
+	{
+		OutResult.PostProcessBlendWeight = 1.f;
+		OutResult.Rotation += Head.Tilt;
+		OutResult.Location += Head.Offset;
+		Story->Camera(OutResult);
+		return;
+	}
 	OutResult.Rotation += Head.Tilt + Sword->CameraMotion();
 	FVector Lean = Sword->HeadLean() - FVector(GuardLean,0,0);
 	// Keep the lower edge of the view on the outside of the gorget. Use

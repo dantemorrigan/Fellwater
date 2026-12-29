@@ -253,6 +253,14 @@ void UFellSoundscape::FindHabitats()
 		{
 			if (!Group->GetStaticMesh()) { continue; }
 			const FName Mesh = Group->GetStaticMesh()->GetFName();
+			if (bGreenForest && (Mesh == TEXT("SM_Bush_A") || Mesh == TEXT("SM_Bush_C")))
+			{
+				for (int32 I=0; I<Group->GetInstanceCount(); I+=4)
+				{
+					FTransform Bush;
+					if (Group->GetInstanceTransform(I,Bush,true)) { Flowers.Add(Bush.GetLocation()+FVector(0,0,42)); }
+				}
+			}
 			if (Mesh != TEXT("tree_small_02_1k") && Mesh != TEXT("spruce_full_01") && Mesh != TEXT("spruce_half_01")) { continue; }
 			const FBox Box = Group->GetStaticMesh()->GetBoundingBox();
 			const FVector Crown(0, 0, FMath::Lerp(Box.Min.Z, Box.Max.Z, 0.70));
@@ -273,6 +281,7 @@ void UFellSoundscape::BeginPlay()
 	Super::BeginPlay();
 	if (GetNetMode() == NM_DedicatedServer) { SetComponentTickEnabled(false); return; }
 	bBlackwater = FellLevel::IsBlackwater(GetWorld());
+	bGreenForest = bBlackwater && GetWorld()->URL.HasOption(TEXT("Story"));
 	bHearth = FellLevel::IsHearth(GetWorld());
 	bNight = bBlackwater || bHearth || FellLevel::IsMoonfall(GetWorld());
 #if !UE_BUILD_SHIPPING
@@ -297,7 +306,7 @@ void UFellSoundscape::BeginPlay()
 	int32 LoopCount = 0;
 	for (int32 Layer = 0; Layer < LayerCount; ++Layer)
 	{
-		if (bNight && Layer != Wind && Layer != Canopy) { continue; }
+		if (bNight && Layer != Wind && Layer != Canopy && !(bGreenForest && Layer==Insects)) { continue; }
 		if (!Clips[Layer]) { continue; }
 		UAudioComponent* Voice = NewObject<UAudioComponent>(GetOwner());
 		Beds[Layer] = Voice;
@@ -324,7 +333,7 @@ void UFellSoundscape::BeginPlay()
 		Voices += int32(Voice->IsPlaying());
 	}
 	UE_LOG(LogFellSound, Display, TEXT("Loaded %d/%d waves, %d/%d loops, %d playing, %d trees, %d flowers, %d riffles"),
-		Loaded, Clips.Num(), LoopCount, bNight ? 2 : int32(LayerCount), Voices, Crowns.Num(), Flowers.Num(), Rapids.Num());
+		Loaded, Clips.Num(), LoopCount, bNight ? (bGreenForest ? 3 : 2) : int32(LayerCount), Voices, Crowns.Num(), Flowers.Num(), Rapids.Num());
 }
 
 void UFellSoundscape::UpdateBeds(const FVector& Listener, float Dt)
@@ -376,6 +385,12 @@ void UFellSoundscape::UpdateBeds(const FVector& Listener, float Dt)
 	{
 		Level(Wind, .072 + .042 * Open + .012 * Gust);
 		Level(Canopy, Crowns.IsEmpty() ? 0.0 : .165 + .045 * Gust);
+		if (bGreenForest)
+		{
+			const float Chorus = FMath::SmoothStep(.24f,.89f,FMath::Cos(float(GetWorld()->GetTimeSeconds())*.69f));
+			Level(Insects,Flowers.IsEmpty() ? 0.f : .078f*Chorus*FMath::SmoothStep(.47f,.90f,StoryAmbience));
+			if (BirdVoice.IsValid()) { BirdVoice->SetVolumeMultiplier(BirdLevel*AmbienceVolume*FMath::SmoothStep(.52f,.95f,StoryAmbience)); }
+		}
 		return;
 	}
 	Level(Meadow, 0.235f - 0.115f * Height);
@@ -446,7 +461,7 @@ void UFellSoundscape::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	const FVector Listener = GetOwner()->GetActorLocation();
 	UpdateBeds(Listener, DeltaTime);
 	BirdTime -= DeltaTime;
-	if (!bNight && StoryAmbience > .9f && BirdTime <= 0) { Birdsong(Listener); }
+	if ((!bNight || bGreenForest) && StoryAmbience > .9f && BirdTime <= 0) { Birdsong(Listener); }
 	UpdateTraveller(DeltaTime);
 }
 
@@ -457,6 +472,7 @@ UFellSoundscape::EGround UFellSoundscape::GroundAt(const FVector& Point) const
 	const double Z = Point.Z / 100.;
 	if (bBlackwater)
 	{
+		if (bGreenForest && X < -2.5 && FMath::Abs(Y) < 76.) { return EGround::Shingle; }
 		// Tools/blackwater_survey.py paints worn peat between the leaf banks.
 		static const FVector2D Line[] = {
 			{-17,4},{-6,1.7},{-2,.1},{0,0},{4,-.32},{8,.18},{12,.95},{16,1.7},{19,1.26},{23,-.67},
@@ -567,7 +583,8 @@ void UFellSoundscape::Footfall(float Intensity, const FVector& Foot, const FHitR
 		}
 	}
 	const UStaticMeshComponent* Ground = Cast<UStaticMeshComponent>(Floor->GetComponent());
-	const bool bStone = Ground && Ground->GetStaticMesh() && !FellLevel::IsTerrain(Ground);
+	const bool bAsphalt = bGreenForest && FMath::Abs(Contact.X+960.)<365. && FMath::Abs(Contact.Y)<7600.;
+	const bool bStone = bAsphalt || (Ground && Ground->GetStaticMesh() && !FellLevel::IsTerrain(Ground));
 	const EGround Terrain = GroundAt(Contact);
 	const bool bWet = Terrain == EGround::Water;
 	const float Force = FMath::Clamp(Intensity, 0.0f, 1.0f);

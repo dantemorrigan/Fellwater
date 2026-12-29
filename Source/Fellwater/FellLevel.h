@@ -11,6 +11,7 @@ namespace FellLevel
 	inline constexpr const TCHAR* Chapel = TEXT("/Game/Moonfall/Moonfall");
 	inline constexpr const TCHAR* Hearth = TEXT("/Game/Hearth/Hearth");
 	inline constexpr const TCHAR* Blackwater = TEXT("/Game/Blackwater/Blackwater");
+	inline constexpr const TCHAR* Approach = TEXT("/Game/Blackwater/GreenForest");
 
 	bool IsHearth(const UWorld* World);
 	bool IsBlackwater(const UWorld* World);

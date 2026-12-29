@@ -18,7 +18,8 @@ bool FellLevel::IsHearth(const UWorld* World)
 
 bool FellLevel::IsBlackwater(const UWorld* World)
 {
-	return UGameplayStatics::GetCurrentLevelName(World, true) == TEXT("Blackwater");
+	const FString Name = UGameplayStatics::GetCurrentLevelName(World, true);
+	return Name == TEXT("Blackwater") || Name == TEXT("GreenForest");
 }
 
 bool FellLevel::IsTerrain(const UStaticMeshComponent* Mesh)
@@ -26,5 +27,6 @@ bool FellLevel::IsTerrain(const UStaticMeshComponent* Mesh)
 	if (!Mesh || !Mesh->GetStaticMesh()) { return false; }
 	const FName Name = Mesh->GetStaticMesh()->GetFName();
 	return Name == TEXT("SM_Dale") || Name == TEXT("SM_DaleCrater") || Name == TEXT("SM_Moonfall")
-		|| Name == TEXT("SM_HearthVale") || Name == TEXT("SM_Blackwater");
+		|| Name == TEXT("SM_HearthVale") || Name == TEXT("SM_Blackwater")
+		|| Name == TEXT("SM_GreenThreshold") || Name == TEXT("SM_GreenHighway");
 }

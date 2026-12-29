@@ -326,7 +326,7 @@ void SFellMenu::LoadingDrawn()
 	SetVisibility(EVisibility::Collapsed);
 	if (Destination.IsNone())
 	{
-		// The valley and story start in the title world, without an EndPlay.
+		// Free exploration in the valley stays in the title world.
 		if (auto* Viewport = Walker->GetWorld()->GetGameViewport())
 		{
 			Viewport->RemoveViewportWidgetContent(AsShared());
@@ -343,6 +343,7 @@ void SFellMenu::LoadingDrawn()
 			const auto& Menu = Weak->Menu;
 			Menu->bTravelling = false;
 			Menu->Destination = NAME_None;
+			Menu->bStoryTravel = false;
 			Menu->Message = LOCTEXT("MissingMap", "Level unavailable. Check the game files.");
 			Menu->SetVisibility(EVisibility::Visible);
 			if (!Weak->bAtTitle) { Player->SetPause(true); }
@@ -352,7 +353,8 @@ void SFellMenu::LoadingDrawn()
 	});
 	// OpenLevel queues travel for the next engine tick. Present this opaque
 	// HUD first, then skip UE's redundant pre-unload viewport redraw.
-	UGameplayStatics::OpenLevel(Walker.Get(), Destination, true, TEXT("quiet"));
+	const TCHAR* Options = bStoryTravel ? (bGamepad ? TEXT("quiet?Story?Pad") : TEXT("quiet?Story")) : TEXT("quiet");
+	UGameplayStatics::OpenLevel(Walker.Get(), Destination, true, Options);
 }
 
 FText SFellMenu::Description() const
@@ -360,7 +362,7 @@ FText SFellMenu::Description() const
 	if (!Message.IsEmpty() || !Walker.IsValid() || !Actions.IsValidIndex(Selected)) { return Message; }
 	switch (Actions[Selected])
 	{
-	case EAction::Play: return Walker->bAtTitle ? LOCTEXT("StoryDesc","Begin the story in the meadow.") : LOCTEXT("ResumeDesc","Return to the game.");
+	case EAction::Play: return Walker->bAtTitle ? LOCTEXT("StoryDesc","Drive the empty highway to Green Forest.") : LOCTEXT("ResumeDesc","Return to the game.");
 	case EAction::Explore: return LOCTEXT("ExploreDesc","Choose a place to explore outside the story.");
 	case EAction::Valley: return LOCTEXT("ValleyDesc","Follow the brook through the sunlit pasture.");
 	case EAction::Moonfall: return LOCTEXT("ChapelDesc","Climb the moonlit trail to the chapel.");
@@ -370,7 +372,7 @@ FText SFellMenu::Description() const
 	case EAction::Remove: return LOCTEXT("RemoveHint","Dismiss the wight and restore your health.");
 	case EAction::SafeGround: return LOCTEXT("FootingHint","Stuck? Return to a safe spot on your recent path.");
 	case EAction::Settings: return LOCTEXT("SettingsDesc","Adjust graphics, display and sound or view controls.");
-	case EAction::Title: return Walker->Story ? LOCTEXT("Restart","Leave the story. Your next run starts in the meadow.") : LOCTEXT("Leave","Leave this location and return to the title.");
+	case EAction::Title: return Walker->Story ? LOCTEXT("Restart","Leave the story. Your next run starts on the highway.") : LOCTEXT("Leave","Leave this location and return to the title.");
 	case EAction::Quit: return LOCTEXT("ExitDesc","Quit to desktop.");
 	default: return FText::GetEmpty();
 	}
@@ -442,10 +444,9 @@ void SFellMenu::Activate(EAction Action)
 	case EAction::Play:
 		if (Walker->bAtTitle)
 		{
-			AFellwaterWalker* Knight = Walker.Get();
-			Knight->bPadInput = bGamepad;
-			Knight->CloseMenu();
-			Knight->StartStory();
+			bStoryTravel = true;
+			Destination = FName(FellLevel::Approach);
+			Walker->CloseMenu(true);
 			break;
 		}
 		Walker->CloseMenu();

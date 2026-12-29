@@ -51,11 +51,15 @@ public:
 private:
 	friend class AFellCombatHUD;
 	friend class FFellStory;
+	friend class FFellForest;
+	friend class FFellEpilogue;
+	friend class FFellSedan;
 	friend class FFellWarmup;
 	TSharedPtr<class FFellStory> Story;
 	TSharedPtr<class FFellWarmup> Warmup;
 	TSharedPtr<struct FStreamableHandle> EncounterMesh;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> NaveEffect;
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> ForestCollapse;
 	void StartStory();
 	void Pulse(float Low, float High, float Duration);
 	friend class UFellSword;

@@ -8,6 +8,7 @@
         { "Name": "FellwaterTools", "Type": "Editor", "LoadingPhase": "Default" }
     ],
     "Plugins": [
+        { "Name": "ProceduralMeshComponent", "Enabled": true },
         { "Name": "DLSS", "Enabled": true, "Optional": true, "PlatformAllowList": ["Win64"] },
         { "Name": "StreamlineDLSSG", "Enabled": true, "Optional": true, "PlatformAllowList": ["Win64"] },
         { "Name": "StreamlineReflex", "Enabled": true, "Optional": true, "PlatformAllowList": ["Win64"] },

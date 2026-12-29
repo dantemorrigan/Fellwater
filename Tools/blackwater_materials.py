@@ -37,8 +37,8 @@ return Radiance*colour*(1.-storm*.68);
 """,inputs,-410,-90)
     return save(mat,{props.MP_EMISSIVE_COLOR:out})
 
-def trail():
-    mat = material('M_RainSoakedTrail')
+def trail(verge=None):
+    mat = material('M_GreenThreshold' if verge else 'M_RainSoakedTrail')
     def read(path,scale,y,normal=False):
         uv = node(mat,'TextureCoordinate',-2400,y,u_tiling=scale,v_tiling=scale)
         return sample(mat,u.load_asset(path),uv,-2100,y,normal)
@@ -76,6 +76,7 @@ return normalize(lerp(bed,float3(.0,.0,1.),Mask.z*.96));
 float grain = lerp(MudArm.g,GritArm.g,Mask.y);
 return lerp(lerp(.69,.16+.35*grain,Mask.x),.082,Mask.z);
 """,dict(MudArm=mud_arm,GritArm=stone_arm,Mask=coverage),-570,30,True)
+    if verge: tint,relief,sheen = verge(mat,tint,relief,sheen)
     return save(mat,{props.MP_BASE_COLOR:tint,props.MP_NORMAL:relief,props.MP_ROUGHNESS:sheen})
 
 

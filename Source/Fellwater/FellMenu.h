@@ -63,5 +63,6 @@ private:
 	EPage Current = EPage::Home;
 	bool bGamepad = false;
 	bool bTravelling = false;
+	bool bStoryTravel = false;
 	FName Destination;
 };

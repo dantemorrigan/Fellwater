@@ -9,6 +9,7 @@ class FFellCubeAudio
 {
 public:
 	void Init(APawn* Knight);
+	void SkipPickup() { BeforeLift = 2.f; }
 	void Update(float Dt, float Inspect, float Burn, float SpinSpeed, float Glow);
 
 private:

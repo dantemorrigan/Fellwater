@@ -2,7 +2,7 @@
 
 Fellwater is a first-person UE 5.9 demo. The original valley and masked
 wight are based on the supplied landscape views and character illustration.
-The next story revision connects all four maps. Keep each map available
+The revised story connects all four locations. Keep each map available
 separately through **Free Exploration**.
 The frame-rate target is approximately 60 FPS at 2560 × 1440
 on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
@@ -78,69 +78,181 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
 ## Revised story route
 
-Planned for 29 December 2026. Build the drive and pull-over first. Use
-Blackwater Wood as the working location for Green Forest. The playable
-0.8.0 route still runs from the meadow to the encounter in Moonfall.
+The December 2026 development branch uses a separate Green Forest map
+based on Blackwater Wood. The downloadable 0.8.0 playtest still runs
+from the meadow to the encounter in Moonfall.
 
-- [ ] **The drive.** Open in the driver's seat of the present-day
+### Vehicle and driver
+
+- [x] Match the supplied three-quarter view with cream upper panels, an
+  orange lower body, round headlamps, chrome grille and bumpers, hubcaps
+  and two embossed FRW 026 plates. The cabin and hidden sides are original
+  interpretations. Keep the driver, key, door and gauge actions editable.
+- [x] Add a dedicated 4K finish mask, road spray on sills and wheel
+  arches, scratched trim, a brushed metal finish and leather pores.
+- [x] Match all 575 shared road and path vertices and blend damp litter
+  in world space. Carry the far spruce belt to the ridge opposite the bay.
+- [x] Survey the damp road with camber, local bumps and shallow depressions.
+  Break up the surface with cracks, repairs, worn markings and a soft
+  shoulder. Thicken the fog in banks and blend into the forest lighting
+  when the driver steps out.
+- [x] Set up three rear-facing captures with a separate view for each
+  mirror. Stagger the captures and skip mirrors outside the view.
+- [x] Extend the verges with staggered belts of trees, brush, gravel,
+  leaves, old stumps, occasional litter and three roadside signs. Reserve
+  the pull-off, door swing and landing before placing the undergrowth.
+- [x] Place the stag beyond the deer crossing sign. Follow the shoulder
+  with a short glance and duck the engine under a single original cue.
+- [x] Keep the driver, car, road, trail and creature on GreenForest.
+  Use a short fade after the key turns and resume by the closed driver's
+  door on the same map. The Blender door take remains available for polish.
+- [x] Fit the worn brown jacket, black jeans, boots and belt light to the
+  modern traveller. Preserve the knight's equipment and actions.
+- [x] Inspect the driver, key grip, release, cuff and flashlight frames
+  from the local fitting take. Keep the supplied experimental hands and flashlight
+  local until redistribution rights are established.
+- [ ] Optional later polish of the door take. Review palm orientation,
+  the outside grip on the window frame and weight transfer before
+  considering the longer exit again.
+
+### Roadside motion and sound
+
+- [x] Bind the tips of the longer guard hairs to the canopy breeze. Keep
+  the stag still and limit the nearby flies to the existing dust buffer.
+- [x] Add the gravel and suspension takes, spatial contacts, breaths,
+  branch breaks and short cues for the four story beats. Reduce the wind
+  and wildlife layers as the light goes out.
+- [ ] Check perceived tyre weight, the direction of the footfalls and
+  the balance of breathing against the score on headphones and speakers.
+
+### Vehicle tutorial prompts
+
+- [x] Use the existing HUD wash, key font, gold outlines and fade timing.
+  Show steering and looking first, braking only on approach, then ignition
+  and exit at rest. Use the mouse and stick symbols with actual bindings.
+- [x] Select the last active device and reject minor stick drift. See
+  [Driving prompts](README.md#driving-prompts) for the controls.
+- [ ] Check stick response, rumble and device changes on a physical Xbox pad.
+
+### Route acceptance
+
+- [x] **The drive.** Open in the driver's seat of the present-day
   protagonist's old orange sedan, already moving along an empty highway
   in the fog. Allow about **90 seconds** from the first moving frame to
-  a full stop on the shoulder, including braking. Let the player steer
+  a full stop on the shoulder, including braking. Cruise at 35-40 km/h,
+  slow to 20-25 km/h at the stag and keep it visible for 2-3 seconds.
+  Ease back to cruising speed. Let the player steer
   a little in both directions. Gradually limit outward steering near
-  the road edges so even sustained input
-  cannot take the sedan off the highway. Allow the pull-over onto the
+  the road edges so even sustained input cannot take the sedan off
+  the highway. Allow the pull-over onto the
   shoulder by the forest trail. Use vehicle physics throughout the drive
   and stop. Match wheel rotation to speed and let the suspension follow
   the road surface. From the seat, feel the slight lean through the turn,
   the nose dip under braking and the body settle at rest.
-- [ ] **Engine off and exit.** Author the driver's movements in detail
+- [x] **Engine off and exit.** Author the driver's movements in detail
   in Blender and keep the editable actions. Match the hands to the moving
   steering wheel. Once the car stops, the driver releases the wheel with
   one hand, reaches for the ignition and turns the key. Time the engine
   cutting out and the last vibration through the wheel to that gesture.
-  Animate the reach for the door handle, the door opening and the shift
-  of weight as the driver steps out. Leave the orange sedan parked on the
-  shoulder, visible when the player looks back from the trailhead.
-- [ ] **Green Forest approach.** A narrow path leads into the forest.
+  After the fingers release the key, fade to black for the door sounds.
+  Fade back beside the closed sedan. Leave it parked on the shoulder
+  so the player can look back at it from the trailhead.
+- [x] **Green Forest approach.** A narrow path leads into the forest.
   Give the player time to take in the green canopy before a flock of
   crows suddenly takes flight and startles them. Clouds gather
   overhead until the trail goes dark. Show the flashlight prompt. On input,
   the protagonist draws the light from their belt and aims it down the path.
-- [ ] **The handoff.** The familiar wight steps out of the undergrowth
-  into the beam. As it approaches slowly, the player hears their own
-  pounding heartbeat and short, ragged breaths. Animate a slight recoil
-  in Blender. The protagonist shifts their weight back, carrying the
+- [x] **The handoff.** The Hollow crawls out of the undergrowth
+  into the beam. Hold its silhouette for 4.8 seconds, approach for 6.9,
+  pause for 2.45 and turn the open palm up over two seconds. Keep the
+  hand extended until the player acts. The player hears their own
+  pounding heartbeat and short, ragged breaths. Add a brief recoil
+  to the camera and the light. The protagonist shifts their weight back, carrying the
   shoulders and flashlight with them so the flinch reads in first person.
-  The wight holds out the black cube with stars inside. It never attacks.
+  The Hollow offers the black cube with stars inside. It never attacks.
   Taking the cube sends the protagonist to Fellwater Valley, where they
   wake as the knight.
-- [ ] **Fellwater Valley.** Preserve the meadow awakening, storm and
+- [x] **Fellwater Valley.** Preserve the meadow awakening, storm and
   lightning strike by the stream. The knight takes the cube from the
   crater and turns the bright star towards them for one second to reach
   Moonfall.
-- [ ] **Moonfall Chapel.** Keep the twilight forest, sword pickup, torch
+- [x] **Moonfall Chapel.** Keep the twilight forest, sword pickup, torch
   puzzle and encounter inside. When the wight dies, finish the cutscene
   and return control to the knight. Let the player walk back outside.
   Once they cross the threshold, clouds gather again and the cube appears
   in the knight's hands. Wait for the player to activate it before travelling
   to Hearth Vale.
-- [ ] **Hearth Vale and Blackspire.** Let the player explore the village
+- [x] **Hearth Vale and Blackspire.** Let the player explore the village
   at night and follow the winding road uphill to the castle. The player
   starts opening the enormous doors. At the first movement of the doors,
   play a distinct sound and cut instantly to full black. End the demo
   there, before the player can see inside.
 
-**Playthrough check.** From **Start Demo**, follow the route once without
-level shortcuts. Time the drive from the opening frame to the full stop
-at the trailhead (about 90 seconds). Steer both ways and hold towards the
-road edge. Check that the car responds, stays on the road and pulls over
-smoothly. The driver should switch off the engine only after stopping
-and before stepping out.
-Check the timing of the heartbeat, breath and recoil as the wight appears
-and make sure the cube stays within reach. Check the change of hands and
-equipment on arrival in the meadow, the playable exit from Moonfall and
-the final sound against the cut to black. The only ending must occur at
-Blackspire.
+### Verification and remaining checks
+
+- [x] The first scripted Play session (`JourneyReview.log`) reached
+  the end from **Start Demo**. It positioned the knight near selected
+  props and aligned the cube stars. It recorded the torch, door, restored
+  control, exit from Moonfall and a 120.18-second ascent without a recovery
+  move. This session predates the new Hollow, road pace and gate push.
+- [x] The subsequent session (`JourneyFinal.log`) exposed a retained
+  material at the GreenForest to Valley transition. The post-process
+  instance now belongs to the traveller through a transient Unreal
+  property so it can be reclaimed with the level.
+- [x] On 29 December the focused `JourneyChanges.log` session started
+  at the title, drove 847.3 m in 90.19 s and measured 38.52 km/h before
+  and after the 22.32 km/h pass. The stag was visible above the bonnet
+  across three samples spanning 1.97 s. The bonnet obscured the lower
+  body in the next sample. The tyres stayed 39.9 to 328 cm to the
+  right of the divider before pulling off. Four suspension cues and the
+  transition to gravel played. All eight roadside groups were found.
+- [x] The 1600 x 900 editor game averaged 65.3 FPS over the drive.
+  The three visible-view averages were 34.5, 34.7 and 33.1 Hz. Some
+  gaps reached 400 ms during capture. These figures describe one run
+  with image capture and do not guarantee a minimum frame rate.
+- [x] The same session recorded the key release, a black exit frame,
+  closed car, walk into the wood and 17 spatial footfalls. The Hollow
+  offered the cube after 16.15 seconds. Scripted input accepted it
+  after a further 0.97 seconds. GreenForest unloaded and the Valley
+  loaded successfully. The review skipped the previously exercised
+  middle chapters and started the final walk near the gate. After
+  forward input, both palms braced, the bar lifted at 1.58 s and
+  the leaves moved roughly 2.1 degrees. All RGB channels were zero
+  in the cut frame at the end of the push. The end card followed.
+- [ ] Check the last seconds of the stag pass, dark gloves under the
+  flashlight and the readability of both gauntlets at Blackspire.
+  Confirm breeze detail in motion and look for occasional tree transitions
+  outside the sampled views. Review the stock hand take separately before
+  distributing a new build. The full route has not been repeated since
+  the focused changes.
+- [ ] Check the route by hand with an Xbox controller, including the
+  steering limits, flashlight draw, bend in the trail and release of the
+  gate before the bar lifts. Check foliage transitions in motion, the
+  balance of sound effects and 1440p frame times on target hardware.
+
+## Original score · Planned
+
+Next after the revised demo and knight combat work. The current short
+story accents leave room for a full original score.
+
+- [ ] Write a main title theme and a recurring motif that can be
+  recognised in different arrangements across the game.
+- [ ] Give the fogbound highway and Green Forest, Fellwater Valley,
+  Moonfall, and Hearth Vale and Blackspire distinct compositions.
+  Define an emotional palette for each future map as it enters production.
+- [ ] Score exploration, rising danger, combat and the return to calm.
+  Crossfade layers and locations without clicks, abrupt restarts or a
+  jump in level. Leave space for dialogue and important effects.
+- [ ] Provide an independent, persistent music volume setting. Verify
+  that muting the score leaves dialogue, ambience and effects audible.
+- [ ] Use Sound by default or the established composition workflow.
+  Keep editable sources, authorship and licence records for each cue.
+  Do not reuse recognisable melodies or recordings from other games.
+
+**Acceptance.** Hear the theme at the title, recognise the motif across
+the four settings, and hear the arrangement respond to exploration,
+a threat, combat and recovery. Verify smooth map transitions, clear
+speech and effects, and music volume after restarting.
 
 ## Private development
 
@@ -986,7 +1098,9 @@ Blackspire.
   positive feedback.
 - [x] Import the approved character into `/Game/Dale/Hollow` with the
   skeleton, physics asset, baked materials and 16 separate 60 fps clips.
-  Leave the playable maps and encounter logic unchanged.
+  The original combat encounters still use the wight.
+- [x] Use the four-limb Stalk and Idle clips for the non-hostile Green
+  Forest handoff. Match the stride to distance travelled on the trail.
 - [x] Compare the head, both knuckles and both toes at one source pose
   per clip. The largest difference was 0.0007 cm. All 53 sync markers
   were present. Play Idle, Gallop and Hammer Fist in an unsaved PIE level

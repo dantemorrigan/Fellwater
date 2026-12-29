@@ -1,8 +1,9 @@
 # Fellwater
 
-Development build 0.8.0 has two connected story locations and two additional
-first-person exploration maps for Windows in
-Unreal Engine 5.9. Explore on foot in blackened plate with a two-handed
+The development branch of Fellwater connects four story locations in
+Unreal Engine 5.9 for Windows. Start at the wheel of a cream and orange
+sedan, follow the trail into Green Forest and meet the Hollow. Beyond
+the forest, explore on foot in blackened plate with a two-handed
 longsword and left-hand fire magic. Look down to see the armour and
 footwork. The original valley is in
 `Content/Dale/Fellwater.umap`. The valley uses DirectX 12, SM6, Nanite meshes,
@@ -11,6 +12,11 @@ Layer Water material. The stream uses flowing normal maps, refraction and
 screen-space reflections. Its bed and banks are part of the terrain collision.
 
 ## Windows playtest
+
+The downloadable 0.8.0 playtest predates the highway and Blackspire
+chapters. Its story runs from the meadow to Moonfall. To play the
+revised story, build the current **FellwaterEditor** target and launch
+the project with `-game`.
 
 Download all numbered **Fellwater-0.8.0-Win64.7z** parts from the
 [private playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.8.0-playtest.1)
@@ -137,8 +143,8 @@ Unseen effects and movement into new areas can still trigger work during play.
 
 ### Fellwater menu and prompts
 
-**Start Demo** is selected when the title opens. It starts the story in
-the meadow and leads to Moonfall Chapel. **Free Exploration** opens a
+**Start Demo** is selected when the title opens. The story starts on
+the highway to Green Forest. **Free Exploration** opens a
 separate location menu. Highlight a destination to see an in-game view
 before starting there without the story sequence. The previews crossfade
 as you move through the list. The menu stays in place until the first
@@ -464,10 +470,27 @@ dim together. The valley keeps its daylight and story storm.
 
 ### Story mode
 
-In 0.8.0, **Start Demo** runs from Fellwater Valley to Moonfall Chapel.
-The [four-map story route](ROADMAP.md#revised-story-route) is planned.
+The road fades into view from the left seat of a 1970s sedan. Follow
+the right lane through fog for about 90 seconds. The car cruises at
+38.5 km/h, slows to 22.3 km/h at the stag, then gently picks up speed
+before pulling onto the shoulder at the forest. Steer within
+the lane and look around the cabin. Braking during the approach slows
+the car sooner and may extend the trip by a few seconds. After the car
+stops, use the ignition prompt to switch off the engine and get out.
+After the driver releases the key, the screen briefly fades to black.
+You hear the door shut and regain control next to the parked car.
 
-Wake in the meadow and walk until the storm breaks. Follow the smoke at the
+A deer crossing sign precedes a brief view of a dead stag on the
+shoulder. The driver glances over as the engine sound recedes. Steering
+remains live. The drive, exit and forest path all take place in one map.
+You can walk around the parked car before heading into the wood. When the
+crows take flight and the path darkens, draw the flashlight from your
+belt. Follow the bend to the Hollow. Listen for twigs snapping
+and footfalls in the brush. A silhouette waits beneath the trees,
+approaches on all fours, then pauses before offering a cube. Take it
+from the Hollow's palm to wake as the knight in Fellwater Valley.
+
+Walk through the meadow until the storm breaks. Follow the smoke at the
 stream. Walk down the lip of the crater and take the black mirror cube.
 The knight reaches over the 10 cm cube, closes his left thumb against
 the near face and curls his fingers over the far edge. He turns his
@@ -490,17 +513,38 @@ the gaps between the door, frame and arched head. The wight stays silent
 until the encounter starts inside. Two shafts of moonlight pick out dust
 and stone in the nave, using the project's ray-traced shadow settings.
 Both the sword and the lit torch are required. Enter the back room to trigger
-the scripted encounter. The knight sheathes his sword before the fade. The ending returns to the title on confirmation.
-Leaving early restarts the story from the meadow next time.
+the scripted encounter. When control returns, walk back out through
+the door. Turn the returning cube until its star faces you. Explore
+Hearth Vale at night and follow the road uphill. Walk into the gates of
+Blackspire between the rings and keep pressing forward with both hands planted. The screen cuts to black as
+the doors begin to move.
+Confirm at the end card to return to the title. Leaving early restarts
+the story on the highway next time.
 
 | Story action | Keyboard / mouse | Xbox Series |
 | --- | --- | --- |
+| Draw the flashlight or accept the cube | E | Y |
 | Pick up or light the torch | E | Y |
 | Rotate the cube | Move mouse | Right stick |
 | Charge the flame | Hold Q | Hold LB |
-| Push the unlocked door | Walk against it with WASD | Walk against it with the left stick |
+| Push the unlocked door or castle gates | Walk against it with WASD | Walk against it with the left stick |
 | Pause / resume | Esc or Tab | Menu or View |
 | Return from END OF DEMO | Enter or click | A |
+
+#### Driving prompts
+
+| When | Action | Keyboard / mouse | Xbox Series |
+| --- | --- | --- | --- |
+| Driving | Steer within the lane | A / D | Left stick |
+| In the car | Look around | Mouse | Right stick |
+| Approaching the shoulder | Brake | S | Left trigger |
+| Parked | Switch off the engine and get out | E | Y |
+
+The lower HUD shows only the controls for the current phase. It switches
+between keyboard and controller after deliberate input. Small stick
+movements inside the dead zone leave the current icons in place.
+
+#### On foot
 
 Turning in place alternates planted boots and short steps, with surface sounds.
 Xbox feedback uses the two main XInput motor channels for landings, thunder,
@@ -621,6 +665,87 @@ stable footing. It keeps your health, equipment and encounter progress.
 Changing viewpoints starts a new path.
 
 ## Story assets
+
+The story uses `/Game/Blackwater/GreenForest`, a separate copy of the
+wood with a highway and trailhead. The original Blackwater map remains
+available in Free Exploration. The road mesh and its centreline use
+[the same survey](Tools/forest_road.py). The suspension samples four
+contact patches on the road's collision mesh. The longitudinal path and
+stop are assisted. Springs drive lateral motion, pitch, roll and heave.
+The 847 m drive follows the measured arc length of the centreline.
+The speedometer, engine pitch and wheel rotation share one speed curve.
+Each mirror renders a rear view from its own position. Visible mirrors
+target 36 updates per second with staggered captures and reduced detail
+in the distance. Dust drifts past the glass. Occasional insects leave
+a brief trace on the curved windscreen.
+
+The same character stays in GreenForest throughout the exit. The driver
+releases the key, the image fades out over 0.54 seconds, and the closed
+car stays put while the walk capsule is enabled beside the driver's door.
+The view fades back over 0.60 seconds. The full door animation is retained
+in Blender for further work. The first map change after the drive starts
+when the player takes the Hollow's cube.
+
+The two terrain meshes share 575 surveyed edge points and a cross-slope
+at the trailhead. Both sample the same wet leaf litter in world space across
+the boundary. The original [Blackwater survey](Tools/blackwater_survey.py)
+remains available for exploration. Green Forest loads a low-detail spruce
+belt over the ridge. At entry it fills gaps between existing instances,
+avoids the pull-off and stag, and staggers the distant cutoffs in the fog.
+Use
+[the editor script](Tools/green_forest.py) for the map, road materials
+and roadside instance groups. Keep the trail opening clear of the
+body, the driver and the fully open door. The [road signs](Tools/road_signs.py)
+use original artwork. [Verge dressing](Tools/road_edge.py) reuses the
+project's gravel, branches, leaves and stumps. The damaged
+[stag](ArtSource/Drive/Deer/SOURCES.md) uses the existing blood material.
+The camera reads its location from the `HighwayStag` tag. The tips
+of the longer guard hairs respond to `MPC_GlobalWind`. Ten flies share
+the same particle buffer as the drifting dust. Five lift away when the
+sedan approaches. The trees, grass and bushes retain their existing wind
+materials. During the handoff, the Hollow drives the local foliage contact
+field with the position of its body, knuckles and toes.
+
+The [Blender scene and export notes](ArtSource/Drive/README.md) cover
+the vehicle, opening door, hand positions and camera tracks. The driver
+on foot uses [a separate walking rig](ArtSource/Walker/README.md). See the
+[crow source](ArtSource/Forest/README.md), [audio credits](ArtSource/Audio/Journey/SOURCES.md)
+and [gate export](ArtSource/Epilogue/export_gate.py). Keep the cooked
+maps and the Drive, Forest, JourneyAudio and Epilogue runtime files together.
+
+The vehicle mixes a recorded engine and road bed with four short
+suspension events. The gravel take starts as the right tyres cross the
+asphalt edge. During the exit, the cabin mix gives way to wind, foliage,
+insect and distant bird layers. The forest quiets before the crows take
+off and again as the Hollow approaches. Its steps use four positional
+contact voices with two extra channels for twigs and brush. The
+traveller's pulse quickens over 10.4 seconds, with five short breaths
+and gaps for the creature's movements. The
+original short score cues mark the stag, the Hollow, the pull into the
+cube and the release of the gate bar. See the [recording notes](ArtSource/Audio/Journey/SOURCES.md)
+for provenance and mix instructions.
+
+An optional Development-only fitting take under `Saved/ArmFit` replaces
+the driver's hands and flashlight on the artist's machine. It is excluded
+from Git and packaging. Use `-StockHands` for the built-in meshes.
+The knight uses the existing separate equipment and animations.
+
+In Development, `-game -JourneyReview -ExitAfterReview` selects **Start Demo**
+from the title and saves frames in `Saved/Screenshots/Journey`. It drives
+and walks the new chapters using scripted input. It also positions the
+knight near the crater and chapel props and aligns both stars. Check the
+log for any recovery moves before judging route coverage.
+Add `-JourneyChanges` to that review to check the drive, handoff and
+Valley arrival, then skip directly to the Blackspire approach. This
+development shortcut saves to `Saved/Screenshots/JourneyChanges` and
+omits the meadow, chapel and village walk.
+
+The December 29 drive averaged 65.3 FPS at 1600 x 900 in the editor
+game with screenshots enabled. Visible mirrors averaged 33.1 to 34.7
+updates per second with occasional gaps up to 400 ms. The final view
+of the stag is partly obscured by the bonnet. Glove detail is difficult
+to see in the darkest flashlight and gate shots. See the [route checks](ROADMAP.md#verification-and-remaining-checks)
+for coverage and test limits.
 
 Run `Tools/crater.py` in plain Python to prepare the survey grids, then
 in Unreal Python to create the two impact meshes. Existing assets are skipped.
@@ -1225,8 +1350,9 @@ Open `Content/Dale/Hollow` in Unreal Editor 5.9. The folder contains
 six texture maps and 16 Animation Sequences. Double-click
 `Animations/A_Hollow_Gallop` to preview the four-limb run. The
 `Timing` track carries the source contact and performance markers.
-The character is available in the Content Browser. It has no level
-placements, encounter menu entry or combat behaviour.
+Green Forest spawns this character at runtime. The approach uses Stalk
+and Idle, with the right arm posed to present the cube. The Hollow stays
+out of the combat menu. Moonfall still uses the wight.
 
 Open [Hollow.blend](ArtSource/Hollow/Hollow.blend) in Blender 5.3.
 Press **Space** over the viewport to play or pause the 36-second

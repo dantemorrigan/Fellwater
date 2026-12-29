@@ -29,6 +29,8 @@ public:
 	FVector Door() const;
 	FVector Monster() const;
 	bool Inside() const;
+	bool Outside() const;
+	FVector ExitApproach() const;
 	FVector LeafCenter() const;
 	void PushDoor(float Delta, bool Unlatched);
 	bool Pushing() const { return bPushing; }

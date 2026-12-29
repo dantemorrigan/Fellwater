@@ -7,7 +7,7 @@ public class Fellwater : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "PhysicsCore", "RenderCore", "RHI", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "PhysicsCore", "RenderCore", "RHI", "Slate", "SlateCore", "ProceduralMeshComponent" });
 
 		string Nvidia = Path.Combine(ModuleDirectory, "..", "..", "Plugins", "NVIDIA");
 		bool HasStreamline = Target.Platform == UnrealTargetPlatform.Win64

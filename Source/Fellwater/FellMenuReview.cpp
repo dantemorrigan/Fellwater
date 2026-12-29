@@ -189,6 +189,17 @@ void EndFlashCheck()
 void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 {
 #if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(),TEXT("JourneyReview")))
+	{
+		FTSTicker::GetCoreTicker().AddTicker(TEXT("JourneyMenu"),1.25f,[](float)
+		{
+			MenuKey(EKeys::Home);
+			MenuKey(EKeys::Enter);
+			UE_LOG(LogTemp,Display,TEXT("Journey: selected Start Demo from title"));
+			return false;
+		});
+		return;
+	}
 	const bool bReviewGrass = FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"));
 	if (bReviewGrass || FParse::Param(FCommandLine::Get(), TEXT("LeafReview")))
 	{

@@ -87,6 +87,19 @@ bool FFellChapel::Inside() const
 	return P.X > 268 && P.X < 775 && P.Y > -298 && P.Y < 144 && P.Z > 0 && P.Z < 260;
 }
 
+bool FFellChapel::Outside() const
+{
+	// Inside() marks the back room. Wait for the whole capsule to clear
+	// the porch instead of triggering the return while still in the nave.
+	return Knight.IsValid() &&
+		Chapel::Threshold.InverseTransformPosition(Knight->GetActorLocation()).X < -64.;
+}
+
+FVector FFellChapel::ExitApproach() const
+{
+	return Chapel::Threshold.TransformPosition(FVector(-124,0,0));
+}
+
 void FFellChapel::Clear()
 {
 	if (Props.IsValid()) { Props->Destroy(); }

@@ -70,7 +70,8 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 			});
 		}
 		// A review leaves the game open. Returning to the title must not restart the route.
-		static bool bReviewTravel = FParse::Param(FCommandLine::Get(), TEXT("ControlsReview"))
+		static bool bReviewTravel = FParse::Param(FCommandLine::Get(), TEXT("JourneyReview"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("ControlsReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("MoonfallReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("LeafReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"))

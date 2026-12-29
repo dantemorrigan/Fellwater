@@ -93,6 +93,7 @@ private:
 	bool bInAir = false;
 	bool bNight = false;
 	bool bBlackwater = false;
+	bool bGreenForest = false;
 	bool bHearth = false;
 	bool bTraceAudio = false;
 

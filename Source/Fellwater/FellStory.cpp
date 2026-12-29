@@ -1,4 +1,7 @@
 #include "FellStory.h"
+#include "FellSedan.h"
+#include "FellForest.h"
+#include "FellEpilogue.h"
 #include "Fellwater.h"
 #include "FellStorm.h"
 #include "FellCubeAudio.h"
@@ -43,13 +46,24 @@ FFellStory::FFellStory(AFellwaterWalker& Owner) : Knight(Owner)
 {
 	Start = Knight.GetActorLocation();
 	Entry = Knight.GetControlRotation();
-	Knight.Sword->SetStoryWeapon(false);
+	Knight.Sword->SetStoryWeapon(Knight.bHearth);
 #if !UE_BUILD_SHIPPING
-	bReview = (FParse::Param(FCommandLine::Get(),TEXT("StoryReview")) || FParse::Param(FCommandLine::Get(),TEXT("InterfaceReview"))
+	bReview = (FParse::Param(FCommandLine::Get(),TEXT("JourneyReview")) || FParse::Param(FCommandLine::Get(),TEXT("StoryReview")) || FParse::Param(FCommandLine::Get(),TEXT("InterfaceReview"))
 		|| FParse::Param(FCommandLine::Get(),TEXT("HandReview")))
 		&& !Knight.GetWorld()->URL.HasOption(TEXT("Finished"));
 #endif
-	if (Knight.bMoonfall)
+	if (Knight.bBlackwater)
+	{
+		Sedan = MakeShared<FFellSedan>(Knight);
+		// Load the walking rig and the flock before the opening fade.
+		Trail = MakeShared<FFellForest>(Knight,*Sedan);
+	}
+	else if (Knight.bHearth)
+	{
+		Age = 4;
+		Epilogue = MakeShared<FFellEpilogue>(Knight);
+	}
+	else if (Knight.bMoonfall)
 	{
 		House = MakeShared<FFellChapel>();
 		House->Init(&Knight);
@@ -107,7 +121,8 @@ void FFellStory::Focus(FVector Point, double Alpha)
 
 bool FFellStory::CanMove() const
 {
-	return !bTravel && End < 0 && Age >= 4 && Inspect < 0 && !bScene &&
+	if (Sedan) { return !bTravel && Forest && Forest->CanMove(); }
+	return !bTravel && End < 0 && Age >= 4 && Inspect < 0 && !bScene && (!Epilogue || !Epilogue->Locked()) &&
 		(Steel < 0 || Steel > 5.25f) && (Flame < 0 || Flame > FellKindle::Done);
 }
 
@@ -118,8 +133,11 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 	Age += Dt;
 	Hint = FText::GetEmpty();
 	bool Use = Pad.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);
-	if (Use) { Knight.bPadInput = true; }
-	if (Pad.WasInputKeyJustPressed(EKeys::E)) { Use = true; Knight.bPadInput = false; }
+	if (!Sedan || Forest)
+	{
+		if (Use) { Knight.bPadInput = true; }
+		if (Pad.WasInputKeyJustPressed(EKeys::E)) { Use = true; Knight.bPadInput = false; }
+	}
 	if (bReview) { Review(Pad,Dt); }
 	if (End >= 0)
 	{
@@ -132,6 +150,34 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 		}
 		return Input;
 	}
+	if (Sedan)
+	{
+		if (!Forest)
+		{
+			if (Sedan->Tick(Pad,Dt,Hint))
+			{
+				Forest = MoveTemp(Trail);
+#if !UE_BUILD_SHIPPING
+				FMinimalViewInfo Seat, Walking;
+				Sedan->Camera(Seat);
+				Knight.CalcCamera(0,Walking);
+				UE_LOG(LogTemp,Display,TEXT("Highway: landing during exit fade on %s, eye %.3f cm, rotation %.3f deg, FOV %.2f to %.2f"),
+					*Knight.GetWorld()->GetMapName(),FVector::Distance(Seat.Location,Walking.Location),
+					FMath::RadiansToDegrees(Seat.Rotation.Quaternion().AngularDistance(Walking.Rotation.Quaternion())),Seat.FOV,Walking.FOV);
+#endif
+			}
+			return {};
+		}
+		if (CanMove()) { Knight.ReadControls(Pad,Dt,Input); }
+		if (Forest->Tick(Pad,Dt,Use))
+		{
+			bTravel = true;
+			UGameplayStatics::OpenLevel(&Knight,FName(FellLevel::Valley),true,Knight.bPadInput ? TEXT("Story?Pad") : TEXT("Story"));
+		}
+		Sedan->OnFoot(Dt,Forest->LightPower());
+		Hint = Forest->Prompt();
+		return {};
+	}
 	if (Age < 4) { return Input; }
 	if (CanMove()) { Knight.ReadControls(Pad,Dt,Input); }
 	if (Storm)
@@ -139,7 +185,17 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 		Valley(Pad,Dt,Use);
 		return {};
 	}
-	Moonfall(Pad,Dt,Use,Input);
+	if (House) { Moonfall(Pad,Dt,Use,Input); }
+	if (Epilogue)
+	{
+		Epilogue->Tick(Pad,Dt,Use,Input,Hint);
+		if (Epilogue->Ended())
+		{
+			End = 0.f;
+			Hint = FText::GetEmpty();
+			UE_LOG(LogTemp,Display,TEXT("Story: END OF DEMO at Blackspire"));
+		}
+	}
 	return Input;
 }
 
@@ -196,21 +252,7 @@ void FFellStory::Valley(APlayerController& Pad, float Dt, bool Use)
 		}
 		else if (Inspect >= FellCubeMotion::InspectReady && Burn < 0)
 		{
-			float X,Y;
-			Pad.GetInputMouseDelta(X,Y);
-			auto Axis = [&Pad](FKey Key)
-			{
-				const float V = Pad.GetInputAnalogKeyState(Key);
-				return FMath::Abs(V) > .14f ? V : 0.f;
-			};
-			const float Turn = Axis(EKeys::Gamepad_RightX), Tilt = Axis(EKeys::Gamepad_RightY);
-			if (Turn || Tilt) { Knight.bPadInput = true; }
-			else if (X || Y) { Knight.bPadInput = false; }
-			const double Yaw = Turn*Dt*117 + X*1.55;
-			const double Pitch = Tilt*Dt*100 - Y*1.55;
-			SpinSpeed = FVector2D(Yaw,Pitch).Size()/FMath::Max(.001f,Dt);
-			Spin.Yaw = FRotator::NormalizeAxis(Spin.Yaw + Yaw);
-			Spin.Pitch = FRotator::NormalizeAxis(Spin.Pitch + Pitch);
+			SpinSpeed = FellMirrorInput(Pad,Dt,Spin,Knight.bPadInput);
 			// The camera is fixed during inspection. The star is on the -X face.
 			// Allow a little stick drift after the player finds the star.
 			const double Cone = StarHold > 0.f ? 17. : 14.;
@@ -304,14 +346,15 @@ void FFellStory::Moonfall(APlayerController& Pad, float Dt, bool Use, FSwordInpu
 	if (PreviousSwing < .4f && Swing >= .4f) { Knight.Pulse(.49f,.16f,.28f); }
 	if (PreviousSwing < 84.f && Swing >= 84.f) { Knight.Pulse(.41f,.19f,.17f); }
 	if (Unlocked && Swing > .1f) { bDoorOpened = true; }
-	if (bDoorOpened && House->Inside()) { bScene = true; }
+	if (!Epilogue && bDoorOpened && House->Inside()) { bScene = true; }
 	if (bScene)
 	{
 		Input = {};
 		if (Finale->Update(Dt,true))
 		{
-			End = 0;
-			UE_LOG(LogTemp,Display,TEXT("Story: END OF DEMO, sword sheathed=%d"),Blade.IsSheathed());
+			bScene = false;
+			Epilogue = MakeShared<FFellEpilogue>(Knight,House.Get());
+			UE_LOG(LogTemp,Display,TEXT("Story: Moonfall complete, returning control"));
 		}
 		Execution = Finale->ExecutionTime();
 	}
@@ -371,6 +414,9 @@ void FFellStory::Moonfall(APlayerController& Pad, float Dt, bool Use, FSwordInpu
 
 void FFellStory::Camera(FMinimalViewInfo& View) const
 {
+	if (Forest) { Forest->Camera(View); return; }
+	if (Sedan) { Sedan->Camera(View); return; }
+	if (Epilogue) { Epilogue->Camera(View); }
 	if (House && Gloom.IsValid())
 	{
 		const FVector Axis = FRotator(0,-20,0).Vector();
@@ -462,10 +508,10 @@ void FFellStory::Camera(FMinimalViewInfo& View) const
 
 bool FFellStory::Draw(AFellCombatHUD& Hud,int32 Width,int32 Height) const
 {
-	const float Fade = FMath::Max3(1-FMath::SmoothStep(.32f,1.65f,Age),FMath::SmoothStep(4.38f,4.95f,Burn),
-		FMath::SmoothStep(.4f,2.7f,End));
+	const float Fade = FMath::Max3(Sedan ? FMath::Max(Sedan->ExitFade(),1.f-FMath::SmoothStep(.25f,2.1f,Age)) : 1-FMath::SmoothStep(.32f,1.65f,Age),
+		FMath::SmoothStep(4.38f,4.95f,Burn), Epilogue ? Epilogue->Fade() : 0.f);
 	if (Fade > 0) { Hud.DrawRect(FLinearColor(0,0,0,Fade),0,0,Width,Height); }
-	if (Age < 1.66f)
+	if (!Sedan && Age < 1.66f)
 	{
 		const float Blink = FMath::SmoothStep(.92f,1.1f,Age)*(1-FMath::SmoothStep(1.1f,1.49f,Age));
 		Hud.DrawRect(FLinearColor(0,0,0,Blink*(House ? .72f : .39f)),0,0,Width,Height);
@@ -482,9 +528,11 @@ bool FFellStory::Draw(AFellCombatHUD& Hud,int32 Width,int32 Height) const
 	if (!Hint.IsEmpty())
 	{
 		// Keep the rotation prompt clear of the supporting fingers.
-		FFellHints::Prompt(Hud,Width,Height,Hint,.865f,-1.f,Inspect >= 0 ? .63f : .5f);
+		FFellHints::Prompt(Hud,Width,Height,Hint,Sedan ? .93f : .865f,-1.f,Inspect >= 0 ? .63f : .5f,
+			Sedan && !Forest ? Sedan->PromptAlpha() : 1.f);
 	}
-	return Storm || bScene || Age < 4 || !Hint.IsEmpty() || (Steel < 0 && !Knight.Sword->CastingBlend());
+	return Sedan || Storm || bScene || End >= 0 || Age < 4 || !Hint.IsEmpty() ||
+		(House && Steel < 0 && !Knight.Sword->CastingBlend());
 }
 
 
@@ -558,6 +606,11 @@ void FFellStory::Pose(const FTransform& Base, FTransform& Right, FTransform& Lef
 	}
 	const bool Pour = Flame >= 0 && Flame < FellKindle::Lower && Blade.Glove;
 	const bool Handle = House && !bScene && House->Reach() > .001f;
+	if (Epilogue && !Handle)
+	{
+		Epilogue->Pose(Left,*Off,Blade.CastHand,Right,*Main);
+		return;
+	}
 	if (Inspect < 0 && !Handle && !Pour) { return; }
 	FMinimalViewInfo View;
 	Knight.CalcCamera(0,View);

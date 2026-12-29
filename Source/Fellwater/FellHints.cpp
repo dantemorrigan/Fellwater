@@ -36,8 +36,9 @@ namespace FellHintStyle
 }
 
 void FFellHints::Prompt(AFellCombatHUD& Hud, int32 Width, int32 Height, const FText& Text,
-	float Level, float Remaining, float CenterX)
+	float Level, float Remaining, float CenterX, float Alpha)
 {
+	if (Alpha <= .001f) { return; }
 	using namespace FellHintStyle;
 	struct FRun
 	{
@@ -54,9 +55,10 @@ void FFellHints::Prompt(AFellCombatHUD& Hud, int32 Width, int32 Height, const FT
 	{
 		Label.TrimStartAndEndInline();
 		if (Label.IsEmpty()) { return; }
+		const bool Icon = Key && (Label == TEXT("Mouse") || Label == TEXT("LS") || Label == TEXT("RS"));
 		FRun& Run = Runs.Add_GetRef({MoveTemp(Label), Face(Key ? EFace::Key : EFace::Book,(Key ? 17.f : 24.f)*S), Key});
 		Hud.GetTextSize(Run.Label, Run.W, Run.H, Run.Font);
-		Run.Span = Key ? FMath::Max(44.f*S, Run.W + 27.f*S) : Run.W;
+		Run.Span = Icon ? 48.f*S : Key ? FMath::Max(44.f*S, Run.W + 27.f*S) : Run.W;
 		Total += Run.Span + 15.f*S;
 	};
 	int32 Cursor = 0;
@@ -77,20 +79,32 @@ void FFellHints::Prompt(AFellCombatHUD& Hud, int32 Width, int32 Height, const FT
 	const float Mid = Width * CenterX;
 	const float Left = Mid - Total*.5f;
 	const float Band = Total + 244*S;
-	Hud.Stamp(TEXT("Wash"), Mid, Y, Band, 111*S, FLinearColor::White);
+	Hud.Stamp(TEXT("Wash"), Mid, Y, Band, 111*S, FLinearColor::White.CopyWithNewOpacity(Alpha));
 	float X = Left;
 	for (const FRun& Run : Runs)
 	{
 		const float Center = X + Run.Span*.5f;
-		if (Run.Key)
+		if (Run.Key && (Run.Label == TEXT("LS") || Run.Label == TEXT("RS")))
 		{
-			const bool bFace = Run.Label == TEXT("A") || Run.Label == TEXT("X") || Run.Label == TEXT("Y");
-			const bool bShoulder = Run.Label == TEXT("LB");
-			const FName Cap = bFace ? TEXT("Pad") : bShoulder ? TEXT("Shoulder") : TEXT("Key");
-			Hud.Stamp(Cap, Center, Y, bFace ? 44*S : Run.Span, 44*S, Gold);
+			Hud.Stamp(TEXT("Stick"),Center,Y,48*S,44*S,Gold.CopyWithNewOpacity(Gold.A*Alpha));
+			Caption(Hud,FText::FromString(Run.Label.Left(1)),Run.Font,Center,Y-6*S,Light.CopyWithNewOpacity(Light.A*Alpha));
 		}
-		Hud.DrawText(Run.Label, Light, FMath::RoundToFloat(Center - Run.W*.5f),
-			FMath::RoundToFloat(Y - Run.H*.5f - (Run.Key ? S : 0.f)), Run.Font);
+		else if (Run.Key && Run.Label == TEXT("Mouse"))
+		{
+			Hud.Stamp(TEXT("Mouse"),Center,Y,44*S,44*S,Gold.CopyWithNewOpacity(Gold.A*Alpha));
+		}
+		else
+		{
+			if (Run.Key)
+			{
+				const bool bFace = Run.Label == TEXT("A") || Run.Label == TEXT("X") || Run.Label == TEXT("Y");
+				const bool bShoulder = Run.Label == TEXT("LB") || Run.Label == TEXT("LT");
+				const FName Cap = bFace ? TEXT("Pad") : bShoulder ? TEXT("Shoulder") : TEXT("Key");
+				Hud.Stamp(Cap, Center, Y, bFace ? 44*S : Run.Span, 44*S, Gold.CopyWithNewOpacity(Gold.A*Alpha));
+			}
+			Hud.DrawText(Run.Label, Light.CopyWithNewOpacity(Light.A*Alpha), FMath::RoundToFloat(Center - Run.W*.5f),
+				FMath::RoundToFloat(Y - Run.H*.5f - (Run.Key ? S : 0.f)), Run.Font);
+		}
 		X += Run.Span + 15*S;
 	}
 	if (Remaining >= 0.f)

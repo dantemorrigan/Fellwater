@@ -1,6 +1,9 @@
 #include "FellStory.h"
 
 #include "FellChapel.h"
+#include "FellEpilogue.h"
+#include "FellForest.h"
+#include "FellSedan.h"
 #include "FellCubeMotion.h"
 #include "FellStorm.h"
 #include "Fellwater.h"
@@ -16,6 +19,8 @@
 #if !UE_BUILD_SHIPPING
 #include "Components/StaticMeshComponent.h"
 #include "FellFire.h"
+#include "FellLevel.h"
+#include "Kismet/GameplayStatics.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/SkinWeightVertexBuffer.h"
 
@@ -157,9 +162,11 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	auto Tap = [&](FKey Key) { Button(Key,true); Release = Key; };
 	auto Next = [&]() { ++Step; Wait = 0; };
 	const bool HandReview = FParse::Param(FCommandLine::Get(),TEXT("HandReview"));
+	const bool Journey = FParse::Param(FCommandLine::Get(),TEXT("JourneyReview"));
+	const bool ChangesOnly = Journey && FParse::Param(FCommandLine::Get(),TEXT("JourneyChanges"));
 	const bool Gestures = !HandReview && FParse::Param(FCommandLine::Get(),TEXT("GestureReview"));
 	const bool CubeOnly = !HandReview && FParse::Param(FCommandLine::Get(),TEXT("CubeReview"));
-	// A new story starts after each map's warmup, so both legs have their own timeout.
+	// Each map starts its own clock after warmup.
 	if (HandReview && Age > 40.f)
 	{
 		UE_LOG(LogTemp,Error,TEXT("HandReview: timed out in %s at step %d, cube %.2f sword %.2f torch %.2f door %.1f"),
@@ -180,6 +187,13 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	{
 		if (Gestures && Step < 4) { return; }
 		FString FrameName(Name);
+		if (Journey)
+		{
+			if (FrameName.StartsWith(TEXT("Story")) && FrameName != TEXT("StoryStrike.png") &&
+				FrameName != TEXT("StoryCube.png") && FrameName != TEXT("StoryTorch.png") &&
+				FrameName != TEXT("StoryFinish.png") && FrameName != TEXT("StoryEnd.png")) { return; }
+			FrameName = FString(ChangesOnly ? TEXT("JourneyChanges/") : TEXT("Journey/"))+FrameName;
+		}
 		if (CubeOnly && !FrameName.StartsWith(TEXT("Cube"))) { return; }
 		if (HandReview)
 		{
@@ -220,6 +234,199 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	{
 		if (Clock >= At && !Frames.Contains(Name)) { Frames.Add(Name); Shot(Name); }
 	};
+	if (Age > (Sedan ? 182.f : Knight.bHearth ? 165.f : 85.f))
+	{
+		UE_LOG(LogTemp,Error,TEXT("Journey: timeout %s step %d at %s"),*Knight.GetWorld()->GetMapName(),
+			Step,*Knight.GetActorLocation().ToCompactString());
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
+	if (Sedan && !Forest)
+	{
+		Frame(Age,.09f,TEXT("StartBlack.png"));
+		Frame(Age,1.13f,TEXT("Reveal.png"));
+		Frame(Age,2.7f,TEXT("Driver.png"));
+		if (Step == 0 && Age > 3.f) { Button(EKeys::D,true); Next(); }
+		if (Step == 1 && Age > 5.f) { Button(EKeys::D,false); Next(); }
+		if (Step == 2 && Age > 6.f) { Button(EKeys::A,true); Next(); }
+		if (Step == 3 && Age > 7.5f) { Button(EKeys::A,false); Tap(EKeys::Gamepad_FaceButton_Top); Next(); }
+		Frame(Age,3.43f,TEXT("Steering.png"));
+		Frame(Age,8.7f,TEXT("DriverPad.png"));
+		Frame(Age,10.08f,TEXT("Glass.png"));
+		auto LookAside = [&](float Begin)
+		{
+			return FMath::SmoothStep(Begin,Begin+1.6f,Age)-FMath::SmoothStep(Begin+3.3f,Begin+5.f,Age);
+		};
+		const float Passing = Sedan->PassingTime();
+		Sedan->ReviewLook(58.*(LookAside(30.f)-LookAside(23.f)));
+		Frame(Age,25.6f,TEXT("LeftVerge.png"));
+		Frame(Age,32.5f,TEXT("RightVerge.png"));
+		Frame(Age,Passing-10.4f,TEXT("CrossingSign.png"));
+		Frame(Age,Passing-3.78f,TEXT("VergeApproach.png"));
+		Frame(Age,Passing-2.42f,TEXT("Stag.png"));
+		Frame(Age,Passing-1.82f,TEXT("Pass.png"));
+		Frame(Age,Passing-1.28f,TEXT("SideGlass.png"));
+		Frame(Age,Passing+5.f,TEXT("RidgeRoad.png"));
+		Frame(Age,49.5f,TEXT("LongBend.png"));
+		Frame(Age,50.21f,TEXT("LongBendNear.png"));
+		Frame(Age,72.f,TEXT("Braking.png"));
+		Frame(Age,82.f,TEXT("Shoulder.png"));
+		if (Step == 4 && Age > 76.f) { Button(EKeys::S,true); Next(); }
+		if (Step == 5 && Age > 77.1f) { Button(EKeys::S,false); Next(); }
+		if (Step == 6 && Sedan->Parked()) { Next(); }
+		if (Step == 7)
+		{
+			Frame(Wait,.53f,TEXT("Parked.png"));
+			if (Wait > 1.2f) { Tap(EKeys::E); Next(); }
+		}
+		Frame(Sedan->AnimationTime(),.91f,TEXT("KeyGrip.png"));
+		Frame(Sedan->AnimationTime(),1.17f,TEXT("Ignition.png"));
+		Frame(Sedan->AnimationTime(),1.39f,TEXT("KeyRelease.png"));
+		Frame(Sedan->AnimationTime(),1.69f,TEXT("Withdraw.png"));
+		Frame(Sedan->AnimationTime(),1.97f,TEXT("ExitDim.png"));
+		Frame(Sedan->AnimationTime(),2.38f,TEXT("ExitBlack.png"));
+		return;
+	}
+	if (Forest)
+	{
+		if (Step == 8 && !Frames.Contains(TEXT("Trailhead.png")))
+		{
+			UE_LOG(LogTemp,Display,TEXT("Journey: on foot at %.2f s"),Age);
+			Step = 20;
+			Wait = 0.f;
+		}
+		const FVector2D Here(Knight.GetActorLocation());
+		const FVector SedanCenter(-478.,-100.,116.);
+		if (Step == 20)
+		{
+			Frame(Wait,.32f,TEXT("ExitReveal.png"));
+			Frame(Wait,.84f,TEXT("Trailhead.png"));
+			if (Wait < 1.) { return; }
+			Pad.SetControlRotation(FRotator(-83.,0.,0.));
+			Frame(Wait,1.55f,TEXT("Jacket.png"));
+			if (Wait < 2.f) { return; }
+			Step = 22;
+		}
+		if (Step == 22)
+		{
+			// Walk around the boot, keeping the parked collision active.
+			if (Here.Y < 307.)
+			{
+				const FVector2D ToRear = FVector2D(-665.,339.)-Here;
+				Pad.SetControlRotation(FRotator(-6.,FMath::RadiansToDegrees(FMath::Atan2(ToRear.Y,ToRear.X)),0.));
+				Knight.Move(FVector2D(1.,0.),false,false);
+				return;
+			}
+			Next();
+		}
+		if (Step == 23)
+		{
+			Pad.SetControlRotation((SedanCenter-Knight.GetPawnViewLocation()).Rotation());
+			Frame(Wait,.72f,TEXT("Rear.png"));
+			if (Wait < 1.f) { return; }
+			Step = 0;
+		}
+		const FVector2D Route[] = {{-435,300},{-282,237},{-160,13},{120,-12},{400,-32},{800,18},{1200,95},{1570,170},
+			{1900,126},{2220,-32},{2520,-190},{2860,-245}};
+		if (Here.X > 12. && !Frames.Contains(TEXT("Sedan.png")))
+		{
+			if (Step != 21) { Step = 21; Wait = 0.f; }
+			Pad.SetControlRotation((SedanCenter-Knight.GetPawnViewLocation()).Rotation());
+			Frame(Wait,.75f,TEXT("Sedan.png"));
+			if (Frames.Contains(TEXT("Sedan.png"))) { Step = 3; }
+			return;
+		}
+		if (Forest->CanMove())
+		{
+			if (Step < UE_ARRAY_COUNT(Route)-1 && Here.X > Route[Step].X-32) { ++Step; }
+			const FVector2D Towards = Route[Step]-Here;
+			const FRotator Look(-3.,FMath::RadiansToDegrees(FMath::Atan2(Towards.Y,Towards.X)),0.);
+			Pad.SetControlRotation(Look);
+			Knight.Move(FVector2D(1.,0.),false,false);
+		}
+		Frame(Forest->CrowTime(),.55f,TEXT("Crows.png"));
+		Frame(Forest->CrowTime(),3.23f,TEXT("Dark.png"));
+		if (Forest->WantsLight() && Forest->CrowTime() > 3.8f && !Frames.Contains(TEXT("DrawLight")))
+		{
+			Frames.Add(TEXT("DrawLight"));
+			Tap(EKeys::E);
+		}
+		Frame(Forest->CrowTime(),5.48f,TEXT("Flashlight.png"));
+		Frame(Forest->CrowTime(),4.58f,TEXT("Unclip.png"));
+		Frame(Forest->EncounterTime(),3.f,TEXT("Silhouette.png"));
+		Frame(Forest->EncounterTime(),5.78f,TEXT("Fear.png"));
+		Frame(Forest->EncounterTime(),8.7f,TEXT("Visitor.png"));
+		Frame(Forest->EncounterTime(),12.8f,TEXT("Close.png"));
+		Frame(Forest->EncounterTime(),16.55f,TEXT("Offer.png"));
+		Frame(Forest->TakeTime(),.64f,TEXT("Acceptance.png"));
+		Frame(Forest->TakeTime(),1.02f,TEXT("Lift.png"));
+		Frame(Forest->TakeTime(),1.94f,TEXT("ForestPull.png"));
+		if (Forest->OffersCube() && Forest->EncounterTime() > 17.1f && !Frames.Contains(TEXT("TakeCube")))
+		{
+			Frames.Add(TEXT("TakeCube"));
+			Tap(EKeys::Gamepad_FaceButton_Top);
+		}
+		return;
+	}
+	if (Epilogue && House)
+	{
+		if (Step != 30) { Wait = 0.f; Step = 30; }
+		if (!Epilogue->Locked())
+		{
+			if (Frames.Contains(TEXT("ExitFallback"))) { return; }
+			const FVector To = House->ExitApproach()-Knight.GetActorLocation();
+			Pad.SetControlRotation(FRotator(-7,To.Rotation().Yaw,0));
+			if (Wait > .42f) { Knight.Move(FVector2D(1,0),false,false); }
+			if (Wait > 8.f)
+			{
+				UE_LOG(LogTemp,Warning,TEXT("Journey: Moonfall exit fallback at %s"),*Knight.GetActorLocation().ToCompactString());
+				Frames.Add(TEXT("ExitFallback"));
+				Place(House->ExitApproach(),FVector::ZeroVector,167);
+				Pad.SetControlRotation(FRotator(-7,160,0));
+			}
+			return;
+		}
+		Frame(Epilogue->InspectTime(),4.9f,TEXT("Return.png"));
+		if (Epilogue->InspectTime() > 5.4f) { Epilogue->AlignStar(); }
+		return;
+	}
+	// Optional development pass for the prologue, world teardown and
+	// two-handed push. Skip the previously verified middle chapters.
+	if (ChangesOnly && Storm)
+	{
+		Frame(Age,4.9f,TEXT("Knight.png"));
+		if (Age > 5.7f)
+		{
+			UE_LOG(LogTemp,Display,TEXT("Journey: Valley loaded. Skipping to the gate approach for review."));
+			bTravel = true;
+			UGameplayStatics::OpenLevel(&Knight,FName(FellLevel::Hearth),true,TEXT("Story"));
+		}
+		return;
+	}
+	if (Knight.bHearth)
+	{
+		Frame(Age,5.1f,TEXT("Hearth.png"));
+		if (ChangesOnly && Age > 5.65f && !Frames.Contains(TEXT("AtKeep")))
+		{
+			Frames.Add(TEXT("AtKeep"));
+			const FVector Ground = Epilogue->GateApproach();
+			Place(Ground,FVector(-390.,0.,0.),Ground.Z);
+			Knight.ResetFooting();
+			Pad.SetControlRotation(FRotator(-2.,0.,0.));
+		}
+		Frame(Age,42.f,TEXT("Ascent.png"));
+		if (Step == 0 && Age>6 && Epilogue->WalkToGate(Pad,Dt)) { Next(); }
+		if (Step == 1)
+		{
+			Frame(Wait,.5f,TEXT("OpenPrompt.png"));
+			if (Wait > 1.f) { Button(EKeys::W,true); Next(); }
+		}
+		Frame(Epilogue->OpeningTime(),1.28f,TEXT("Brace.png"));
+		Frame(Epilogue->OpeningTime(),2.20f,TEXT("Doors.png"));
+		if (End < 0) { return; }
+		Frame(End,.45f,TEXT("Cut.png"));
+		if (Step == 2) { Button(EKeys::W,false); Step = 12; }
+	}
 	Frame(Age,1.76f,Storm ? TEXT("StoryFieldWake.png") : TEXT("StoryHillWake.png"));
 	Frame(Age,2.86f,Storm ? TEXT("StoryFieldRise.png") : TEXT("StoryHillRise.png"));
 	Frame(Weather,9.2f,TEXT("StoryRain.png"));
@@ -355,6 +562,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		else if (Step == 4)
 		{
 			// Interrupt one brief look, then keep the star in view without pressing Use.
+			if (Journey) { Spin = FRotator(4.f,5.f,0.f); }
 			if (CubeOnly)
 			{
 				const float Away = FMath::SmoothStep(.18f,.43f,Wait) - FMath::SmoothStep(.70f,1.02f,Wait);
@@ -367,7 +575,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 				Next();
 			}
 		}
-		else if (Step == 5 && HandReview && Burn < 0.f)
+		else if (Step == 5 && (Journey || HandReview) && Burn < 0.f)
 		{
 			// Resume the scripted look if mouse movement interrupted the hold.
 			Spin = FRotator(4.f,5.f,0.f);

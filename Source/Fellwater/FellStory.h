@@ -21,6 +21,7 @@ public:
 	bool Draw(AFellCombatHUD& Hud, int32 Width, int32 Height) const;
 	bool Ended() const { return End >= 0; }
 	bool CanMove() const;
+	bool InCar() const { return Sedan && !Forest; }
 
 private:
 	void Valley(APlayerController& Pad, float Dt, bool Use);
@@ -34,6 +35,9 @@ private:
 	TSharedPtr<struct FFellMeadowReview> MeadowReview;
 
 	AFellwaterWalker& Knight;
+	TSharedPtr<class FFellSedan> Sedan;
+	TSharedPtr<class FFellForest> Forest, Trail;
+	TSharedPtr<class FFellEpilogue> Epilogue;
 	TSharedPtr<FFellStorm> Storm;
 	TSharedPtr<FFellCubeAudio> CubeAudio;
 	TWeakObjectPtr<UStaticMeshComponent> Veil;
