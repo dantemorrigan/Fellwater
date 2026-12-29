@@ -1,7 +1,8 @@
 # Fellwater
 
-The development branch of Fellwater connects four story locations in
-Unreal Engine 5.9 for Windows. Start at the wheel of a cream and orange
+Fellwater 0.9.0 brings the revised four-location story and two-handed
+sword combat together in the UE 5.9 development build for Windows.
+Start at the wheel of a cream and orange
 sedan, follow the trail into Green Forest and meet the Hollow. Beyond
 the forest, explore on foot in blackened plate with a two-handed
 longsword and left-hand fire magic. Look down to see the armour and
@@ -846,6 +847,9 @@ from one object to the next.
 
 ## Swordplay
 
+The raised guard, revised cuts and new contact response are part of the
+0.9.0 source build. The download still contains the 0.8.0 combat system.
+
 In free exploration the knight starts with the sword drawn in the valley
 and sheathed at the other three destinations. Press once per cut. Tap again as
 the blade accelerates to queue the next cut. Forehand, backhand and a
@@ -854,7 +858,9 @@ return form the slower heavy sequence. You can switch attack types during
 a chain. A single follow-up can be queued through the end of any cut,
 including a riposte or finisher. The hands stay up and the next wind-up
 is shorter. Hold guard to cancel the queued cut.
-A successful parry opens a brief window for a short-edge counter.
+A successful parry opens a brief window for a short-edge counter. The
+near cut clears the line and the point drives forward. Only the advancing
+tip can pierce during this second phase. Both phases share one hit.
 An attack input with the sword stowed starts the draw. The scabbard
 hangs from two leather straps on the left hip. Each strap connects a brass
 ring on the fitted belt to an eye on the scabbard. The belt moves with the
@@ -862,7 +868,11 @@ pelvis as the knight steps and turns. The left hand tips the scabbard clear
 as the right hand draws the blade. Press R or X again to reverse the
 1.48-second motion.
 
-At rest the sword points forward on the right, with the tip in view.
+At rest the blade rises to the upper right and leaves the top of the
+16:9 view. The right hand sits just below the guard and the left supports
+the lower wrap. The hands absorb the walking stride together. During
+quiet stretches two fingers at a time ease their pressure on the grip.
+Turning quickly, running or starting a combat action interrupts the motion.
 Looking down brings the low grip in front of the right hip. The left
 shoulder rolls forward, the elbow clears the breastplate and the head
 leans past the hands. Holding guard moves both hands to the lower left
@@ -878,21 +888,25 @@ the end of the fluted pear pommel.
 The blade is 107 cm long from guard to point. The weapon follows a two-hand
 grip with a simulated 2.15 kg mass, limited torque and angular damping.
 Movement slows during a cut. The camera and torso follow the turn slightly.
-The white centre point helps with aim. Hits follow the moving steel.
+The white centre point helps with aim. The forehand, return and high
+cuts align the leading edge with its actual swing. The sweep follows
+the taper from the guard to the point. A flat brush cannot cut the wight.
 The blade uses a kinematic collider for loose physics bodies. During free
 movement a contact constraint shifts and turns the grip at obstacles.
 As the wight closes in, the knight draws the hilt back and raises the point.
 At rest and in guard, the hands clear the wight's moving armour. During a
 cut the edge sweeps the animated surface and scores one damaging contact
 per stroke. Loose rags and belts let the edge reach the surface beneath
-them. A brush up to 1.5 m/s can leave a scratch. Flesh and armour
-let the edge finish its arc at full momentum. Blood follows the edge out
+them. A cutting brush up to 1.5 m/s can leave a scratch. Flesh and armour
+briefly check the weapon before the follow-through. The player can still
+queue a cut during contact. Blood follows the edge out
 of a wound. An intercept by the wight's weapon can stop the strike.
 Scenery constrains the blade throughout the swing. A committed
 cut into a tree can lodge there until you use **Pull free**. You can turn
 your head while the hands stay braced against the lodged blade.
 The energy and angle of impact set the size of cuts in bark, soil and
-stone. Up to 96 scenery marks persist in the current world. Wounds and
+stone. Wood splinters and stone sparks start at the point of impact.
+Up to 96 scenery marks persist in the current world. Wounds and
 scratches follow the struck bone. The HUD hides in menus and executions.
 Once the guard is up, frontal point damage is deflected if the incoming
 path crosses the simulated blade. The distance from the grip to the
@@ -920,8 +934,9 @@ The split hem, sash, torn sleeve and lining trail changes of direction.
 The shoulder plate, hip plate, lowest collar ring and medal have shorter,
 limited swings. These are spring-driven joints without cloth collision.
 
-The view widens from 78° to 108° over 0.4 seconds on entering a duel.
-The same field of view is used at every fighting distance. The camera
+In daylight, drawing the sword widens the view from 78° to 102°.
+Night exploration keeps its vertical framing. Entering a duel blends
+to 102° over 0.4 seconds and holds that lens at every distance. The camera
 stays under your control. Aim around the waist to see the whole stance
 at thrust range. In close guard the knight leans back up to 8 cm.
 At arm's length part of the opponent can still fall outside the frame.
@@ -1084,9 +1099,15 @@ Captures go to `Saved/Screenshots/Interface*.png`. The game exits at the end.
 Add `-MenuOnly` to stop after the title, settings, location list and return.
 
 Use `-SwordReview -ContactReview` for the tree strike, extraction, steep
-downward cuts and scabbard check. Add `-ChainReview` to approach the oak
-in guard and follow it with a duel using rapid input. This saves
-`Impact*.png` and `Chain*.png` in `Saved/Screenshots`.
+downward cuts and scabbard check. Add `-ChainReview` to open with the
+ready stance, an armed walk and a light-to-heavy link in the meadow.
+The same pass approaches the oak in guard and ends with a duel using rapid input.
+Contact frames depend on actual collisions. The review saves
+`Impact*.png` and `Chain*.png` in `Saved/Screenshots`. Check `ChainReady`,
+`ChainWalk` and `ChainLink` for grip placement. `ImpactRearmed` shows
+the animated gloves after drawing. The `right` and `left` flags in
+`ContactReview` report the static fallback meshes, which stay hidden
+when the animated gauntlets are in use.
 Use `-SwordReview -ScarReview` to place two cuts at different heights
 and energies on the same tree, then inspect the bark from both sides.
 
@@ -1490,14 +1511,21 @@ existing assets after edits. Check timing markers if a clip changes length.
   `BloodTransfer4K` if the asset already exists. Run `Tools/wight_fx.py`
   via the Unreal Python commandlet with `-RefreshBlood` to rebuild the two
   blood shaders. This leaves the spark material alone.
-- `ArtSource/Knight/Fellwater.blend` opens on the sword and both grips.
+- `ArtSource/Knight/Fellwater.blend` opens through **Knight eye** at
+  163 cm with a 102° horizontal field of view. **Sword study** is a
+  four-slot Blender preview of the grip, two glove sockets and armature.
+  Scrub the timeline markers for the stride, light and heavy chains,
+  guard and counter. Crossing markers show the blade passing the aim line.
+  Collision, finger seating and the final elbow solve run in Unreal.
   The lower glove is a mirrored, linked copy. Each
   fluted plate, rolled cuff and rivet is a separate mesh island within
-  `FellHarness`. Each follows its forearm bone. Unhide the body and armature
+  `FellHarness`. Each follows its forearm bone. Unhide the armature
   to edit the armour. The full source model is in `Harness.glb`. The original
   static glove is the fallback. Both hands now use `SK_Gauntlet` from
-  `Cast.blend` with a mirrored lower grip. The five cuts on **Grip centre** use 100 fps.
-  The Diagonal guard action previews the live guard blend in FellSword.cpp.
+  `Cast.blend` with a mirrored lower grip. In its **Hand workshop** scene,
+  **Regrip | Upper** and **Settle | Lower** contain the finger keys.
+  **Grip centre** has ten 100 fps source actions for the five cuts, riposte,
+  diagonal guard, walk and two grip adjustments.
   `Source/Fellwater/FellCuts.inl` contains the corresponding control keys in
   centimetres and degrees. Keep them in sync when changing the actions.
   `FellSword.cpp` drives the blade and `FellHarness.cpp` solves arms and feet.

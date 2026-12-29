@@ -675,8 +675,12 @@ void AFellwaterWalker::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 		const float HalfHeight = FMath::Tan(FMath::DegreesToRadians(32.f));
 		OutResult.FOV = 2.f * FMath::RadiansToDegrees(FMath::Atan(HalfHeight * OutResult.AspectRatio));
 	}
-	else { OutResult.FOV = FMath::Lerp(OutResult.FOV, 88.f, float(Sword->CastingBlend())); }
-	OutResult.FOV = FMath::Lerp(OutResult.FOV, 108.f, FMath::SmoothStep(0.f, 1.f, DuelView));
+	else
+	{
+		OutResult.FOV = FMath::Lerp(OutResult.FOV, 88.f, float(Sword->CastingBlend()));
+		OutResult.FOV = FMath::Lerp(OutResult.FOV, 102.f, float(Sword->ReadyView()));
+	}
+	OutResult.FOV = FMath::Lerp(OutResult.FOV, 102.f, FMath::SmoothStep(0.f, 1.f, DuelView));
 	Sword->ExecutionView(OutResult);
 	// Blackwater's volume supplies its own lens settings.
 	if (bBlackwater && Hurt <= 0.f && Fallen <= 0.f) { return; }

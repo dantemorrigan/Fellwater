@@ -13,7 +13,7 @@ public:
 	FTransform BeltFrame() const;
 	FLinearColor Soles[2] = { FLinearColor::Transparent, FLinearColor::Transparent };
 	static const FVector Cuff;
-	static FTransform GrippingHand(const FTransform& Grip, const FTransform& Base, bool bLeft);
+	static FTransform GrippingHand(const FTransform& Grip, const FTransform& Base, bool bLeft, double Combat = 0.);
 	static double RunBlend(double Gait) { return FMath::SmoothStep(1., 1.85, Gait); }
 	void BlendRunningHand(FTransform& Hand, int32 Side, double Phase, double Weight) const;
 	static void LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down);
@@ -31,6 +31,7 @@ private:
 		int32 Shoulder;
 		FLimb Arm, Leg;
 		FVector FloorNormal = FVector::UpVector;
+		FVector ElbowPole = FVector::ZeroVector;
 		double FloorHeight = 0.0;
 		double ForearmRoll = 0.0;
 		double TurnYaw = 0.0;

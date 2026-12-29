@@ -13,19 +13,25 @@
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
 
-void FWightFX::Preload(UWorld* World)
+void FWightFX::Preload(UWorld* World, bool bEncounter)
 {
-	if (World && World->GetNetMode() != NM_DedicatedServer && !TActorIterator<AWightEffects>(World))
-	{
-		World->SpawnActor<AWightEffects>();
-	}
+	if (!World || World->GetNetMode() == NM_DedicatedServer) { return; }
+	TActorIterator<AWightEffects> Existing(World);
+	AWightEffects* FX = Existing ? *Existing : World->SpawnActor<AWightEffects>();
+	if (FX && bEncounter) { FX->PrepareEncounter(); }
 }
 
-void FWightFX::Emit(UWorld* World, EWightCue Cue, const FVector& Where, const FVector& Direction)
+float FWightFX::BladeStrength(float RawDamage)
+{
+	// Sword point damage carries 0.14 units per joule, before armour and head bonuses.
+	return 1.f - FMath::Exp(-FMath::Max(0.f, RawDamage) / (134.f * .14f));
+}
+
+void FWightFX::Emit(UWorld* World, EWightCue Cue, const FVector& Where, const FVector& Direction, float Strength)
 {
 	if (!World) { return; }
 	TActorIterator<AWightEffects> FX(World);
-	if (FX) { FX->Impact(Cue, Where, Direction); }
+	if (FX) { FX->Impact(Cue, Where, Direction, FMath::Clamp(Strength, 0.f, 1.f)); }
 }
 
 void FWightFX::Spatter(USceneComponent& Surface, FName Bone, FVector Offset, FRotator Rotation, float Radius, float Lifetime)
@@ -51,8 +57,7 @@ void FWightFX::Wound(USceneComponent& Surface, FName Bone, FVector Point, FVecto
 	const FVector Projection = Frame.InverseTransformVectorNoScale(-Normal);
 	const FVector Slash = Frame.InverseTransformVectorNoScale(Direction);
 	const FRotator Axis = FRotationMatrix::MakeFromXZ(Projection, Slash).Rotator();
-	// Point damage carries the raw strike energy before armour or head multipliers.
-	const double Severity = 1. - FMath::Exp(-double(Damage) / (134. * .14));
+	const double Severity = BladeStrength(Damage);
 	const double Length = 1.55 + (bArmour ? 9.3 : 10.5)*Severity;
 	if (!bArmour)
 	{
@@ -92,7 +97,8 @@ AWightEffects::AWightEffects()
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Impacts")));
 	Sparks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Sparks"));
 	Blood = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Blood"));
-	for (auto* Batch : { Sparks.Get(), Blood.Get() })
+	Splinters = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Bark splinters"));
+	for (auto* Batch : { Sparks.Get(), Blood.Get(), Splinters.Get() })
 	{
 		Batch->SetupAttachment(RootComponent);
 		Batch->SetMobility(EComponentMobility::Movable);
@@ -108,11 +114,18 @@ AWightEffects::AWightEffects()
 void AWightEffects::BeginPlay()
 {
 	Super::BeginPlay();
-	UStaticMesh* Drop = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	Blood->SetStaticMesh(Drop);
-	Sparks->SetStaticMesh(Drop);
-	Blood->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Wight/M_WetBlood.M_WetBlood")));
+	// The knight's fire already uses both meshes and both materials.
+	Sparks->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+	Splinters->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Splinters->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Fire/M_Cinder.M_Cinder")));
 	Sparks->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Wight/M_HotFleck.M_HotFleck")));
+}
+
+void AWightEffects::PrepareEncounter()
+{
+	if (Spatial) { return; }
+	Blood->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+	Blood->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Wight/M_WetBlood.M_WetBlood")));
 	StainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Wight/M_PooledBlood.M_PooledBlood"));
 	GougeMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Wight/M_SwordGouge.M_SwordGouge"));
 
@@ -138,7 +151,7 @@ void AWightEffects::BeginPlay()
 		Blood->GetMaterial(0) && Sparks->GetMaterial(0)), int32(Clips[TEXT("Breath")] && Clips[TEXT("Notice")] && Clips[TEXT("Scream")]));
 }
 
-void AWightEffects::Foley(EWightCue Cue, const FVector& Location)
+void AWightEffects::Foley(EWightCue Cue, const FVector& Location, float Strength)
 {
 	const float Effects = UFellSoundscape::EffectsVolumeFor(GetWorld());
 	if (Effects <= 0.f) { return; }
@@ -147,7 +160,12 @@ void AWightEffects::Foley(EWightCue Cue, const FVector& Location)
 		USoundWave* Wave = Clips.FindRef(Name);
 		if (!Wave) { return; }
 		Volume *= Effects;
-		Pitch *= FMath::FRandRange(.94f, 1.05f);
+		if (Cue == EWightCue::Flesh || Cue == EWightCue::Plate || Cue == EWightCue::Block)
+		{
+			Volume *= .43f + .76f * Strength;
+			Pitch *= (1.10f - .14f * Strength) * FMath::FRandRange(.98f, 1.02f);
+		}
+		else { Pitch *= FMath::FRandRange(.94f, 1.05f); }
 		UE_LOG(LogTemp, Verbose, TEXT("Wight foley: %s gain=%.2f pitch=%.2f"), *Wave->GetName(), Volume, Pitch);
 		if (Cue == EWightCue::Breath || Cue == EWightCue::Notice || Cue == EWightCue::Scream)
 		{
@@ -158,6 +176,8 @@ void AWightEffects::Foley(EWightCue Cue, const FVector& Location)
 	};
 	switch (Cue)
 	{
+		case EWightCue::Wood:
+		case EWightCue::Stone: break; // The sword plays these clips with the matching controller pulse.
 		case EWightCue::Breath: Play(TEXT("Breath"), .54f, .92f); break;
 		case EWightCue::Notice: Play(TEXT("Notice"), 1.f, .96f); break;
 		case EWightCue::Scream: Play(TEXT("Scream"), .89f, 1.f); break;
@@ -234,15 +254,18 @@ void AWightEffects::Stain(const FVector& Where, float Size, bool bPool)
 	}
 }
 
-void AWightEffects::Impact(EWightCue Cue, const FVector& Where, const FVector& Direction)
+void AWightEffects::Impact(EWightCue Cue, const FVector& Where, const FVector& Direction, float Strength)
 {
-	Foley(Cue, Where);
+	Foley(Cue, Where, Strength);
 	if (Cue == EWightCue::Fall) { Stain(Where, 45.f, true); return; }
-	const bool bHot = Cue == EWightCue::Block || Cue == EWightCue::Plate;
+	const bool bWood = Cue == EWightCue::Wood;
+	const bool bStone = Cue == EWightCue::Stone;
+	if ((bWood || bStone) && Strength < .03f) { return; }
+	const bool bHot = Cue == EWightCue::Block || Cue == EWightCue::Plate || bStone;
 	const bool bExtract = Cue == EWightCue::Extract;
 	const bool bJet = Cue == EWightCue::Pierce || Cue == EWightCue::Sever || bExtract;
 	const bool bFlow = Cue == EWightCue::Drive || Cue == EWightCue::Drip || Cue == EWightCue::Strain;
-	if (!bHot && !bJet && !bFlow && Cue != EWightCue::Flesh && Cue != EWightCue::Withdraw) { return; }
+	if (!bHot && !bWood && !bJet && !bFlow && Cue != EWightCue::Flesh && Cue != EWightCue::Withdraw) { return; }
 
 	FHitResult Floor;
 	const bool bFloor = GetWorld()->LineTraceSingleByObjectType(Floor, Where, Where - FVector(0,0,300),
@@ -251,7 +274,7 @@ void AWightEffects::Impact(EWightCue Cue, const FVector& Where, const FVector& D
 	const FVector Forward = Direction.GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
 	const FVector Side = FVector::CrossProduct(FVector::UpVector, Forward);
 	const FVector Up = FVector::UpVector;
-	FSpray& Spray = bHot ? Flecks : Liquid;
+	FSpray& Spray = bWood ? Chips : bHot ? Flecks : Liquid;
 	auto Launch = [&](FVector Velocity, float Delay, float Width, float Trail, bool bPaint)
 	{
 		// Solve time to the local ground plane once. Only the larger spatters
@@ -261,6 +284,19 @@ void AWightEffects::Impact(EWightCue Cue, const FVector& Where, const FVector& D
 		if (bHot) { Life = FMath::Min(Life, FMath::FRandRange(.08f, .32f)); }
 		Spray.Drops.Add(FDrop{Where, Velocity, -Delay, Life, Width, Trail, bPaint});
 	};
+	if (bWood)
+	{
+		const int32 Count = 2 + FMath::RoundToInt(11.f * Strength);
+		for (int32 I = 0; I < Count; ++I)
+		{
+			const FVector Scatter = Direction + FMath::VRand() * .76 + .18 * Up;
+			const float Speed = FMath::FRandRange(72.f, 140.f + 145.f * Strength);
+			Launch(Scatter * Speed, FMath::FRandRange(0.f,.026f), FMath::FRandRange(.08f,.24f),
+				FMath::FRandRange(.37f,1.55f), false);
+		}
+		SetActorTickEnabled(true);
+		return;
+	}
 	if (bFlow)
 	{
 		// The first pulse breaks sideways. Later streams fall from the
@@ -297,23 +333,30 @@ void AWightEffects::Impact(EWightCue Cue, const FVector& Where, const FVector& D
 			}
 		}
 	}
-	const int32 Count = bJet ? 145 : Cue == EWightCue::Block ? 61 : 37;
+	const bool bStrike = bHot || Cue == EWightCue::Flesh;
+	const int32 Peak = bStone ? 19 : Cue == EWightCue::Block ? 61 : 37;
+	const int32 Count = bStrike ? FMath::RoundToInt(Peak * (.19f + .81f * Strength)) : bJet ? 145 : 37;
 	for (int32 I = 0; I < Count; ++I)
 	{
-		const FVector Bias = bHot ? .48 * Direction + .32 * Up : bJet ? .06 * Up : .55 * Direction;
-		FVector Velocity = (FMath::VRand() + Bias) * FMath::FRandRange(86.f, bHot ? 685.f : 318.f);
+		const FVector Bias = bHot ? Direction + .15 * Up : bJet ? .06 * Up : .55 * Direction;
+		const FVector Scatter = bStrike ? FMath::VRand() * .79 : FMath::VRand();
+		FVector Velocity = (Scatter + Bias) * FMath::FRandRange(86.f, bHot ? 620.f : 318.f);
+		if (bStrike) { Velocity *= .52f + .48f * Strength; }
 		if (bJet) { Velocity -= Forward * (.75*Velocity.Dot(Forward)); }
 		const float Width = bHot ? FMath::FRandRange(.068f,.21f) : .042f + .083f*FMath::Square(FMath::FRand());
-		Launch(Velocity, FMath::FRandRange(0.f, bJet ? .125f : .04f), Width,
+		const float Delay = bStrike && I == 0 ? 0.f : FMath::FRandRange(0.f, bJet ? .125f : .04f);
+		Launch(Velocity, Delay, Width,
 			bHot ? .012f : .003f, !bHot && Width > .095f && I % 5 == 0);
 	}
 	SetActorTickEnabled(true);
 }
 
-void AWightEffects::Advance(FSpray& Spray, UInstancedStaticMeshComponent& Batch, float Dt, bool bHot)
+void AWightEffects::Advance(FSpray& Spray, UInstancedStaticMeshComponent& Batch, float Dt)
 {
 	if (Spray.Drops.IsEmpty()) { return; }
-	const auto* Camera = bHot ? nullptr : UGameplayStatics::GetPlayerCameraManager(this, 0);
+	const bool bHot = &Batch == Sparks.Get();
+	const bool bWood = &Batch == Splinters.Get();
+	const auto* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	const FVector Eye = Camera ? Camera->GetCameraLocation() : FVector::ZeroVector;
 	bool bActive = false;
 	for (FDrop& Drop : Spray.Drops)
@@ -335,6 +378,15 @@ void AWightEffects::Advance(FSpray& Spray, UInstancedStaticMeshComponent& Batch,
 		double Fade = FMath::SmoothStep(0.f, .055f, Drop.Life - T) * FMath::SmoothStep(0.f, .013f, T);
 		if (Camera) { Fade *= FMath::SmoothStep(16., 46., FVector::Distance(Position, Eye)); }
 		double Radius = FMath::Max(.001, Drop.Width * Fade);
+		if (bWood)
+		{
+			FRotator Spin = Drop.Velocity.Rotation();
+			Spin.Pitch += T * (420. + 2. * Drop.Velocity.Y);
+			Spin.Roll += T * Drop.Velocity.X * 3.;
+			const double HalfLength = FMath::Max(.001, Drop.Trail * Fade);
+			Spray.Current.Emplace(Spin, Position, FVector(HalfLength, Radius, .48 * Radius) / 50.);
+			continue;
+		}
 		double Length = Radius + Velocity.Size() * Drop.Trail * Fade * FMath::Exp(-5.f*T);
 		if (!bHot)
 		{
@@ -372,8 +424,9 @@ void AWightEffects::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Dt = FMath::Min(.08f, DeltaSeconds);
-	Advance(Flecks, *Sparks, Dt, true);
-	Advance(Liquid, *Blood, Dt, false);
+	Advance(Flecks, *Sparks, Dt);
+	Advance(Liquid, *Blood, Dt);
+	Advance(Chips, *Splinters, Dt);
 	for (int32 I = Pools.Num() - 1; I >= 0; --I)
 	{
 		FPool& Pool = Pools[I];
@@ -385,5 +438,8 @@ void AWightEffects::Tick(float DeltaSeconds)
 		}
 		if (!Pool.Decal.IsValid() || Pool.Age >= 4.2f) { Pools.RemoveAtSwap(I); }
 	}
-	if (Pools.IsEmpty() && Liquid.Drops.IsEmpty() && Flecks.Drops.IsEmpty()) { SetActorTickEnabled(false); }
+	if (Pools.IsEmpty() && Liquid.Drops.IsEmpty() && Flecks.Drops.IsEmpty() && Chips.Drops.IsEmpty())
+	{
+		SetActorTickEnabled(false);
+	}
 }

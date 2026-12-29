@@ -73,7 +73,7 @@ bool FWightReview::MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Pl
 		const FVector Side = FVector::UpVector.Cross(Forward) * (Cuts ? -1. : 1.);
 		const FVector Blade = (Forward - FVector::UpVector).GetSafeNormal();
 		const FVector Stroke = (Side - FVector::UpVector).GetSafeNormal();
-		const FTransform End(FRotationMatrix::MakeFromZ(Blade).ToQuat(), Chest - Blade * 117.);
+		const FTransform End(FRotationMatrix::MakeFromZY(Blade, Stroke).ToQuat(), Chest - Blade * 117.);
 		FTransform From = End;
 		From.AddToTranslation(-Stroke * 70.);
 		Sword.StartCut(Cuts ? UFellSword::ECut::Backhand : UFellSword::ECut::Forehand);
@@ -219,6 +219,10 @@ void FWightReview::Tick(AFellwaterWalker& Walker, AFellWight* Wight, APlayerCont
 	if (Wight->GetHealth() < LastHealth)
 	{
 		++Hits;
+		if (FParse::Param(FCommandLine::Get(), TEXT("ChainReview")))
+		{
+			Shot(Walker.Sword->Heavy() ? TEXT("HeavyContact") : TEXT("LightContact"));
+		}
 		LastHealth = Wight->GetHealth();
 		HitTime = Time;
 		EntryEdge = Walker.Sword->Grip.GetUnitAxis(EAxis::Z);
@@ -227,7 +231,7 @@ void FWightReview::Tick(AFellwaterWalker& Walker, AFellWight* Wight, APlayerCont
 	if (!EntryEdge.IsZero() && Time - HitTime >= .14f)
 	{
 		const FVector Edge = Walker.Sword->Grip.GetUnitAxis(EAxis::Z);
-		const double Arc = FMath::RadiansToDegrees(FMath::Acos(EntryEdge.Dot(Edge)));
+		const double Arc = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(EntryEdge.Dot(Edge), -1., 1.)));
 		UE_LOG(LogTemp, Display, TEXT("WightReview follow-through %d: %.1f deg in %.3f s, recoil %.3f s"),
 			Hits, Arc, Time - HitTime, Walker.Sword->Recoil);
 		EntryEdge = FVector::ZeroVector;

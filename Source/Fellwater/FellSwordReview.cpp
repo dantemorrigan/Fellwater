@@ -271,6 +271,21 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 	static const bool ChainReview = FParse::Param(FCommandLine::Get(), TEXT("ChainReview"));
 	if (ContactReview || RecordMix())
 	{
+		if (ChainReview && !RecordMix() && Time < 0.)
+		{
+			// Use the meadow before the oak test for an unobstructed mixed link.
+			Look(-4.,49.);
+			Shot(-3.32, TEXT("ChainReady"));
+			Press(-3.18, EKeys::W, .64);
+			Shot(-2.76, TEXT("ChainWalk"));
+			Press(-2.43, EKeys::LeftMouseButton);
+			Press(-1.98, EKeys::RightMouseButton);
+			Shot(-1.92, TEXT("ChainLight"));
+			Shot(-1.59, TEXT("ChainLink"));
+			Shot(-1.02, TEXT("ChainHeavy"));
+			Walker.ReadControls(Player, Dt, Input);
+			return;
+		}
 		if (Time < 0) { return; }
 		UFellSword& Sword = *Walker.Sword;
 		if (At(0))
@@ -298,6 +313,7 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		if (Time < 2.5 && Sword.IsLodged() && !Lodged)
 		{
 			Lodged = true;
+			Shot(Time, TEXT("ImpactEdge"));
 			UE_LOG(LogTemp, Display, TEXT("ContactReview lodged t=%.3f grip=%s"), Time, *Sword.Grip.GetLocation().ToString());
 		}
 		Shot(2.24, TEXT("ImpactBind"));
@@ -319,6 +335,10 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		Press(4.78, EKeys::LeftMouseButton);
 		CheckArm(5.28, TEXT("ImpactLow"));
 		Press(6.03, EKeys::RightMouseButton);
+		if (Time > 6.03 && Time < 7.4 && Sword.LastImpact == UFellSword::ECut::HighCut && Sword.Bind.Age < Dt)
+		{
+			Shot(Time, TEXT("ImpactHeavyContact"));
+		}
 		CheckArm(6.96, TEXT("ImpactHeavy"));
 		Press(8.32, EKeys::R);
 		CheckArm(9.06, TEXT("ImpactStow"));

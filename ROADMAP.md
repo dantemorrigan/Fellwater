@@ -969,6 +969,32 @@ speech and effects, and music volume after restarting.
 - [ ] Check mouse and controller feel, speaker balance and alternate
   aspect ratios. Try blocked spawn locations in the woods and on steep banks.
 
+## Two-handed sword revision · 0.9.0
+
+- [x] Refit the eye-level guard to the existing 107 cm blade. Key the
+  two attack chains, riposte, guard, walk and two small grip adjustments.
+  Inspect the four-slot **Sword study** action and both finger actions in
+  Blender. The ten grip tracks contain 102 control poses at 100 fps.
+- [x] Implement shared reach limits, elbow and wrist control, a swept
+  cutting edge, point-led counter, brief weapon-only contact resistance,
+  directional wight recoil and material-specific impact effects in source.
+- [x] Integrate the revised story and sword work in the 0.9.0 source
+  build. Keep the Blackwater camera and night framing. Build
+  FellwaterEditor Win64 Development and run one 1600 × 900
+  `-SwordReview -ContactReview -ChainReview` pass on 29 December 2026.
+  The armed walk and forehand into a high cut kept both hands on the
+  grip at the sampled frames. The blade lodged in wood, came free on E
+  and stopped against stone. Redraw took 1.412 s. The close guard probe
+  found no blade crossing at the trunk. This section averaged 112.81 FPS.
+- [x] Parry and finish the duel in the same pass. Three hits registered
+  on thigh, arm and chest armour. The linked descending cut opened the
+  execution. Neither actor drifted during the execution. The duel averaged
+  82.26 FPS over 1,637 frames including captures. These figures apply to
+  this review at 1600 × 900. The 1440p target remains unverified here.
+- [ ] Check a point-first riposte, a heavy strike against the wight and
+  exposed flesh in hands-on play. Assess grip clearance in quick turns,
+  controller response and the sound balance of the four surfaces.
+
 ## Blade contact and wight movement · 0.5.0
 
 - [x] Rework twelve Blender actions and expand the wight to 37 bones.
