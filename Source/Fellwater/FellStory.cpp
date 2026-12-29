@@ -557,7 +557,7 @@ bool FFellStory::Draw(AFellCombatHUD& Hud,int32 Width,int32 Height) const
 	if (!Hint.IsEmpty() && Fade < .01f)
 	{
 		// Keep the rotation prompt clear of the supporting fingers.
-		FFellHints::Prompt(Hud,Width,Height,Hint,Sedan ? .93f : .865f,-1.f,Inspect >= 0 ? .63f : .5f,
+		FFellHints::Prompt(Hud,Width,Height,Hint,PromptHeight(),-1.f,Inspect >= 0 ? .63f : .5f,
 			Sedan && !Forest ? Sedan->PromptAlpha() : 1.f);
 	}
 	return Sedan || Storm || bScene || End >= 0 || Age < 4 || !Hint.IsEmpty() ||

@@ -56,7 +56,7 @@ namespace
 	}
 }
 
-void UFellDialogue::DrawCue(UCanvas& Canvas, const FText& Speaker, const FFellSubtitle& Cue, float Position, bool bStoryPrompt)
+void UFellDialogue::DrawCue(UCanvas& Canvas, const FText& Speaker, const FFellSubtitle& Cue, float Position, float PromptHeight)
 {
 	using namespace FellUI;
 	const FIntPoint Size(Canvas.SizeX, Canvas.SizeY);
@@ -93,9 +93,9 @@ void UFellDialogue::DrawCue(UCanvas& Canvas, const FText& Speaker, const FFellSu
 	const float FirstWidth = PrefixWidth + Rows[First].LineExtent.X;
 	const float SecondWidth = bSecond ? Rows[First + 1].LineExtent.X : 0.f;
 	const float PromptScale = FMath::Min(FMath::Max(.78f, Size.Y / 1080.f), Size.X / 900.f);
-	// Story prompts start at 86.5% or lower. Combat prompts sit at 72%,
-	// leaving the normal lower band free even for two lines.
-	const float Bottom = bStoryPrompt ? Size.Y * .865f - 74.f * PromptScale : Size.Y * .925f;
+	// Follow the prompt's actual baseline. Reserve the same inset while
+	// steering prompts fade, so the caption stays below the speed scale.
+	const float Bottom = PromptHeight > 0.f ? Size.Y * PromptHeight - 74.f * PromptScale : Size.Y * .925f;
 	const float Top = Bottom - (bSecond ? 106.f : 62.f) * S;
 	SubtitleWash(Canvas, FMath::Max(FirstWidth, SecondWidth) + 160.f * S, Top, Bottom);
 

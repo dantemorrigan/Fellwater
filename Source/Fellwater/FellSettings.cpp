@@ -58,6 +58,9 @@ FFellSettings::FFellSettings()
 		{ LOCTEXT("Reflex", "NVIDIA Reflex"), TEXT("Reflex"), 0, 2 },
 		{ LOCTEXT("Subtitles", "Subtitles"), TEXT("Subtitles"), 1, 1 },
 		{ LOCTEXT("Master", "Master volume"), TEXT("Master"), 100, 100 },
+		{ LOCTEXT("Music", "Music"), TEXT("Music"), 100, 100 },
+		{ LOCTEXT("Voice", "Voice"), TEXT("Voice"), 100, 100 },
+		{ LOCTEXT("Radio", "Radio"), TEXT("Radio"), 100, 100 },
 		{ LOCTEXT("Ambience", "Ambience"), TEXT("Ambience"), 100, 100 },
 		{ LOCTEXT("SoundEffects", "Sound effects"), TEXT("SoundEffects"), 100, 100 }
 	}, bRayCapable(RayShadowsAvailable())
@@ -139,11 +142,12 @@ void FFellSettings::ApplyVideo() const
 
 void FFellSettings::PreviewAudio(UFellSoundscape& Sound) const
 {
+	const auto Volume = [this](EOption Channel) { return Rows[Channel].Value / 100.f; };
 	if (FAudioDeviceHandle Device = Sound.GetWorld()->GetAudioDevice())
 	{
-		Device->SetTransientPrimaryVolume(Rows[Master].Value / 100.f);
+		Device->SetTransientPrimaryVolume(Volume(Master));
 	}
-	Sound.SetVolumes(Rows[Ambience].Value / 100.f, Rows[SoundEffects].Value / 100.f);
+	Sound.SetVolumes(Volume(Ambience), Volume(SoundEffects), Volume(Music), Volume(Voice), Volume(Radio));
 }
 
 bool FFellSettings::Enabled(int32 Index) const

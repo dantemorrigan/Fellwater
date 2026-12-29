@@ -3,9 +3,12 @@
 #include "CoreMinimal.h"
 #include "CanvasTypes.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "FellScore.h"
+#include "FellMixReview.h"
 #include "FellDialogue.generated.h"
 
 class AActor;
+class AFellwaterWalker;
 class UAudioComponent;
 class UCanvas;
 class UFont;
@@ -25,6 +28,8 @@ struct FFellLine
 	TArray<FFellSubtitle> Cues; // If empty, read the Sound Wave's own subtitles.
 };
 
+FFellLine FellHeroLine(FName Id);
+
 UCLASS()
 class FELLWATER_API UFellDialogue : public UWorldSubsystem
 {
@@ -34,7 +39,10 @@ public:
 	// One voice per actor. A preloaded recording can be shared by multiple lines.
 	bool Play(AActor& Actor, const FFellLine& Line, USoundWave* Recording = nullptr);
 	void Skip(AActor& Actor);
-	void DrawSubtitles(UCanvas& Canvas, bool bStoryPrompt);
+	void Update(AFellwaterWalker& Knight, float DeltaSeconds);
+	void Damage(AFellwaterWalker& Knight);
+	bool IsSpeaking() const { return !Playing.IsEmpty(); }
+	void DrawSubtitles(UCanvas& Canvas, float PromptHeight);
 	virtual void OnWorldEndPlay(UWorld& InWorld) override;
 
 #if !UE_BUILD_SHIPPING
@@ -45,13 +53,26 @@ private:
 	struct FPlayback
 	{
 		TWeakObjectPtr<UAudioComponent> Voice;
+		FName Id;
 		FText Speaker;
 		TArray<FFellSubtitle> Cues;
 		float Position = -1.f;
 	};
 	TArray<FPlayback> Playing;
+	FFellScore Score;
+#if !UE_BUILD_SHIPPING
+	FFellMixReview MixReview;
+#endif
+	TSet<FName> Spoken;
+	float Silence = 0.f;
+	float LookingDown = 0.f;
+	float NextHurt = 0.f;
+	bool bSecondHurt = false;
+	bool bSawFire = false;
+	void SayOnce(AFellwaterWalker& Knight, FName Id);
+	void StoryAudio(AFellwaterWalker& Knight, float Dt, EFellScore& Scene, bool& bDanger);
 	void Progress(const UAudioComponent* Source, const USoundWave* Wave, float Fraction);
-	void DrawCue(UCanvas& Canvas, const FText& Speaker, const FFellSubtitle& Cue, float Position, bool bStoryPrompt);
+	void DrawCue(UCanvas& Canvas, const FText& Speaker, const FFellSubtitle& Cue, float Position, float PromptHeight);
 
 	UPROPERTY(Transient) TObjectPtr<UFont> SpeechFont;
 	UPROPERTY(Transient) TObjectPtr<UFont> NameFont;

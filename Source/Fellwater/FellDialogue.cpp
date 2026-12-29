@@ -3,12 +3,15 @@
 #include "Algo/BinarySearch.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
+#include "FellSoundscape.h"
+#include "Kismet/GameplayStatics.h"
 #include "GameFramework/Actor.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundWave.h"
 
-#if !UE_BUILD_SHIPPING
 #include "GameFramework/Pawn.h"
+
+#if !UE_BUILD_SHIPPING
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #endif
@@ -72,6 +75,9 @@ bool UFellDialogue::Play(AActor& Actor, const FFellLine& Line, USoundWave* Recor
 	Voice->bIsUISound = false;
 	Voice->bSuppressSubtitles = true;
 	Voice->SetSound(Recording);
+	const auto* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const auto* Mix = Player ? Player->FindComponentByClass<UFellSoundscape>() : nullptr;
+	Voice->SetVolumeMultiplier(Mix ? Mix->VoiceVolume() : 1.f);
 	Voice->RegisterComponent();
 	Voice->OnAudioPlaybackPercentNative.AddUObject(this, &UFellDialogue::Progress);
 	// Stopped also covers a rejected start, for which OnAudioFinished never fires.
@@ -86,9 +92,13 @@ bool UFellDialogue::Play(AActor& Actor, const FFellLine& Line, USoundWave* Recor
 		});
 
 	Skip(Actor);
-	Playing.Add({Voice, Line.Speaker, DialogueCues(Line, *Recording)});
+	Playing.Add({Voice, Line.Id, Line.Speaker, DialogueCues(Line, *Recording)});
 	Voice->Play();
-	if (Voice->IsPlaying()) { return true; }
+	if (Voice->IsPlaying())
+	{
+		UE_LOG(LogTemp, Display, TEXT("Dialogue: playing %s (%.3f s)"), *Line.Id.ToString(), Recording->GetDuration());
+		return true;
+	}
 	Skip(Actor);
 	if (IsValid(Voice)) { Voice->DestroyComponent(); }
 	return false;
@@ -123,6 +133,10 @@ void UFellDialogue::Skip(AActor& Actor)
 
 void UFellDialogue::OnWorldEndPlay(UWorld& InWorld)
 {
+#if !UE_BUILD_SHIPPING
+	MixReview.Stop(InWorld);
+#endif
+	Score.Stop();
 	// Stop can synchronously report a state change.
 	TArray<FPlayback> Retiring = MoveTemp(Playing);
 	for (const FPlayback& Track : Retiring)
@@ -132,7 +146,7 @@ void UFellDialogue::OnWorldEndPlay(UWorld& InWorld)
 	Super::OnWorldEndPlay(InWorld);
 }
 
-void UFellDialogue::DrawSubtitles(UCanvas& Canvas, bool bStoryPrompt)
+void UFellDialogue::DrawSubtitles(UCanvas& Canvas, float PromptHeight)
 {
 	// A second actor can speak over the first. Only yield the screen during
 	// an actual cue, then return to the first recording at its current position.
@@ -143,7 +157,12 @@ void UFellDialogue::DrawSubtitles(UCanvas& Canvas, bool bStoryPrompt)
 		const int32 Index = Algo::UpperBoundBy(Track.Cues, Track.Position, &FFellSubtitle::Start) - 1;
 		if (Index >= 0 && Track.Position < Track.Cues[Index].End)
 		{
-			DrawCue(Canvas, Track.Speaker, Track.Cues[Index], Track.Position, bStoryPrompt);
+			DrawCue(Canvas, Track.Speaker, Track.Cues[Index], Track.Position, PromptHeight);
+#if !UE_BUILD_SHIPPING
+			// During startup a mixer voice can briefly report the end of a clip.
+			// Only capture a frame after a real caption has been painted.
+			MixReview.Cue(Track.Id, Track.Position);
+#endif
 			return;
 		}
 	}
@@ -170,6 +189,6 @@ static FAutoConsoleCommandWithWorldAndArgs ReviewDialogue(
 			}
 			return;
 		}
-		Dialogue->Play(*Actor, {FName(*Args[0]), {}, {}});
+		Dialogue->Play(*Actor, FellHeroLine(FName(*Args[0])));
 	}));
 #endif

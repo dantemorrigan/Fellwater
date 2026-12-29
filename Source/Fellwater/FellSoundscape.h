@@ -16,7 +16,10 @@ class FELLWATER_API UFellSoundscape : public UActorComponent
 
 public:
 	UFellSoundscape();
-	void SetVolumes(float Ambience, float Effects);
+	void SetVolumes(float Ambience, float Effects, float Music, float Voice, float Radio);
+	float MusicVolume() const { return MusicLevel; }
+	float VoiceVolume() const { return VoiceLevel; }
+	float RadioVolume() const { return RadioLevel; }
 	void MenuClick(bool bConfirm);
 	static float EffectsVolumeFor(UWorld* World);
 	float StoryAmbience = 1.f;
@@ -76,6 +79,9 @@ private:
 	double NextMenuMove = 0;
 	float AmbienceVolume = 1.f;
 	float EffectsVolume = 1.f;
+	float MusicLevel = 1.f;
+	float VoiceLevel = 1.f;
+	float RadioLevel = 1.f;
 	float BedLevels[LayerCount] = {};
 	TWeakObjectPtr<UAudioComponent> BirdVoice;
 	float BirdLevel = 0.f;

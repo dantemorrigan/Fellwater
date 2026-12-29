@@ -61,7 +61,7 @@ void AFellCombatHUD::DrawHUD()
 	{
 		if (auto* Dialogue = GetWorld()->GetSubsystem<UFellDialogue>())
 		{
-			Dialogue->DrawSubtitles(*Canvas, Knight->Story && Knight->Story->HasPrompt());
+			Dialogue->DrawSubtitles(*Canvas, Knight->Story ? Knight->Story->ReservedPromptHeight() : 0.f);
 		}
 	}
 	if (Knight->Story && Knight->Story->Draw(*this,Canvas->SizeX,Canvas->SizeY)) { return; }

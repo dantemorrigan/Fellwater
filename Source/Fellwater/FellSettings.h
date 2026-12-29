@@ -10,7 +10,7 @@ struct FFellSettings
 	{
 		Preset, Distance, Textures, Shadows, Effects, PostProcess, RayShadows,
 		RenderScale, AntiAliasing, WindowMode, VSync, FrameLimit, Upscaler, UpscaleQuality, FrameGeneration, Reflex,
-		Subtitles, Master, Ambience, SoundEffects, Count
+		Subtitles, Master, Music, Voice, Radio, Ambience, SoundEffects, Count
 	};
 
 	struct FOption

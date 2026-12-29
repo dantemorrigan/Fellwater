@@ -51,6 +51,7 @@ public:
 private:
 	friend class AFellCombatHUD;
 	friend class FFellStory;
+	friend class UFellDialogue;
 	friend class FFellForest;
 	friend class FFellEpilogue;
 	friend class FFellSedan;

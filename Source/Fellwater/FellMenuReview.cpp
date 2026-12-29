@@ -9,6 +9,7 @@
 #include "FellLevel.h"
 #include "FellDialogue.h"
 #include "FellSettings.h"
+#include "FellSoundscape.h"
 #include "FellWight.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
@@ -307,8 +308,48 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 					if (&Window == GameWindow) { Check->Sample(Viewport.GetBackBufferResource()); }
 				});
 		}
-		FTSTicker::GetCoreTicker().AddTicker(TEXT("JourneyMenu"),1.25f,[](float)
+		FString Suffix;
+		const bool bMix = FParse::Param(FCommandLine::Get(), TEXT("JourneyMix")) &&
+			FParse::Value(FCommandLine::Get(), TEXT("-saveddirsuffix="), Suffix) && Suffix.StartsWith(TEXT("JourneyMix")) &&
+			FPaths::ProjectSavedDir().EndsWith(TEXT("Saved_") + Suffix + TEXT("/"));
+		FTSTicker::GetCoreTicker().AddTicker(TEXT("JourneyMenu"), 1.25f,
+			[Pawn = MakeWeakObjectPtr(&Walker), bMix, Step = 0](float) mutable
 		{
+			if (bMix && Pawn.IsValid() && Pawn->bAtTitle)
+			{
+				using F = FFellSettings;
+				if (Step == 0)
+				{
+					MenuKey(EKeys::End);
+					MenuKey(EKeys::Gamepad_DPad_Up);
+					MenuKey(EKeys::Gamepad_FaceButton_Bottom);
+					MenuKey(EKeys::Home);
+					for (int32 I = 0; I < F::Music; ++I) { MenuKey(EKeys::Gamepad_DPad_Down); }
+					// Different levels expose swapped channels in both the preview and the capture.
+					for (int32 Row = F::Music; Row <= F::Radio; ++Row)
+					{
+						if (Row != F::Music) { MenuKey(EKeys::Gamepad_DPad_Down); }
+						for (int32 I = F::Music; I <= Row; ++I) { MenuKey(EKeys::Gamepad_DPad_Left); }
+					}
+					++Step;
+					return true;
+				}
+				const bool bPreview = Step == 1;
+				if (!bPreview) { MenuKey(EKeys::Gamepad_FaceButton_Right); }
+				const auto& Mix = *Pawn->Soundscape;
+				const float Levels[] = { Mix.MusicVolume(), Mix.VoiceVolume(), Mix.RadioVolume() };
+				for (int32 I = 0; I < UE_ARRAY_COUNT(Levels); ++I)
+				{
+					const auto& Row = Pawn->Settings->Rows[F::Music + I];
+					const int32 Expected = FMath::Max(0, Row.Value - (bPreview ? 5 * (I + 1) : 0));
+					if (FMath::RoundToInt(Levels[I] * 100.f) != Expected)
+					{
+						UE_LOG(LogTemp, Warning, TEXT("JourneyMix: %s %s expected %d, got %.0f"),
+							bPreview ? TEXT("preview") : TEXT("Back"), Row.Key, Expected, Levels[I] * 100.f);
+					}
+				}
+				if (bPreview) { MenuShot(TEXT("JourneyAudioMenu.png")); ++Step; return true; }
+			}
 			MenuKey(EKeys::Home);
 			MenuKey(EKeys::Enter);
 			UE_LOG(LogTemp,Display,TEXT("Journey: selected Start Demo from title"));

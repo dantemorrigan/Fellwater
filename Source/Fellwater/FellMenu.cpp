@@ -657,7 +657,7 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 	];
 	if (!bVolume) { Controls->AddSlot().AutoWidth()[ Arrow(1) ]; }
 
-	return SNew(SBox).HeightOverride(48)
+	return SNew(SBox).HeightOverride(40)
 	[
 		SNew(SButton).ButtonStyle(FellMenuStyle::FlatButton()).IsFocusable(false).ContentPadding(0)
 		.HAlign(HAlign_Fill).VAlign(VAlign_Fill)
@@ -734,7 +734,7 @@ void SFellMenu::ShowSettings(bool bReturning)
 			.BorderBackgroundColor(Ink.CopyWithNewOpacity(.91f)).Padding(54,32)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(24,0,29,25)
+				+ SVerticalBox::Slot().AutoHeight().Padding(24,0,29,17)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -767,7 +767,7 @@ void SFellMenu::ShowSettings(bool bReturning)
 						[ Group(LOCTEXT("Audio","Audio"), TEXT("Marks/Audio"), F::Subtitles, F::SoundEffects) ]
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,15,0,12)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,9,0,6)
 				[ Ornament(TEXT("Rule"), 685, 34, Gold.CopyWithNewOpacity(.58f)) ]
 				+ SVerticalBox::Slot().AutoHeight()[ Footer ]
 			]

@@ -1,4 +1,5 @@
 #include "FellSoundscape.h"
+#include "FellDialogue.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
@@ -146,10 +147,13 @@ USoundWave* UFellSoundscape::Pick(FBank& Bank)
 	return Clips[Bank.First + Bank.Last];
 }
 
-void UFellSoundscape::SetVolumes(float Ambience, float Effects)
+void UFellSoundscape::SetVolumes(float Ambience, float Effects, float Music, float Voice, float Radio)
 {
 	EffectsVolume = FMath::Clamp(Effects, 0.f, 1.f);
 	AmbienceVolume = FMath::Clamp(Ambience, 0.f, 1.f);
+	MusicLevel = FMath::Clamp(Music, 0.f, 1.f);
+	VoiceLevel = FMath::Clamp(Voice, 0.f, 1.f);
+	RadioLevel = FMath::Clamp(Radio, 0.f, 1.f);
 	for (int32 Layer = 0; Layer < Beds.Num(); ++Layer)
 	{
 		if (Beds[Layer]) { Beds[Layer]->SetVolumeMultiplier(BedLevels[Layer] * AmbienceVolume); }
@@ -450,7 +454,11 @@ void UFellSoundscape::UpdateTraveller(float Dt)
 	BreathTime -= Dt;
 	if (Exertion > 0.30f && BreathTime <= 0)
 	{
-		Play(Breath, 0.045f + 0.117f * Exertion, 0.93f + 0.1f * Exertion);
+		const auto* Dialogue = GetWorld()->GetSubsystem<UFellDialogue>();
+		if (!Dialogue || !Dialogue->IsSpeaking())
+		{
+			Play(Breath, 0.045f + 0.117f * Exertion, 0.93f + 0.1f * Exertion);
+		}
 		BreathTime = FMath::FRandRange(2.75f, 3.4f) - 0.85f * Exertion;
 	}
 }

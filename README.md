@@ -635,7 +635,9 @@ See `Saved/Logs/PresetReview.log` for FPS and p99 frame times and
 & 'E:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' "$PWD\Fellwater.uproject" /Game/Blackwater/Blackwater -game -windowed -ResX=2560 -ResY=1440 -ForceRes -BlackwaterReview -PresetReview -log=PresetReview.log
 ```
 
-Master volume, ambience and sound effects have separate sliders.
+**Master volume**, **Music**, **Voice**, **Radio**, **Ambience** and
+**Sound effects** have separate sliders. **Apply** saves the mix.
+**Back** restores the previous levels. **Subtitles** saves immediately.
 Moving the selection with the mouse, keyboard or D-pad makes a short
 parchment sound. A small metal clasp clicks on activation, on return
 and when you release a volume slider. These sounds follow **Sound effects**
@@ -677,8 +679,8 @@ Changing viewpoints starts a new path.
 
 ## Dialogue and subtitles
 
-The 0.9.0 source includes the subtitle system. The first recorded lines
-and their story triggers are still pending. At the title or in pause,
+The 0.9.0 source includes twelve recorded English lines, two uncaptioned
+hurt reactions and timed subtitles. At the title or in pause,
 open **Settings → Audio → Subtitles**. Click the row or an arrow, or use
 the D-pad and A. The default is **On**. Changing the switch writes only
 `Subtitles=1` or `Subtitles=0` to `[Fellwater.Menu]` immediately. Speech
@@ -689,6 +691,40 @@ them above story prompts. Long translations use successive two-line pages.
 An optional name appears in gold. A new line replaces the same actor's
 previous take. Between actors, the newest active cue takes precedence.
 The earlier recording keeps playing and can regain the screen in a gap.
+
+### Hero and location audio
+
+[The hero's lines](Source/Fellwater/FellLines.cpp) use stable `FellHero`
+localization keys and cue times measured from each take. Each story line
+plays once per map visit. The game leaves room for the stag between the
+second and third lines. Damage alternates between two reactions with a
+three-second cooldown and never interrupts an active voice.
+
+| Scene | Audio | Speech triggers |
+| --- | --- | --- |
+| Drive | Country Radio, a mono source at the dashboard with a narrow band, soft saturation and pitch drift | Dream, DreamsStay, ForestCube, DejaVu and Here at 2.9, 5.9, 22, 39 and 55 seconds |
+| Green Forest on foot | House in the woods under the moon (Shadowfall) | No narration during the encounter |
+| Fellwater Valley | Starting field | Waking up and looking down at the armour |
+| Moonfall | House in the woods under the moon | House hint, sword pickup and first conjured fireball |
+| Hearth Vale | Night Village | Looking toward Blackspire, then making progress up the road |
+
+The ignition key cuts the radio before the driver steps out.
+[The score](Source/Fellwater/FellScore.cpp) fades in on entry, dips under
+speech and danger cues and fades out before story travel. The title has
+no location theme. The four tracks and the fourteen vocal takes were
+supplied for this project. The original MP3s live under
+[ArtSource/Audio/Performance](ArtSource/Audio/Performance) with short
+IDs. The game reads the imported Sound Waves in `/Game/Dale/Audio`.
+Keep both `Score` and `Dialogue` in the cook via the existing
+`/Game/Dale` rule. The source recordings and assets use Git LFS.
+
+To revise these takes, run `python Tools/prepare_fell_audio.py` with
+NumPy and FFmpeg available. This prepares 48 kHz PCM16 WAVs in
+`Saved/VoiceImport`. The speech chain trims rumble and sibilance, keeps
+breaths intact and adds short reflections for each setting. With the
+editor and game closed, run the editor Python commandlet on
+[import_fell_audio.py](Tools/import_fell_audio.py) to import those WAVs.
+Only the four tracks loop.
 
 ### Adding a recording
 
@@ -717,7 +753,8 @@ The earlier recording keeps playing and can regain the screen in a gap.
 
 **Development check.** In gameplay, open the console with the tilde key.
 `Fell.Dialogue demo` plays the existing blackbird clip with a demo label.
-`Fell.Dialogue <ID>` plays an imported take with its own cues.
+`Fell.Dialogue <ID>` uses the same text as story playback, for example
+`Fell.Dialogue ForestCube`. Other IDs use the imported asset's cues.
 `Fell.Dialogue stop` skips the player's line. No demo runs automatically.
 Use a working audio output. Timing follows Windows audio playback callbacks
 and is unavailable with `-nosound`.
@@ -730,6 +767,13 @@ pauses mid-clip, resumes with the caption and checks a missing ID. It saves
 six `Subtitle*.png` captures under `Saved/Screenshots` and exits. The
 missing recording warning is expected. This route passed at 1600 × 900
 with the UE 5.9 Windows editor running in game mode.
+
+To capture the full route, use `-JourneyReview -JourneyMix -ExitAfterReview`
+with `-saveddirsuffix=JourneyMix01` in a windowed Development game.
+The review changes three volume sliders, cancels with Back and selects
+Start Demo. Check `Saved_JourneyMix01/Profiling` for up to 75 seconds of
+the master mix per map, `Screenshots` for menu and subtitle frames, and
+the log for playback order and warnings.
 
 ## Story assets
 

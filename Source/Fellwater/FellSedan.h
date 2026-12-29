@@ -33,6 +33,8 @@ public:
 #endif
 	float PromptAlpha() const { return HintAlpha; }
 	float AnimationTime() const { return ExitTime; }
+	double DriveTime() const { return Clock; }
+	double UntilStag() const { return Passing - Clock; }
 	float ExitFade() const;
 	bool Parked() const { return Clock >= 90. && !bLeaving; }
 	UProceduralMeshComponent* Find(FName Name) const;

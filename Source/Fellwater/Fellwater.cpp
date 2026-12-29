@@ -16,6 +16,7 @@
 #include "FellMenuReview.h"
 #include "FellSettings.h"
 #include "FellStory.h"
+#include "FellDialogue.h"
 #include "FellWarmup.h"
 #include "GameDelegates.h"
 #include "Engine/GameViewportClient.h"
@@ -153,6 +154,7 @@ float AFellwaterWalker::TakeDamage(float DamageAmount, const FDamageEvent& Event
 	const float Applied = Super::TakeDamage(DamageAmount, Event, InstigatorController, Causer);
 	if (Applied > 0.f && Causer == Opponent && Opponent)
 	{
+		if (auto* Dialogue = GetWorld()->GetSubsystem<UFellDialogue>()) { Dialogue->Damage(*this); }
 		Pulse(.85f,.48f,.21f);
 		Hurt = 1.f;
 		Health = FMath::Max(0.f, Health - Applied);
@@ -459,6 +461,10 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	if (!(Story && bBlackwater))
 	{
 		Sword->Advance(DeltaSeconds, Combat, GetActorLocation() + FVector(0,0,EyeOffset) + Head.Offset, Head.Steps, Head.Gait);
+	}
+	if (Settings && !bAtTitle)
+	{
+		if (auto* Dialogue = GetWorld()->GetSubsystem<UFellDialogue>()) { Dialogue->Update(*this, DeltaSeconds); }
 	}
 }
 

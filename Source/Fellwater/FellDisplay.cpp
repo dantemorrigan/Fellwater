@@ -219,6 +219,10 @@ void FFellSettings::SetPlaying(bool bPlaying) const
 FText FFellSettings::DisplayHint(int32 Index) const
 {
 	if (Index == Subtitles) { return LOCTEXT("SubtitlesHelp", "Show dialogue as text. Your choice is saved immediately."); }
+	if (Index >= Master && Index <= SoundEffects)
+	{
+		return LOCTEXT("VolumeHelp", "Apply saves the mix. Back restores the previous levels.");
+	}
 	if (GIsEditor) { return LOCTEXT("Standalone", "Use standalone play for window modes, DLSS, FSR and Reflex."); }
 	if (Index == WindowMode)
 	{

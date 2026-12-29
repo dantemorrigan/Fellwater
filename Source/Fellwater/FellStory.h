@@ -25,9 +25,11 @@ public:
 	bool Ended() const { return End >= 0; }
 	bool CanMove() const;
 	bool InCar() const { return Sedan && !Forest; }
-	bool HasPrompt() const { return !Hint.IsEmpty(); }
+	float PromptHeight() const { return Sedan ? .93f : .865f; }
+	float ReservedPromptHeight() const { return InCar() || !Hint.IsEmpty() ? PromptHeight() : 0.f; }
 
 private:
+	friend class UFellDialogue;
 	void Valley(APlayerController& Pad, float Dt, bool Use);
 	void Moonfall(APlayerController& Pad, float Dt, bool Use, FSwordInput& Input);
 	bool Near(FVector Point, double Reach) const;

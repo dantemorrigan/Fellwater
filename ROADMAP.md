@@ -371,7 +371,7 @@ from the meadow to the encounter in Moonfall.
   speaker's audio position, handle interruptions and clear voices at
   world shutdown. Reserve space for story and combat prompts.
 - [x] Provide an opt-in [development check](README.md#dialogue-and-subtitles)
-  using the existing blackbird clip. No character recordings are included.
+  using the existing blackbird clip.
 - [x] Build the Windows Development editor target with the travel guards
   intact and reuse the hint font helper. The separate NPC room still
   owns its conversation panel.
@@ -380,29 +380,37 @@ from the meadow to the encounter in Moonfall.
   The blackbird played without a caption at 0.384 s, held at 0.853 s
   through pause and showed its caption at 1.280 s after resume. The
   final frames were clear after completion and a missing recording.
-- [ ] Import the first approved take, confirm its English text and timing,
-  and connect the corresponding story event. Check a named NPC line when
-  its dialogue is available.
-- [ ] Check the first cooked voice asset, timing with multiple cues,
-  interruption, overlapping actors and map travel. Review two-line
-  clearance with live prompts, mouse and physical controller input, and
-  persistence on the next ordinary launch.
+- [x] Match twelve supplied performances to English text and story events.
+  Add location reflections, timed multi-cue playback and two alternating
+  hurt reactions with a cooldown.
+- [x] Run the 1600 × 900 Development journey from Start Demo to Blackspire.
+  All twelve takes played once in order. Captures of the master bus on
+  each map confirmed the voices and four tracks. Radio gain dropped by
+  about 10 dB during speech and faded out with the ignition. The three
+  new sliders previewed different values and Back restored the mix.
+- [x] Recheck the revised caption position in the cabin with the local
+  hand rig. The first two lines cleared the steering prompt. The
+  local fitting assets remain outside the repository and package.
+- [ ] Check the first cooked voice and music assets, hurt variations in
+  combat and a named NPC line when available. Check overlapping actors,
+  physical controller and mouse input, long translations and persistence
+  after a normal relaunch.
 
-## Original score · Planned
+## Original score · In progress
 
-Next after the revised demo and knight combat work. The current short
-story accents leave room for a full original score.
-
+- [x] Import the supplied Country Radio, Starting field, House in the woods
+  under the moon and Night Village. Position the radio at the dashboard,
+  switch it off with the key and duck the mix for speech and danger.
+- [x] Add independent Music, Voice and Radio controls to the saved mix.
+- [ ] Check individual mutes, saving after Apply and balance across
+  headphones and speakers on the next packaged playtest.
 - [ ] Write a main title theme and a recurring motif that can be
   recognised in different arrangements across the game.
-- [ ] Give the fogbound highway and Green Forest, Fellwater Valley,
-  Moonfall, and Hearth Vale and Blackspire distinct compositions.
-  Define an emotional palette for each future map as it enters production.
+- [ ] Review the shared forest and chapel theme and plan distinct
+  arrangements for future maps.
 - [ ] Score exploration, rising danger, combat and the return to calm.
   Crossfade layers and locations without clicks, abrupt restarts or a
   jump in level. Leave space for dialogue and important effects.
-- [ ] Provide an independent, persistent music volume setting. Verify
-  that muting the score leaves dialogue, ambience and effects audible.
 - [ ] Use Sound by default or the established composition workflow.
   Keep editable sources, authorship and licence records for each cue.
   Do not reuse recognisable melodies or recordings from other games.
