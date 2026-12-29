@@ -4,7 +4,6 @@
 #include "Engine/World.h"
 #include "FellEpilogue.h"
 #include "FellFire.h"
-#include "FellForest.h"
 #include "FellSedan.h"
 #include "FellSoundscape.h"
 #include "FellStory.h"
@@ -122,12 +121,6 @@ void UFellDialogue::StoryAudio(AFellwaterWalker& Knight, float Dt, EFellScore& S
 			if (Since >= 0. && Since < 3.) { SayOnce(Knight, Beat.Id); }
 		}
 	}
-	else if (Story.Forest)
-	{
-		const float Crows = Story.Forest->CrowTime();
-		bDanger = (Crows >= 0.f && Crows < 4.7f) || Story.Forest->RustleTime() >= 0.f;
-		if (Story.Forest->TakeTime() >= 0.f) { Scene = EFellScore::Silent; }
-	}
 	else if (Story.Storm)
 	{
 		bDanger = Story.Weather >= 7.f && Story.Weather < 14.f;
@@ -167,8 +160,7 @@ void UFellDialogue::Update(AFellwaterWalker& Knight, float DeltaSeconds)
 {
 	Playing.RemoveAll([](const FPlayback& Track) { return !Track.Voice.IsValid(); });
 	Silence = IsSpeaking() ? 0.f : Silence + DeltaSeconds;
-	EFellScore Scene = Knight.bHearth ? EFellScore::Village :
-		(Knight.bBlackwater || Knight.bMoonfall) ? EFellScore::House : EFellScore::Field;
+	EFellScore Scene = LocationMusic;
 	bool bDanger = false;
 	if (Knight.Story) { StoryAudio(Knight, DeltaSeconds, Scene, bDanger); }
 

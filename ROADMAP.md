@@ -203,7 +203,7 @@ from the meadow to the encounter in Moonfall.
   branch breaks and short cues for the four story beats. Reduce the wind
   and wildlife layers as the light goes out.
 - [ ] Check perceived tyre weight, the direction of the footfalls and
-  the balance of breathing against the score on headphones and speakers.
+  the balance of breathing against forest ambience on headphones and speakers.
 
 ### Vehicle tutorial prompts
 
@@ -406,8 +406,11 @@ from the meadow to the encounter in Moonfall.
   headphones and speakers on the next packaged playtest.
 - [ ] Write a main title theme and a recurring motif that can be
   recognised in different arrangements across the game.
-- [ ] Review the shared forest and chapel theme and plan distinct
-  arrangements for future maps.
+- [x] Reserve the house theme for Moonfall. From ignition off to the
+  transfer into the field, Green Forest and Blackwater Wood have no
+  background music. Keep the existing spatial effects and story accents.
+- [ ] Listen through the revised key-to-cube section in the next shared
+  playtest. Confirm that Starting field enters only in Fellwater Valley.
 - [ ] Score exploration, rising danger, combat and the return to calm.
   Crossfade layers and locations without clicks, abrupt restarts or a
   jump in level. Leave space for dialogue and important effects.

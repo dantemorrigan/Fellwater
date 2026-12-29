@@ -703,9 +703,9 @@ three-second cooldown and never interrupts an active voice.
 | Scene | Audio | Speech triggers |
 | --- | --- | --- |
 | Drive | Country Radio, a mono source at the dashboard with a narrow band, soft saturation and pitch drift | Dream, DreamsStay, ForestCube, DejaVu and Here at 2.9, 5.9, 22, 39 and 55 seconds |
-| Green Forest on foot | House in the woods under the moon (Shadowfall) | No narration during the encounter |
+| Green Forest and Blackwater Wood on foot | Forest ambience, footsteps, breathing and story effects only | No narration during the encounter |
 | Fellwater Valley | Starting field | Waking up and looking down at the armour |
-| Moonfall | House in the woods under the moon | House hint, sword pickup and first conjured fireball |
+| Moonfall | House in the woods under the moon (Shadowfall) | House hint, sword pickup and first conjured fireball |
 | Hearth Vale | Night Village | Looking toward Blackspire, then making progress up the road |
 
 The ignition key cuts the radio before the driver steps out.
@@ -1178,7 +1178,7 @@ denser rattle. The sound follows foot contact and falls silent when you
 stop. Listen for grass brushing
 your legs, the creak of a belt on takeoff and the heavier landing.
 Breathing builds during a sustained run and eases off after you stop.
-The valley has no music bed.
+In the valley, lower **Music** to hear the field ambience on its own.
 
 ### Sword sounds
 

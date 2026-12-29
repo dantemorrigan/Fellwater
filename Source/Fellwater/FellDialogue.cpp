@@ -131,6 +131,16 @@ void UFellDialogue::Skip(AActor& Actor)
 	}
 }
 
+void UFellDialogue::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	// Only these maps have a music bed. The car radio is a separate story event.
+	const FString Map = UGameplayStatics::GetCurrentLevelName(&InWorld, true);
+	if (Map == TEXT("Fellwater")) { LocationMusic = EFellScore::Field; }
+	else if (Map == TEXT("Moonfall")) { LocationMusic = EFellScore::House; }
+	else if (Map == TEXT("Hearth")) { LocationMusic = EFellScore::Village; }
+}
+
 void UFellDialogue::OnWorldEndPlay(UWorld& InWorld)
 {
 #if !UE_BUILD_SHIPPING

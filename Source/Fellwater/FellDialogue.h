@@ -43,6 +43,7 @@ public:
 	void Damage(AFellwaterWalker& Knight);
 	bool IsSpeaking() const { return !Playing.IsEmpty(); }
 	void DrawSubtitles(UCanvas& Canvas, float PromptHeight);
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void OnWorldEndPlay(UWorld& InWorld) override;
 
 #if !UE_BUILD_SHIPPING
@@ -60,6 +61,7 @@ private:
 	};
 	TArray<FPlayback> Playing;
 	FFellScore Score;
+	EFellScore LocationMusic = EFellScore::Silent;
 #if !UE_BUILD_SHIPPING
 	FFellMixReview MixReview;
 #endif
