@@ -53,7 +53,8 @@ namespace Chapel
 		Light->SetAttenuationRadius(Reach);
 		Light->SetCastShadows(false);
 		Light->SetSourceRadius(7.f);
-		Light->SetVolumetricScatteringIntensity(.34f);
+		Light->SetVolumetricScatteringIntensity(0.f);
+		Light->SetSpecularScale(.28f);
 		Light->RegisterComponent();
 		return Light;
 	}
@@ -201,8 +202,12 @@ void FFellChapel::Init(APawn* Pawn)
 
 	Blade = Part(Root,Asset<UStaticMesh>(TEXT("/Game/Dale/Knight/SM_Longsword")),nullptr,Rest,FVector(100));
 	Inspect(-1.f);
-	Lamp(House,FVector(-67,56,153),FLinearColor(.42f,.68f,1.f),2.2f,196.f);
-	Lamp(House,FVector(735,72,193),FLinearColor(.46f,.57f,.74f),.89f,242.f);
+	// Broad stone reflections at the porch jamb and the last window reveal.
+	auto* Porch = Lamp(House,FVector(-76,72,184),FLinearColor(.58f,.77f,1.f),9.1f,258.f);
+	Porch->SetSourceRadius(41.f);
+	Porch->SetSpecularScale(.17f);
+	auto* Reveal = Lamp(House,FVector(735,72,193),FLinearColor(.56f,.72f,.93f),2.15f,293.f);
+	Reveal->SetSourceRadius(47.f);
 
 	Part(Root,Asset<UStaticMesh>(TEXT("/Game/Moonfall/Chapel/SM_ChapelBrand")),nullptr,Wick,FVector(100));
 	Glow = Lamp(House,Wick+FVector(2,0,14),FLinearColor(1.f,.48f,.165f),.09f,293.f);
@@ -325,11 +330,13 @@ void FFellChapel::TendFire(float Seconds)
 	// Let the wick catch under the fingers. The fire rises as the hand clears it.
 	const float Heat = .28f*FMath::SmoothStep(1.72f,2.05f,Seconds)
 		+ .72f*FMath::SmoothStep(2.48f,2.98f,Seconds);
-	const float Pulse = .92f + .07f*FMath::Sin(Time*17.f) + .12f*FMath::Cos(Time*6.7f);
+	const float Pulse = .96f + .05f*FMath::Sin(Time*17.f) + .085f*FMath::Cos(Time*6.7f);
+	const float Gust = .09f*FMath::Sin(Time*3.2f) + .06f*FMath::Sin(Time*8.4f);
 	const FVector Eye = Knight->GetPawnViewLocation();
 	const FVector Center = Torch();
 	const FVector Side = FVector::CrossProduct((Eye-Center),FVector::UpVector).GetSafeNormal(UE_SMALL_NUMBER,FVector::RightVector);
-	const FVector Drift = Side*(.13*FMath::Sin(Time*3.2)+.08*FMath::Sin(Time*8.4));
+	// Keep the flame downwind of the wick even as the camera circles it.
+	const FVector Drift = Chapel::Threshold.TransformVectorNoScale(FVector(-.09,Gust,0.));
 	const FVector Lift = (FVector::UpVector+Drift).GetSafeNormal();
 	const auto Sheet = [&](UStaticMeshComponent* Mesh,FVector Base,FVector Axis,double Width,double Height)
 	{
@@ -342,13 +349,14 @@ void FFellChapel::TendFire(float Seconds)
 		Flame[I]->SetVisibility(Heat > .001f);
 		if (Heat <= .001f) { continue; }
 		const double Edge = I-1.;
-		const FVector Direction = (Lift+Side*(Edge*.18)).GetSafeNormal();
+		const double Flutter = FMath::Sin(Time*(11.+I*1.7)+2.2*I);
+		const FVector Direction = (Lift+Side*(Edge*.18+.055*Flutter)).GetSafeNormal();
 		Sheet(Flame[I],Center+Side*(Edge*3.7)-FVector(0,0,4.6*Heat),Direction,(I==1 ? 28. : 15.)*Heat,
-			(I==1 ? 57. : 36.)*Heat*Pulse);
+			(I==1 ? 57. : 36.)*Heat*(Pulse+.10*Flutter));
 	}
 	Glow->SetRelativeLocation(Chapel::Wick+FVector(2+1.4*FMath::Sin(Time*5.7),1.5*FMath::Cos(Time*8.3),5+9*Heat*Pulse));
-	Glow->SetIntensity((.065f + 6.3f*Heat)*Pulse);
-	Bounce->SetIntensity((.06f+.81f*Heat)*Pulse);
+	Glow->SetIntensity(8.1f*Heat*Pulse);
+	Bounce->SetIntensity(1.05f*Heat*Pulse);
 	if (Seconds >= FellKindle::Ignite)
 	{
 		const double Falloff = 1.-FMath::SmoothStep(70.,495.,FVector::Distance(Eye,Center));

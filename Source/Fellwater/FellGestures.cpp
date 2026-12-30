@@ -141,11 +141,13 @@ void FFellCastHand::Push(UPoseableMeshComponent& Glove, FTransform& Hand, const 
 {
 	const FVector Toward = Contact.GetLocation()-Eye.GetLocation();
 	const double Facing = Eye.GetUnitAxis(EAxis::X).Dot(Toward.GetSafeNormal());
-	const double Raise = FMath::SmoothStep(0.,.74,Reach)*FMath::SmoothStep(.03,.50,Facing);
-	if (Raise <= 0.) { return; }
 	const double Press = FMath::SmoothStep(0.,1.,Flatten);
 	const double Approach = FMath::SmoothStep(.50,1.,Reach);
 	const double Follow = Approach*(1.-FMath::SmoothStep(65.,85.,Toward.Size()));
+	// Once the palm bears weight, looking past the jamb must not pull it off the wood.
+	const double Aim = FMath::SmoothStep(.03,.50,Facing);
+	const double Raise = FMath::SmoothStep(0.,.74,Reach)*FMath::Lerp(Aim,1.,Press*Follow);
+	if (Raise <= 0.) { return; }
 	// The tips meet the wood before the palm. Extend along the leaf frame
 	// so turning the head cannot slide the fingers across the grain.
 	// Rock about the contact, keeping a planted fingertip stationary on the plank.

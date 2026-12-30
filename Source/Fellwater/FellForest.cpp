@@ -30,6 +30,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "ProceduralMeshComponent.h"
 #include "Sound/SoundWave.h"
 #include "StaticMeshResources.h"
@@ -112,15 +113,15 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 		Lamp->SetAttenuationRadius(Radius);
 		Lamp->SetLightColor(Tint);
 		Lamp->SetSourceRadius(3.f);
-		Lamp->SetSpecularScale(.18f);
+		Lamp->SetSpecularScale(0.f);
 		Lamp->SetVolumetricScatteringIntensity(0.f);
 		Lamp->RegisterComponent();
 		return Lamp;
 	};
 	Spill = Bounce(72.f, FLinearColor(.86f,.91f,1.f));
 	Spill->SetSourceRadius(5.f);
-	Spill->SetSpecularScale(.31f);
-	Glow = Bounce(69.f, FLinearColor(.25f,.47f,1.f));
+	Spill->SetSpecularScale(.17f);
+	Glow = Bounce(112.f, FLinearColor(.34f,.55f,1.f));
 	auto* Mirror = NewObject<UStaticMeshComponent>(&Knight);
 	Mirror->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Dale/Storm/SM_Obsidian.SM_Obsidian")));
 	auto* Surface = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/Storm/M_ForestObsidian.M_ForestObsidian"));
@@ -320,13 +321,13 @@ void FFellForest::GatherClouds(float Amount)
 	// Start at the actual arrival weather. The highway has thicker mist.
 	// Cloud cover cuts the direct beam first, then the diffuse sky.
 	if (RainFront.IsValid()) { RainFront->SetScalarParameterValue(TEXT("Thickness"),.038f*Amount); }
-	if (Clouds.IsValid()) { Clouds->SetScalarParameterValue(TEXT("Skylight"),FMath::Lerp(.83f,.085f,Amount)); }
-	if (Sun.IsValid()) { Sun->SetIntensity(SunPower*FMath::Lerp(1.f,.105f,Amount)); }
-	if (Sky.IsValid()) { Sky->SetIntensity(SkyPower*FMath::Lerp(1.f,.29f,Amount*Amount)); }
+	if (Clouds.IsValid()) { Clouds->SetScalarParameterValue(TEXT("Skylight"),FMath::Lerp(.83f,.125f,Amount)); }
+	if (Sun.IsValid()) { Sun->SetIntensity(SunPower*FMath::Lerp(1.f,.148f,Amount)); }
+	if (Sky.IsValid()) { Sky->SetIntensity(SkyPower*FMath::Lerp(1.f,.45f,Amount*Amount)); }
 	if (Fog.IsValid())
 	{
 		Fog->SetFogDensity(FMath::Lerp(DayFogDensity,.153f,Amount));
-		Fog->SetFogInscatteringColor(FMath::Lerp(DayFogColor,FLinearColor(.011f,.023f,.038f),Amount));
+		Fog->SetFogInscatteringColor(FMath::Lerp(DayFogColor,FLinearColor(.018f,.034f,.055f),Amount));
 	}
 }
 
@@ -334,43 +335,24 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 {
 	Hint = FText::GetEmpty();
 	const FVector Here = Knight.GetActorLocation();
-	if (Crows < 0.f)
+	if (Crows < 0.f && Here.X >= 1165.)
 	{
-		if (Here.X < 1165.)
-		{
-			Knight.Soundscape->StoryAmbience = 1.f - .26f*FMath::SmoothStep(805.f,1165.f,float(Here.X));
-			Walker->Tick(Dt,Knight.Head.Steps,Knight.Head.Gait,false,false);
-			return false;
-		}
 		Crows = 0.f;
 		RainFront = FellCloudBank(Knight.GetWorld(), FVector(5950.,-850.,10900.));
 		Knight.Pulse(.24f,.37f,.19f);
 		FellJourneyAudio::Play(Knight, TEXT("Crows"));
 		UE_LOG(LogTemp, Display, TEXT("Blackwater: crows at %s"), *Here.ToCompactString());
 	}
-	Crows += Dt;
-	if (Flock && !Flock->Fly(Crows)) { Flock.Reset(); }
-	const float Cover = FMath::SmoothStep(.52f,4.7f,Crows);
-	if (Crows - Dt < 4.7f) { GatherClouds(Cover); }
-	if (WantsLight())
+	float Cover = 0.f;
+	if (Crows >= 0.f)
 	{
-		Hint = Knight.bPadInput ? LOCTEXT("DrawPad", "[Y] Draw flashlight") : LOCTEXT("Draw", "[E] Draw flashlight");
-		if (Use)
-		{
-			Draw = 0.f;
-			Hint = FText::GetEmpty();
-			UE_LOG(LogTemp, Display, TEXT("Blackwater: drawing flashlight"));
-		}
+		Crows += Dt;
+		if (Flock && !Flock->Fly(Crows)) { Flock.Reset(); }
+		Cover = FMath::SmoothStep(.52f,4.7f,Crows);
+		if (Crows - Dt < 4.7f) { GatherClouds(Cover); }
 	}
-	if (Draw >= 0.f)
-	{
-		Draw += Dt;
-		if (Draw - Dt < 1.05f && Draw >= 1.05f)
-		{
-			FellJourneyAudio::Play(Knight, TEXT("Switch"));
-			Knight.Pulse(.04f,.18f,.07f);
-		}
-	}
+	ReadLightInput(Pad,Dt,Use);
+	UpdateFlashlight(Dt);
 	// Stop only at the narrow crest beyond the windfall. Drawing the light
 	// anywhere else on the path must never put a figure in its beam.
 	if (CanMove() && Here.X >= 5380. && !Knight.GetCharacterMovement()->IsFalling())
@@ -380,7 +362,7 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 			bAtBend = true;
 			Knight.GetCharacterMovement()->StopMovementImmediately();
 		}
-		else if (Draw >= 1.4f) { Hint = LOCTEXT("Trail", "Return to the bend in the trail"); }
+		else if (Draw >= DrawReady && bLightOn) { Hint = LOCTEXT("Trail", "Return to the bend in the trail"); }
 	}
 	// Keep mouse and stick look available throughout the off-screen steps.
 	if (bAtBend && Encounter < 0.f)
@@ -388,7 +370,8 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 		Knight.StopJumping();
 		Knight.ConsumeMovementInputVector();
 	}
-	if (bAtBend && Draw >= 1.4f && Encounter < 0.f)
+	// Let a pending tap or hold finish before the first twig commits us to the encounter.
+	if (bAtBend && Draw >= DrawReady && bLightOn && LightBlend >= 1.f && LightHold < 0.f && Encounter < 0.f)
 	{
 		if (Rustle < 0.f)
 		{
@@ -407,8 +390,9 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 			if (Visitor) { BeginApproach(); }
 		}
 	}
-	const float Quiet = FMath::SmoothStep(4800.f,5380.f,float(Here.X))*FMath::SmoothStep(.1f,1.4f,Draw);
-	Knight.Soundscape->StoryAmbience = .74f - .26f*Cover - .12f*Quiet;
+	const float Quiet = FMath::SmoothStep(4800.f,5380.f,float(Here.X))*FMath::SmoothStep(.1f,DrawReady,Draw);
+	const float Ambience = Crows < 0.f ? 1.f - .26f*FMath::SmoothStep(805.f,1165.f,float(Here.X)) : .74f - .26f*Cover;
+	Knight.Soundscape->StoryAmbience = Ambience - .12f*Quiet;
 	if (Encounter >= 0.f)
 	{
 		Approach(Pad, Dt);
@@ -448,14 +432,19 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 		}
 		Knight.Soundscape->StoryAmbience = .36f*(1.f - FMath::SmoothStep(.6f,1.55f,Take));
 	}
-	Walker->Tick(Dt,Knight.Head.Steps,Knight.Head.Gait,Draw >= 0.f,Take >= 0.f,ReachWeight());
-	if (Draw >= 0.f)
+	GuideTrail(Dt);
+	Walker->Tick(Dt,Knight.Head.Steps,Knight.Head.Gait,HasFlashlight(),Take >= 0.f,ReachWeight());
+	if (Knight.Head.TravelerFootfall > 0.f)
+	{
+		Knight.Soundscape->Footfall(Knight.Head.TravelerFootfall, Walker->BootContact(Knight.Head.Steps >= 1.));
+	}
+	if (HasFlashlight())
 	{
 		FMinimalViewInfo View;
 		Knight.CalcCamera(0,View);
 		const FTransform Eye(View.Rotation,View.Location);
 		UpdateGrip(Dt);
-		UpdateTorch(Eye);
+		UpdateTorch(Eye,Dt);
 		if (Visitor && Encounter >= Manifest) { CarryCube(Eye); }
 		Walker->FitSleeves(Take);
 	}
@@ -483,9 +472,154 @@ float FFellForest::TakeTime(float Ahead) const
 	return Grip + .5f * Ramp * Ramp / .18f + Lift - Ramp;
 }
 
+void FFellForest::GuideTrail(float Dt)
+{
+	// Begin at the car door, not when the walking rig is preloaded on the highway.
+	if (OnFootSeconds == 0.f) { FirstLook = Knight.GetControlRotation().Vector(); }
+	OnFootSeconds += Dt;
+	if (!Knight.GetPendingMovementInputVector().IsNearlyZero()) { MoveSeconds += Dt; }
+	bLooked |= FirstLook.Dot(Knight.GetControlRotation().Vector()) < .996;
+
+	HintAlpha = 1.f;
+	if (!Hint.IsEmpty() || !CanControlLight()) { return; }
+	const bool Pad = Knight.bPadInput;
+	if (bAtBend && WantsLight())
+	{
+		// The lit beam is required at the crest, even for a player who stowed it earlier.
+		if (HasFlashlight()) { Hint = Pad ? LOCTEXT("BeamPad","[Y] Turn on flashlight") : LOCTEXT("Beam","[E] Turn on flashlight"); }
+		else { Hint = Pad ? LOCTEXT("DrawPad","[Y] Draw flashlight") : LOCTEXT("Draw","[E] Draw flashlight"); }
+		return;
+	}
+	if (HasFlashlight())
+	{
+		// Spend this budget only with the hand free to respond, across all draws.
+		const bool ShowOn = !bLightOn && !bRelit;
+		if ((bStowed && bSwitchedOff && !ShowOn) || LampHintSeconds >= 7.f) { return; }
+		LampHintSeconds += Dt;
+		HintAlpha = FMath::SmoothStep(0.f,.22f,LampHintSeconds)*(1.f-FMath::SmoothStep(6.55f,7.f,LampHintSeconds));
+		if (ShowOn && !bStowed)
+		{
+			Hint = Pad ? LOCTEXT("RelightPad","Tap [Y] to turn on    Hold [Y] to stow") :
+				LOCTEXT("Relight","Tap [E] to turn on    Hold [E] to stow");
+		}
+		else if (ShowOn) { Hint = Pad ? LOCTEXT("BeamPad","[Y] Turn on flashlight") : LOCTEXT("Beam","[E] Turn on flashlight"); }
+		else if (bStowed) { Hint = Pad ? LOCTEXT("OffPad","Tap [Y] to turn off") : LOCTEXT("Off","Tap [E] to turn off"); }
+		else if (bSwitchedOff)
+		{
+			Hint = Pad ? LOCTEXT("StowPad","Hold [Y] to stow flashlight") : LOCTEXT("Stow","Hold [E] to stow flashlight");
+		}
+		else
+		{
+			Hint = Pad ? LOCTEXT("LampPad","Tap [Y] to turn off    Hold [Y] to stow") :
+				LOCTEXT("Lamp","Tap [E] to turn off    Hold [E] to stow");
+		}
+		return;
+	}
+	if (OnFootSeconds < .75f) { return; }
+	const bool Moved = MoveSeconds >= .18f;
+	if (!WantsLight() && OnFootSeconds < 6.f && (!Moved || !bLooked))
+	{
+		HintAlpha = FMath::SmoothStep(.75f,1.02f,OnFootSeconds)*(1.f-FMath::SmoothStep(5.56f,6.f,OnFootSeconds));
+		if (Moved) { Hint = Pad ? LOCTEXT("LookPad","[RS] Look around") : LOCTEXT("Look","[Mouse] Look around"); }
+		else if (bLooked) { Hint = Pad ? LOCTEXT("MovePad","[LS] Move") : LOCTEXT("Move","[WASD] Move"); }
+		else { Hint = Pad ? LOCTEXT("WalkPad","[LS] Move    [RS] Look around") : LOCTEXT("Walk","[WASD] Move    [Mouse] Look around"); }
+		return;
+	}
+	if (!bStowed && (WantsLight() || (OnFootSeconds >= 3.f && OnFootSeconds < 11.f)))
+	{
+		Hint = Pad ? LOCTEXT("DrawPad","[Y] Draw flashlight") : LOCTEXT("Draw","[E] Draw flashlight");
+		if (!WantsLight()) { HintAlpha = FMath::SmoothStep(3.f,3.3f,OnFootSeconds)*(1.f-FMath::SmoothStep(10.58f,11.f,OnFootSeconds)); }
+	}
+}
+
+void FFellForest::ReadLightInput(APlayerController& Pad, float Dt, bool Use)
+{
+	if (!Use && LightHold < 0.f) { return; }
+	if (!CanControlLight() || !FApp::HasFocus())
+	{
+		CancelLightInput();
+		return;
+	}
+	if (!HasFlashlight())
+	{
+		Draw = 0.f;
+		LastAim = Knight.GetControlRotation();
+		UE_LOG(LogTemp, Display, TEXT("Blackwater: drawing flashlight"));
+		return;
+	}
+	// Track the initiating button even if a look or movement axis changes the HUD device.
+	if (LightHold < 0.f)
+	{
+		bHoldPad = !Pad.WasInputKeyJustPressed(EKeys::E);
+		LightHold = 0.f;
+	}
+	const FKey& Button = bHoldPad ? EKeys::Gamepad_FaceButton_Top : EKeys::E;
+	if (Pad.WasInputKeyJustReleased(Button))
+	{
+		if (bLightOn) { bSwitchedOff = true; }
+		else { bRelit = true; }
+		SwitchLight(!bLightOn);
+		CancelLightInput();
+	}
+	else if (!Pad.IsInputKeyDown(Button)) { CancelLightInput(); }
+	else
+	{
+		LightHold += Dt;
+		if (LightHold >= .45f)
+		{
+			CancelLightInput();
+			SwitchLight(false);
+			bHolstering = true;
+			Draw = DrawReady;
+		}
+	}
+}
+
+void FFellForest::SwitchLight(bool On)
+{
+	if (bLightOn == On) { return; }
+	bLightOn = On;
+	FellJourneyAudio::Play(Knight, TEXT("Switch"));
+	Knight.Pulse(.04f,.18f,.07f);
+	UE_LOG(LogTemp, Display, TEXT("Blackwater: flashlight %s"), On ? TEXT("on") : TEXT("off"));
+}
+
+void FFellForest::UpdateFlashlight(float Dt)
+{
+	if (!HasFlashlight()) { return; }
+	float FadeTime = Dt;
+	if (bHolstering)
+	{
+		// Replay the grip and wrist keys backwards into the moving belt socket.
+		Draw -= 1.25f*Dt;
+		if (Draw <= 0.f)
+		{
+			Draw = -1.f;
+			bHolstering = false;
+			bStowed = true;
+			if (Flashlight.IsValid()) { Flashlight->SetVisibility(false); }
+			Beam->SetIntensity(0.f);
+			Spill->SetIntensity(0.f);
+			UE_LOG(LogTemp, Display, TEXT("Blackwater: flashlight stowed"));
+		}
+	}
+	else
+	{
+		constexpr float Click = 1.05f;
+		const float Previous = Draw;
+		Draw += Dt;
+		if (Previous < Click && Draw >= Click)
+		{
+			SwitchLight(true);
+			FadeTime = Draw - Click;
+		}
+	}
+	LightBlend = FMath::FInterpConstantTo(LightBlend,bLightOn ? 1.f : 0.f,FadeTime,1.f/.07f);
+}
+
 float FFellForest::LightPower() const
 {
-	return FMath::SmoothStep(1.05f,1.12f,Draw)*(1.f - FMath::SmoothStep(.58f,1.18f,Take));
+	return FMath::SmoothStep(0.f,1.f,LightBlend)*(1.f - FMath::SmoothStep(.58f,1.18f,Take));
 }
 
 void FFellForest::UpdateGrip(float Dt)
@@ -503,7 +637,7 @@ void FFellForest::UpdateGrip(float Dt)
 	const double Breath = FMath::Sin(2.01*Draw)*(.34-.16*Walk);
 	const double Turn = FMath::Clamp(Rate.Yaw/132.,-1.,1.);
 	const double Nod = FMath::Clamp(Rate.Pitch/106.,-1.,1.);
-	const double Gain = FMath::SmoothStep(.8f,1.4f,Draw)*(1.-FMath::SmoothStep(0.f,.49f,Take));
+	const double Gain = FMath::SmoothStep(.8f,DrawReady,Draw)*(1.-FMath::SmoothStep(0.f,.49f,Take));
 	const FVector Offset(.76*Land-.44*Side,1.84*Side-1.34*Turn,Breath-1.62*Land-.88*Nod);
 	const FVector Angles(Breath-2.15*Land-1.56*Nod,1.13*Side-2.08*Turn,-1.84*Side-.62*Turn);
 	auto Settle = [Dt,Gain](FVector& Value,FVector& Velocity,FVector Goal,double Frequency)
@@ -519,10 +653,34 @@ void FFellForest::UpdateGrip(float Dt)
 	Settle(Swing,SwingSpeed,Angles,18.);
 }
 
-void FFellForest::UpdateTorch(const FTransform& Eye)
+float FFellForest::ReflectedLight(const FVector& Lens, const FVector& Axis, float BeamReach, float Dt)
+{
+	// A distant canopy returns very little light to the sleeve. Smooth the
+	// near-field sample so crossing a twig cannot make the hand flicker.
+	if (ProbeDelay <= UE_KINDA_SMALL_NUMBER)
+	{
+		// Preserve the fraction of a frame left over from each 20 Hz probe.
+		ProbeDelay = FMath::Max(0.f,ProbeDelay+.05f);
+		BounceTarget = 0.f;
+		const float Limit = FMath::Min(BeamReach,575.f);
+		FHitResult Hit;
+		const FCollisionQueryParams Query(SCENE_QUERY_STAT(FlashlightBounce),false,&Knight);
+		if (Knight.GetWorld()->LineTraceSingleByChannel(Hit,Lens,Lens+Axis*Limit,ECC_Visibility,Query)
+			&& !Hit.bStartPenetrating)
+		{
+			const float Facing = FMath::Clamp(float(-Axis.Dot(Hit.ImpactNormal)),0.f,1.f);
+			BounceTarget = FMath::Sqrt(Facing)*(1.f-FMath::SmoothStep(80.f,Limit,Hit.Distance));
+		}
+	}
+	ProbeDelay -= Dt;
+	BounceLevel = FMath::Lerp(BounceLevel,BounceTarget,1.f-FMath::Exp(-14.f*Dt));
+	return BounceLevel;
+}
+
+void FFellForest::UpdateTorch(const FTransform& Eye, float Dt)
 {
 	const float Flinch = FMath::Clamp(Encounter - Fright,0.f,.8f);
-	const float Frame = FMath::Min(Draw,1.4f) + Flinch;
+	const float Frame = FMath::Min(Draw,DrawReady) + Flinch;
 	FTransform Hand = Car.Pose(TEXT("Flashlight"),Frame);
 	const double Lower = FMath::SmoothStep(.51f,1.18f,Take);
 	Hand.AddToTranslation(GripOffset+FVector(0.,0.,-Lower*12.));
@@ -548,7 +706,7 @@ void FFellForest::UpdateTorch(const FTransform& Eye)
 	const float Range = Visitor ? float(FVector::Dist2D(Lens,Visitor->Transform().GetLocation())) : 1000.f;
 	Beam->SetWorldLocationAndRotation(Lens,WorldHand.GetRotation());
 #if !UE_BUILD_SHIPPING
-	if (CanMove() && Draw >= 1.4f && Flashlight.IsValid())
+	if (CanMove() && Draw >= DrawReady && Flashlight.IsValid())
 	{
 		GripRange += GripOffset;
 		const FVector Tip = Flashlight->GetComponentTransform().TransformPosition(FVector(14.,0.,0.));
@@ -559,16 +717,23 @@ void FFellForest::UpdateTorch(const FTransform& Eye)
 	// face only after the Hollow crosses the bank into the clearing.
 	const float Reveal = FMath::SmoothStep(285.,550.,Covered);
 	const float Hike = 1.f-FMath::SmoothStep(4680.f,5340.f,float(Knight.GetActorLocation().X));
-	Beam->SetAttenuationRadius(FMath::Lerp(438.f+672.f*Hike,1780.f,Reveal));
+	const float BeamReach = FMath::Lerp(438.f+672.f*Hike,1780.f,Reveal);
+	Beam->SetAttenuationRadius(BeamReach);
 	// The palm is much nearer than the body. Meter for the fingertips as
 	// the beam leaves the chest so it does not wash out the claw silhouettes.
 	const float Near = FMath::SmoothStep(Raise+.28f*Gesture,Manifest,Encounter);
 	const float BeamPower = FMath::Lerp(5.3f,132.f,FMath::SmoothStep(88.f,610.f,Range));
-	Beam->SetIntensity(Power*FMath::Lerp(BeamPower,2.25f,Near));
-	// Let the bounce rake the leather at the wrist. The exposed fingertips
-	// remain farther from the source than the dark cuff.
+	const float Candela = FMath::Lerp(BeamPower,2.74f,Near);
+	Beam->SetIntensity(Power*Candela);
+	if (Power <= 0.f)
+	{
+		ProbeDelay = BounceTarget = BounceLevel = 0.f;
+		Spill->SetIntensity(0.f);
+		return;
+	}
+	const float Reflection = ReflectedLight(Lens,WorldHand.GetUnitAxis(EAxis::X),BeamReach,Dt);
 	Spill->SetWorldLocation(WorldHand.TransformPosition(FVector(-21.,-8.,1.)));
-	Spill->SetIntensity(.24f*Power);
+	Spill->SetIntensity(Power*(.009f+.071f*Reflection*FMath::Sqrt(Candela/132.f)));
 }
 
 FVector FFellForest::OnTrail(FVector Position) const
@@ -590,6 +755,7 @@ void FFellForest::PrepareVisitor()
 	{
 		UE_LOG(LogTemp, Error, TEXT("Blackwater: cannot bind the Hollow to its idle and stalk clips"));
 		Visitor.Reset();
+		Rustle = -1.f;
 		bAtBend = false;
 		return;
 	}
@@ -690,15 +856,18 @@ void FFellForest::Approach(APlayerController& Pad, float Dt)
 	}
 	// Ease into the measured walk, then come to rest as the hand rises.
 	const double Step = FMath::Clamp((double(Encounter)-WalkStart)/(Arrive-WalkStart),0.,1.);
-	// A restrained acceleration behind the trunks, then sustained
-	// weight-bearing strides instead of a dash through the clearing.
-	const double Alpha = .32*Step+.68*Step*Step*(3.-2.*Step);
+	// Round off the linear part of the walk at both ends. The first
+	// and last strides start at rest without retiming the clearing.
+	const double EdgeTime = FMath::Min(Step,1.-Step)*(Arrive-WalkStart);
+	const double Ease = FMath::Cube(FMath::Max(0.,1.-EdgeTime/.95));
+	const double Cruise = FMath::Lerp(Step,Step < .5 ? 0. : 1.,Ease);
+	const double Alpha = .32*Cruise+.68*FMath::SmoothStep(0.,1.,Step);
 	Covered = Alpha*Along.Last();
 	const FVector Feet = WalkPoint(Alpha);
-	const float Walking = FMath::SmoothStep(WalkStart,WalkStart+.65f,Encounter)*(1.f-FMath::SmoothStep(Arrive-.65f,Arrive,Encounter));
+	const float Walking = float(FMath::SmoothStep(0.,.65,EdgeTime));
 	const float Frame = TakeTime(Dt);
 	const float Offer = FMath::Clamp((Encounter-Raise)/Gesture,0.f,1.f)*(1.f-FMath::SmoothStep(1.49f,2.4f,Frame));
-	Visitor->Pose(Feet,Knight.GetPawnViewLocation(),Draw,Walking,Offer,Frame);
+	Visitor->Pose(Feet,Knight.GetPawnViewLocation(),Covered,Draw,Walking,Offer,Frame);
 	if (Frame >= 0.f && Frame < FFellForestHollow::ContactTime) { Transfer = Visitor->OnPalm(); }
 	if (PreviousEncounter < 2.6f && Encounter >= 2.6f)
 	{
@@ -747,6 +916,7 @@ void FFellForest::DrawStars(const FTransform& Eye, FVector Center)
 	FRandomStream Random(6418);
 	// The same stardust gathers over the palm and later pulls the viewer in.
 	const int32 Count = Forming ? 36 : 86;
+	const double Condense = 1.-FMath::SmoothStep(Solid-.13f,Solid+.12f,Encounter);
 	Orbits.Reset(Count);
 	for (int32 I=0; I<Count; ++I)
 	{
@@ -756,7 +926,7 @@ void FFellForest::DrawStars(const FTransform& Eye, FVector Center)
 			const double T = FMath::Clamp((Encounter-Manifest-Start)/1.18,0.,1.);
 			const double Angle = I*2.39996 + 2.4*T;
 			const double Radius = 2.5+Random.FRandRange(9.f,19.f)*(1.-T*T);
-			const double Size = Random.FRandRange(.014f,.034f)*FMath::Sin(UE_DOUBLE_PI*T);
+			const double Size = Condense*Random.FRandRange(.014f,.034f)*FMath::Sin(UE_DOUBLE_PI*T);
 			const FVector Spiral(Radius*FMath::Cos(Angle),Radius*FMath::Sin(Angle),
 				(1.-T)*Random.FRandRange(-3.f,14.f)+2.*T);
 			Orbits.Emplace(Face,Center+Spiral,FVector(Size,Size,1.));
@@ -845,7 +1015,7 @@ void FFellForest::CarryCube(const FTransform& Eye)
 	}
 	// Bounce the light off the near edge and over the glove as the beam drops.
 	const float Grip = FMath::SmoothStep(.24f,.6f,Take)*(1.f-FMath::SmoothStep(1.08f,1.59f,Take));
-	Glow->SetWorldLocation(Center+FVector(0.,0.,5.)+Eye.TransformVector(FVector(-11.,3.,11.))*Grip);
+	Glow->SetWorldLocation(Center+FVector(0.,0.,7.5)+Eye.TransformVector(FVector(-11.,3.,11.))*Grip);
 	const float Charge = FMath::SmoothStep(Manifest,Manifest+.59f,Encounter)*(1.f-Reveal);
 	Glow->SetIntensity((1.12f*Charge+Reveal*(.44f+1.45f*Grip+Flash*.85f))
 		*(1.f-FMath::SmoothStep(1.94f,2.34f,Take)));
@@ -875,7 +1045,7 @@ void FFellForest::Camera(FMinimalViewInfo& View) const
 	Lens.VignetteIntensity = .39f + .16f*FMath::SmoothStep(.85f,4.1f,Crows) + .12f*Flinch;
 	const float Dark = FMath::SmoothStep(.72f,4.56f,Crows);
 	Lens.bOverride_SceneColorTint = true;
-	Lens.SceneColorTint = FMath::Lerp(FLinearColor::White,FLinearColor(.72f,.81f,.94f),Dark);
+	Lens.SceneColorTint = FMath::Lerp(FLinearColor::White,FLinearColor(.80f,.89f,.99f),Dark);
 	if (Take < 1.08f) { return; }
 	const float DrawIn = Pull();
 	const float Warp = FMath::SmoothStep(1.2f,2.32f,Take);

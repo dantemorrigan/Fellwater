@@ -49,7 +49,9 @@ FFellStory::FFellStory(AFellwaterWalker& Owner) : Knight(Owner)
 	Entry = Knight.GetControlRotation();
 	Knight.Sword->SetStoryWeapon(Knight.bHearth);
 #if !UE_BUILD_SHIPPING
-	bReview = (FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview")) || FParse::Param(FCommandLine::Get(),TEXT("JourneyReview")) || FParse::Param(FCommandLine::Get(),TEXT("StoryReview")) || FParse::Param(FCommandLine::Get(),TEXT("InterfaceReview"))
+	bReview = (FParse::Param(FCommandLine::Get(),TEXT("BoundaryReview"))
+		|| FParse::Param(FCommandLine::Get(),TEXT("PrologueReview"))
+		|| FParse::Param(FCommandLine::Get(),TEXT("PolishReview")) || FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview")) || FParse::Param(FCommandLine::Get(),TEXT("JourneyReview")) || FParse::Param(FCommandLine::Get(),TEXT("StoryReview")) || FParse::Param(FCommandLine::Get(),TEXT("InterfaceReview"))
 		|| FParse::Param(FCommandLine::Get(),TEXT("HandReview")))
 		&& !Knight.GetWorld()->URL.HasOption(TEXT("Finished"));
 #endif
@@ -127,6 +129,11 @@ bool FFellStory::CanMove() const
 		(Steel < 0 || Steel > 5.25f) && (Flame < 0 || Flame > FellKindle::Done);
 }
 
+void FFellStory::CancelHeldInput()
+{
+	if (Forest) { Forest->CancelLightInput(); }
+}
+
 void FFellStory::Travel(FName Destination)
 {
 	if (bTravel || Destination.IsNone()) { return; }
@@ -147,6 +154,13 @@ void FFellStory::LoadingDrawn()
 	const TCHAR* Options = End >= 0.f ? TEXT("quiet?Finished") :
 		Knight.bPadInput ? TEXT("quiet?Story?Pad") : TEXT("quiet?Story");
 #if !UE_BUILD_SHIPPING
+	// The polish route enters through the village and walks up the chapel
+	// steps before handing the same pawn to the last story checkpoint.
+	if (NextLevel == FName(FellLevel::Hearth) && FParse::Param(FCommandLine::Get(),TEXT("PolishReview"))
+		&& !FParse::Param(FCommandLine::Get(),TEXT("Closeups")))
+	{
+		Options = TEXT("quiet");
+	}
 	if (Sedan && NextLevel == FName(FellLevel::Valley) && FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview")))
 	{
 		Options = TEXT("quiet?PlaytestReview");
@@ -235,14 +249,29 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 
 void FFellStory::Valley(APlayerController& Pad, float Dt, bool Use)
 {
-	if (Weather < 0 && (FVector::Dist2D(Start,Knight.GetActorLocation()) > 520 || Age > 31))
+	if (Weather < 0.f)
 	{
-		Weather = 0;
+		// Only count time the player owns. Waking, warm-up and the pause menu
+		// cannot spend any of the first quiet stretch in the field.
+		if (!CanMove()) { return; }
+		FieldSeconds += FMath::Min(Dt, Age - 4.f);
+		if (FieldSeconds < 45.f) { return; }
+
+		const FVector Here = Knight.GetActorLocation();
+		const FVector Bank = Storm->Target() - Knight.GetPawnViewLocation();
+		const bool Explored = FVector::DistSquared2D(Start, Here) >= FMath::Square(900.);
+		const bool FacingBank = Bank.GetSafeNormal().Dot(Pad.GetControlRotation().Vector()) > .52;
+		if (FieldSeconds < 60.f && !(Explored && (FacingBank || Bank.Size2D() < 800.))) { return; }
+
+		Weather = 0.f;
+		UE_LOG(LogTemp,Display,TEXT("Valley: clouds after %.3f s of free movement, %.1f m from waking, facing bank=%d"),
+			FieldSeconds,FVector::Dist2D(Start,Here)*.01,int32(FacingBank));
 	}
-	if (Weather < 0) { return; }
 	Weather += Dt;
 	if (Weather >= 10 && Weather-Dt < 10) { Knight.Pulse(1,.93f,.24f); }
 	if (Weather >= 10.24f && Weather-Dt < 10.24f) { Knight.Pulse(.54f,.09f,.49f); }
+	// Wind reaches the field before rain. The birds and brook fall back as it passes.
+	Knight.Soundscape->StormGust = FMath::SmoothStep(.32f,3.25f,Weather)*(1.f-FMath::SmoothStep(3.73f,7.35f,Weather));
 	Knight.Soundscape->StoryAmbience = 1.f-.86f*FMath::SmoothStep(0.f,7.f,Weather);
 	if (Weather > 10.4f && Inspect < 0 && Near(Storm->Target(),103))
 	{
@@ -474,24 +503,22 @@ void FFellStory::Camera(FMinimalViewInfo& View) const
 		const double Side = House ? -1. : 1.;
 		const double Time = Age+(House ? .17 : 0.)*FMath::Sin(.7854*Age);
 		auto Ease = [Time](double A,double B) { return FMath::SmoothStep(A,B,Time); };
-		auto Aftershock = [Time](double At)
-		{
-			const double T = FMath::Max(0.,Time-At);
-			return FMath::Sin(T*24.)*FMath::Exp(-8.*T);
-		};
 		const double Roll = Ease(.67,1.5);
 		const double Sit = Ease(1.22,2.12);
 		const double Plant = Ease(2.21,2.61);
 		const double Stand = Ease(2.53,3.62);
-		const double Settle = 1-Ease(3.56,3.99);
-		const double Shock = (Aftershock(1.72)+1.3*Aftershock(2.44)+Aftershock(3.46))*Settle;
-		View.Location.Z += -128+17*Roll+48*Sit-8*Plant+71*Stand+1.6*Shock;
-		View.Location += Knight.GetActorForwardVector()*(18*Sit+12*Plant)*(1-Stand);
-		View.Location += Knight.GetActorRightVector()*Side*(9*Roll-14*Sit+5*Stand);
-		View.Rotation.Pitch = FMath::Lerp(House ? 60. : 74.,View.Rotation.Pitch,Ease(.91,2.32))
-			-14*(Sit-Stand)-7*(Plant-Stand)+1.4*Shock;
-		View.Rotation.Roll += Side*(11-17*Roll+10*Sit-6*Plant+2*Stand+.9*Shock);
-		View.Rotation.Yaw += Side*(7*Roll-10*Sit+3*Stand+.71*Shock);
+		// The supporting shoulder takes the weight first. The head dips
+		// over the planted knee, then settles after the legs straighten.
+		const double Shoulder = Ease(.56,.98)*(1.-Ease(1.08,1.61));
+		const double Brace = Ease(2.05,2.42)*(1.-Ease(2.46,2.98));
+		const double Balance = Ease(3.21,3.59)*(1.-Ease(3.59,3.98));
+		View.Location.Z += -128+17*Roll+48*Sit-8*Plant+71*Stand-1.8*Brace+2.3*Balance;
+		View.Location += Knight.GetActorForwardVector()*((18*Sit+12*Plant)*(1.-Stand)+2.1*Brace);
+		View.Location += Knight.GetActorRightVector()*Side*(9*Roll-14*Sit+5*Stand+2.5*Shoulder-2.8*Brace);
+		View.Rotation.Pitch = FMath::Lerp(House ? 60. : 74.,FRotator::NormalizeAxis(View.Rotation.Pitch),Ease(.91,2.32))
+			-14*(Sit-Stand)-7*(Plant-Stand)-1.9*Brace+1.1*Balance;
+		View.Rotation.Roll += Side*(11-17*Roll+10*Sit-6*Plant+2*Stand+1.6*Shoulder-.7*Balance);
+		View.Rotation.Yaw += Side*(7*Roll-10*Sit+3*Stand+1.2*Brace);
 		View.PostProcessSettings.VignetteIntensity += .33f*(1-Ease(.45,2.39));
 		View.PostProcessSettings.bOverride_SceneFringeIntensity = true;
 		View.PostProcessSettings.SceneFringeIntensity = .92f*(1-Ease(.38,1.98));
@@ -502,7 +529,7 @@ void FFellStory::Camera(FMinimalViewInfo& View) const
 		const FVector Approach = (Storm->Target()-Knight.GetPawnViewLocation()).GetSafeNormal2D();
 		const FVector Crouch = Storm->Target()-Approach*25.+FVector(0,0,39);
 		View.Location = FMath::Lerp(View.Location,Crouch,Bend);
-		View.Rotation.Pitch = FMath::Lerp(View.Rotation.Pitch,-55.,double(Bend));
+		View.Rotation.Pitch = FMath::Lerp(FRotator::NormalizeAxis(View.Rotation.Pitch),-55.,double(Bend));
 		View.Rotation.Roll *= 1.-Bend;
 	}
 	if (Steel >= 0 && Steel < 1.8f)
@@ -526,9 +553,12 @@ void FFellStory::Camera(FMinimalViewInfo& View) const
 	}
 	if (Weather >= 10 && Weather < 10.62f)
 	{
-		const double Shock = FMath::Exp(-7.*(Weather-10));
-		View.Rotation.Roll += Shock*5*FMath::Sin(58.*Weather);
-		View.Rotation.Pitch += Shock*7;
+		// Stagger the flinch and recovery across the two thunder impulses.
+		const double T = Weather-10.;
+		const double Flinch = FMath::SmoothStep(0.,.067,T)*(1.-FMath::SmoothStep(.067,.28,T));
+		const double Recoil = FMath::SmoothStep(.12,.29,T)*(1.-FMath::SmoothStep(.29,.62,T));
+		View.Rotation.Roll += 2.4*Flinch-1.1*Recoil;
+		View.Rotation.Pitch += 5.3*Flinch-1.45*Recoil;
 	}
 	if (Burn > 2.6f)
 	{
@@ -562,7 +592,7 @@ bool FFellStory::Draw(AFellCombatHUD& Hud,int32 Width,int32 Height) const
 	{
 		// Keep the rotation prompt clear of the supporting fingers.
 		FFellHints::Prompt(Hud,Width,Height,Hint,PromptHeight(),-1.f,Inspect >= 0 ? .63f : .5f,
-			Sedan && !Forest ? Sedan->PromptAlpha() : 1.f);
+			Forest ? Forest->PromptAlpha() : Sedan ? Sedan->PromptAlpha() : 1.f);
 	}
 	return Sedan || Storm || bScene || End >= 0 || Age < 4 || !Hint.IsEmpty() ||
 		(House && Steel < 0 && !Knight.Sword->CastingBlend());
@@ -578,6 +608,18 @@ void FFellStory::GuidePickup(FTransform& Grip) const
 
 void FFellStory::AlignBody(FTransform& Base) const
 {
+	if (Epilogue && Epilogue->GateLean() > 0.)
+	{
+		// Shift the cuirass over the planted boots before solving the elbows.
+		// The palm anchors stay in leaf space when the player looks away.
+		const double Load = Epilogue->GateLean();
+		const FVector Foot(-15.,0.,0.);
+		const double Yaw = FRotator::NormalizeAxis(Base.Rotator().Yaw) * (1. - FMath::SmoothStep(0.,.52,Load));
+		const FVector Ground = Base.GetLocation() + FRotator(0.,Yaw,0.).RotateVector(Foot);
+		Base.SetRotation(FRotator(-7.3*Load,Yaw,0.).Quaternion());
+		Base.AddToTranslation(Ground - Base.TransformPosition(Foot));
+		return;
+	}
 	if (Age >= 4 && !(Inspect >= 0 && Inspect < FellCubeMotion::Upright) &&
 		!(Steel >= 0 && Steel < 1.8f) && !(Flame >= 0 && Flame < FellKindle::Done)) { return; }
 	FMinimalViewInfo View;

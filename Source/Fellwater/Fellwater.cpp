@@ -19,6 +19,7 @@
 #include "FellStory.h"
 #include "FellDialogue.h"
 #include "FellWarmup.h"
+#include "FellWalkerBody.h"
 #include "GameDelegates.h"
 #include "Engine/GameViewportClient.h"
 #include "Widgets/SWindow.h"
@@ -284,8 +285,8 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 			{
 				HearthReview = MakeShared<FHearthReview>(bShadowReview, bRunReview, bLeafReview, bGrassReview);
 			}
-			if (bBlackwater && ReviewFlag(TEXT("BlackwaterReview"))) { BlackwaterReview = MakeShared<FBlackwaterReview>(); }
-			if (bHearth && !Story && (ReviewFlag(TEXT("VespersReview")) || ReviewFlag(TEXT("PlaytestReview"))))
+			if (bBlackwater && (ReviewFlag(TEXT("BlackwaterReview")) || (!Story && ReviewFlag(TEXT("PolishReview"))))) { BlackwaterReview = MakeShared<FBlackwaterReview>(); }
+			if (bHearth && !Story && (ReviewFlag(TEXT("VespersReview")) || ReviewFlag(TEXT("PlaytestReview")) || ReviewFlag(TEXT("PolishReview"))))
 			{
 				VespersReview = MakeShared<FVespersReview>();
 			}
@@ -431,6 +432,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	}
 	if (!Story || !Story->InCar())
 	{
+		Boundary.Tick(*this,DeltaSeconds);
 		UpdateFooting(DeltaSeconds);
 		UpdateHeadMotion(DeltaSeconds);
 	}
@@ -635,12 +637,19 @@ void AFellwaterWalker::Move(const FVector2D& Input, bool bRun, bool bJump)
 		const double Close = 1. - FMath::SmoothStep(125., 190., To.Size2D());
 		Direction -= Axis * (Inward * Close * .68);
 	}
+	if (Boundary.HeldOutward(Direction)) { Direction = FVector::ZeroVector; }
 	AddMovementInput(Direction);
 	if (bJump && Movement->MaxWalkSpeed > 0.f) { Jump(); }
 }
 
+bool AFellwaterWalker::IsExploringSheathed() const
+{
+	return !(Story && bBlackwater) && Sword && Sword->IsSheathed() && !IsValid(Opponent);
+}
+
 void AFellwaterWalker::UpdateHeadMotion(float DeltaSeconds)
 {
+	Head.TravelerFootfall = 0.f;
 	if (DeltaSeconds <= 0 || GetCharacterMovement()->MovementMode == MOVE_None) { return; }
 
 	const FVector Travel = GetActorLocation() - Head.LastPosition;
@@ -660,15 +669,23 @@ void AFellwaterWalker::UpdateHeadMotion(float DeltaSeconds)
 	const double Strength = FMath::Clamp((GaitSpeed - 18.0) / (WalkSpeed - 18.0), 0.0, 1.0);
 	if (Strength > 0.0)
 	{
-		const double StepLength = FFellHarness::StepLength(Strength, Running, Lateral);
+		double StepLength = Story && bBlackwater
+			? FFellWalkerBody::StepLength(Strength, Running, Lateral)
+			: FFellHarness::StepLength(Strength, Running, Lateral);
+		// Match the shorter contact stroke of the sheathed knight at half stick.
+		// Avoid a burst of tiny steps when starting or stopping against a wall.
+		if (IsExploringSheathed())
+		{
+			StepLength *= FMath::Max(.35, Strength);
+		}
 		const double NewSteps = Head.Steps + Pace * Dt / StepLength;
 		if (FMath::FloorToInt(NewSteps) != FMath::FloorToInt(Head.Steps))
 		{
 			const FName Foot = FMath::FloorToInt(NewSteps) % 2 ? TEXT("LeftFoot") : TEXT("RightFoot");
-			const FVector Contact = Story && bBlackwater
-				? GetActorTransform().TransformPosition(FVector(22.,Foot == TEXT("LeftFoot") ? -12. : 12.,-88.))
-				: Armour->GetBoneLocation(Foot);
-			Soundscape->Footfall(float(0.20 + 0.40 * Strength + 0.40 * Running), Contact);
+			const float Force = float(.20 + .40 * Strength + .40 * Running);
+			// The traveler fits both boots to the ground later this frame.
+			if (Story && bBlackwater) { Head.TravelerFootfall = Force; }
+			else { Soundscape->Footfall(Force, Armour->GetBoneLocation(Foot)); }
 			if (bPadInput && Running > .08 && Travel.Size2D() < 100.)
 			{
 				const float Load = float(FMath::SmoothStep(.08, 1., Running));
@@ -793,7 +810,9 @@ void AFellwaterWalker::Landed(const FHitResult& Hit)
 		const double Strength = FMath::Clamp(Impact / 460.0, 0.0, 1.0);
 		Pulse(.42f * Strength,.12f,.12f);
 		Head.SpringVelocity = -230.0 * Strength;
-		Head.Steps = 0.0;
+		// Keep the leading foot through touchdown while exploring.
+		const bool FreeJump = (Story && bBlackwater) || IsExploringSheathed();
+		Head.Steps = FreeJump && Head.Steps > .5 && Head.Steps < 1.5 ? 1. : 0.;
 		Soundscape->Footfall(float(Strength), Hit.ImpactPoint, &Hit);
 	}
 }

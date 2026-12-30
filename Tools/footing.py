@@ -214,9 +214,12 @@ return saturate(float3(litter*LeafCover,stones*ShaleCover,water*Damp))*nearField
     inputs = graph.get_inputs_for_material_expression(mat,colour) if colour else []
     if len(inputs)<2:
         raise RuntimeError('Missing cover mask in '+path)
+    cover = inputs[1]
+    if isinstance(cover,u.MaterialExpressionCustom) and cover.get_editor_property('description')=='Trail drainage':
+        cover = graph.get_inputs_for_material_expression(mat,cover)[0]
     changes = []
     for expr, label, original, updated in (
-            (inputs[1],'Trail edges, scree and damp hollows',DEPOSITS,mask),
+            (cover,'Trail edges, scree and damp hollows',DEPOSITS,mask),
             (colour,'Litter and gravel',COLOUR,RAIN_COLOUR),
             (normal,'Fragment relief',RELIEF,RAIN_RELIEF),
             (rough,'Damp soil',SHEEN,RAIN_SHEEN)):

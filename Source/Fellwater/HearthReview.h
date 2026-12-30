@@ -9,6 +9,7 @@ struct FHearthReview
 		: bGrassReview(bGrass), Stage((bLeaves || bGrass) ? EStage::Lane :
 			bRun ? EStage::RunReady : bShadow ? EStage::StepBack : EStage::Village) {}
 	bool Tick(class AFellwaterWalker& Walker, struct FSwordInput& Input);
+	static bool PlaceAtCliff(class AFellwaterWalker& Walker, FVector& OutOrigin);
 
 private:
 	enum class EStage { Village, TemporalA, TemporalB, WalkVillage, Ascent, WalkAscent, Gate, Masonry, Valley, Return,
@@ -18,7 +19,6 @@ private:
 		Lane, MoonlitOak, Woodland, LowBough, CutLeaves, FallenLeaves, GrassSlope, Corpse, Done };
 	bool bGrassReview;
 	TSharedPtr<class FWightReview> BodyReview;
-	bool PlaceAtCliff(class AFellwaterWalker& Walker);
 	double TakeoffZ = 0., LowestZ = 0.;
 	int32 StableFrames = 0;
 	double MinFlex[2] = {180.,180.};

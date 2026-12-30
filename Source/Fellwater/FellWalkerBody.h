@@ -12,9 +12,11 @@ class FFellWalkerBody
 {
 public:
 	FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car);
+	static double StepLength(double Walk, double Run, double Lateral);
 	void Drive(const FTransform& Chassis, float Frame);
 	void Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube, float Lean = 0.f);
 	void FitSleeves(float Take);
+	FVector BootContact(bool Left) const;
 	const FTransform& Holster() const { return Socket; }
 
 private:
@@ -36,24 +38,35 @@ private:
 	struct FClip
 	{
 		TArray<FPose> Keys;
-		void Sample(float Phase, FPose& Out) const;
+		void Sample(float Phase, FPose& Out, int32 First = 0, int32 End = Joints) const;
 	};
 	bool Load(UProceduralMeshComponent& Mesh);
 	void FitSleeve(FSection& Part, TArray<int32>& Triangles, int32 Wrist);
+	struct FPlant
+	{
+		FVector Ball;
+		double Weight, Clearance;
+	};
+	FPlant Plants[2];
 	void Animate(double Steps, double Gait);
 	void Place(int32 Joint, const FVector& Target, const FQuat& Rotation, const FVector& Scale = FVector::OneVector);
 	void Link(int32 Joint, const FVector& From, const FVector& To);
 	void AimArm(int32 Shoulder, FVector Wrist, double Flare = 0.);
 	void ReachKey(const FTransform& Chassis, const FVector& Wrist, const FVector& ToElbow, double Weight);
 	void LeanForCube(float Weight);
-	void StepInPlace(const FTransform& Frame, int32 Landed);
+	void AdjustFooting(float Dt, double Steps, double Gait, bool Standing, int32 Landed);
+	FTransform BeltLampPose() const;
 	void UpdateSleeves(bool Visible);
-	float Skin(UProceduralMeshComponent& Mesh, int32 Section);
+	void Skin(UProceduralMeshComponent& Mesh, int32 Section);
 
 	AFellwaterWalker& Knight;
 	TWeakObjectPtr<UProceduralMeshComponent> Body, Lamp;
 	TWeakObjectPtr<UProceduralMeshComponent> Cuffs[2], Hands[2], TorchGrip, CubeGrip;
 	FFellStandingTurn Turn;
+	FVector StrideAxis = FVector::ForwardVector;
+	FVector GroundUp[2] = { FVector::UpVector, FVector::UpVector };
+	double GroundHeight[2] = {};
+	double InAir = 0., TakeoffStep = 0.;
 	FTransform BodyFrame;
 	FVector LastWrist[2];
 	FVector3f Bind[Joints];
@@ -61,6 +74,7 @@ private:
 	FPose Skinning;
 	FSection Sections[3];
 	FTransform Socket;
+	int32 LampAnchor = INDEX_NONE;
 	float Breathing = 0.f;
 	bool bSeated = false, bDrawing = false, bTaking = false;
 };

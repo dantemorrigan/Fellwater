@@ -41,6 +41,9 @@ private:
 	bool bHeldGuard = false;
 	bool bSawStab = false;
 	bool bParried = false;
+	bool bHighHit = false;
+	bool bRisingHit = false;
+	bool bLinkedRising = false;
 	bool bCounter = false;
 	bool bExecuted = false;
 	bool bDone = false;

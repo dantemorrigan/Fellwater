@@ -54,6 +54,10 @@ void AFellCombatHUD::PostRender()
 		if (bStoryTravel) { Knight->Story->LoadingDrawn(); }
 		else if (bTravel) { Knight->Menu.ToSharedRef()->LoadingDrawn(); }
 	}
+	else if (const float Fade = Knight->Boundary.Fade(); Fade > 0.f)
+	{
+		DrawRect(FLinearColor(0,0,0,Fade),0,0,Canvas->SizeX,Canvas->SizeY);
+	}
 }
 
 void AFellCombatHUD::DrawHUD()

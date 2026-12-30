@@ -98,7 +98,7 @@ bool FFellForestHollow::Create(AActor& Owner, FVector Entry, FVector StartHeadin
 	}
 	Mesh = Body;
 	Base = FTransform(StartHeading.Rotation(),Entry);
-	Pose(Entry,Owner.GetActorLocation(),0.f,0.f,0.f);
+	Pose(Entry,Owner.GetActorLocation(),0.,0.f,0.f,0.f);
 	UE_LOG(LogTemp,Display,TEXT("Blackwater: SK_Hollow ready, %d joints, stalk %.2fs, idle %.2fs"),
 		Bind.Num(),Stalk->GetPlayLength(),Idle->GetPlayLength());
 	return true;
@@ -112,13 +112,15 @@ void FFellForestHollow::SetWalkLength(double Length)
 	if (Length > 0.) { Stride = Length/Cycles; }
 }
 
-void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weight, float Offer, float Take)
+void FFellForestHollow::Pose(FVector Feet, FVector Eye, double PathDistance, float Clock, float Weight, float Offer, float Take)
 {
 	auto* Body = Mesh.Get();
 	if (!Body) { return; }
 	const float Dt = LastClock < 0.f ? 0.f : FMath::Max(0.f,Clock-LastClock);
 	const FVector Travel = Feet-Base.GetLocation();
-	Distance += Travel.Size2D();
+	// A frame can cross a corner of the path. Summing frame-to-frame
+	// chords loses the last toe contact by a fraction of a cycle.
+	Distance = PathDistance;
 	// Enter facing along the concealed run. Turn with the shoulders,
 	// including the last step into the stationary offering pose.
 	const FVector Forward = Base.GetRotation().GetAxisX();
@@ -134,6 +136,9 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 	const FAnimExtractContext StalkTime(Phase*Stalk->GetPlayLength());
 	const FReferenceSkeleton& Rig = Body->GetSkinnedAsset()->GetRefSkeleton();
 	auto& Local = Body->BoneSpaceTransforms;
+	// Shift over KnuckleL while the right arm unloads. Solve the three
+	// grounded pads against their original anchors after the weight shift.
+	const FVector Brace = FVector(-1.,-3.5,-1.)*FMath::SmoothStep(0.f,.26f,Offer);
 	for (int32 I=0; I<Local.Num(); ++I)
 	{
 		const FSkeletonPoseBoneIndex Bone(I);
@@ -142,6 +147,7 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 		if (Weight > 0.f) { Stalk->GetBoneTransform(Step,Bone,StalkTime,false); }
 		Local[I].Blend(Still,Step,Weight);
 		const int32 Parent = Rig.GetParentIndex(I);
+		if (Parent < 0) { Local[I].AddToTranslation(Brace); }
 		Joints[I] = Parent < 0 ? Local[I] : Local[I]*Joints[Parent];
 	}
 	PlantFeet(Dt);
@@ -156,12 +162,16 @@ void FFellForestHollow::Pose(FVector Feet, FVector Eye, float Clock, float Weigh
 	}
 	if (Offer > 0.f)
 	{
-		if (OfferHeight == 0.)
+		if (!PalmHeight.IsSet())
 		{
-			OfferHeight = FMath::Clamp(Eye.Z-Base.GetLocation().Z-45.,103.,137.);
+			const double Floor = Base.GetLocation().Z;
+			PalmHeight = FMath::Clamp(Eye.Z-45.,Floor+103.,Floor+137.);
 		}
+		const double Glance = FMath::SmoothStep(.23f,.63f,Offer)*(1.-FMath::SmoothStep(.82f,1.36f,Take));
+		const FQuat Nod = FRotator(-9.*Glance,3.*Glance,-3.*Glance).Quaternion();
+		Joints[Head].SetRotation(Nod*Joints[Head].GetRotation());
 		RaiseHand(Offer,Take);
-		for (int32 I : { Arm, Elbow, Hand })
+		for (int32 I : { Head, Arm, Elbow, Hand })
 		{
 			Local[I] = Joints[I].GetRelativeTransform(Joints[Rig.GetParentIndex(I)]);
 		}
@@ -314,13 +324,17 @@ void FFellForestHollow::RaiseHand(double Lift, float Take)
 	const FVector Upper = Joints[Elbow].GetLocation()-Shoulder;
 	const FVector Start = Joints[Hand].GetLocation();
 	const double Reach = FMath::SmoothStep(.40,1.,Lift);
-	const FVector Gather = FMath::Lerp(Start,FVector(65.,54.,OfferHeight),FMath::SmoothStep(0.,.60,Lift));
 	// Unload vertically as the cube lifts. The elbow draws back only once
 	// the fingertips have clearance, without sliding under the player's hand.
 	const float SinceContact = Take-ContactTime;
 	const double Lower = FMath::SmoothStep(0.f,.29f,SinceContact);
 	const double Retract = FMath::SmoothStep(.13f,.76f,SinceContact);
-	const FVector Gift(111.-23.*Retract,18.,OfferHeight-6.*Lower-5.*Retract);
+	// A planted shoulder still breathes. Keep the offered palm at the
+	// same world height until the grasp and return below the cube.
+	const double Height = PalmHeight.GetValue()-Base.GetLocation().Z;
+	const FVector Tuck(65.,54.,Height-26.*Retract);
+	const FVector Gather = FMath::Lerp(Start,Tuck,FMath::SmoothStep(.045,.60,Lift));
+	const FVector Gift(111.-23.*Retract,18.,Height-6.*Lower-5.*Retract);
 	const FVector Pole = FMath::Lerp(Upper.GetSafeNormal(),FVector(-.38,.88,-.97),FMath::SmoothStep(0.,.55,Lift));
 	BendLimb(Arm,Elbow,Hand,FMath::Lerp(Gather,Gift,Reach),Pole);
 	Joints[Hand].SetRotation(FQuat::Slerp(Joints[Hand].GetRotation(),OpenHand,FMath::SmoothStep(.10,.59,Lift)));

@@ -24,6 +24,7 @@ public:
 	void MenuClick(bool bConfirm);
 	static float EffectsVolumeFor(UWorld* World);
 	float StoryAmbience = 1.f;
+	float StormGust = 0.f;
 	void Footfall(float Intensity, const FVector& Foot, const FHitResult* Landing = nullptr);
 	void StrikeGround(const FVector& Point, float Strength);
 	void BrushPast(float Speed);

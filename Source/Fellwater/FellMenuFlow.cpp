@@ -11,6 +11,7 @@
 #include "FellMenuReview.h"
 #include "FellSwordReview.h"
 #include "FellSoundscape.h"
+#include "FellStory.h"
 #include "FellSpawn.h"
 #include "FellWight.h"
 #include "GameFramework/PlayerController.h"
@@ -53,6 +54,7 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 	// The title was already framed during warm-up. Repositioning here
 	// would discard its accumulated lighting on the first visible frame.
 	bAtTitle = bTitle;
+	if (Story) { Story->CancelHeldInput(); }
 	if (!bTitle) { Player.SetPause(true); }
 
 	Menu = SNew(SFellMenu, this);

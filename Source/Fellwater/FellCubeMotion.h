@@ -4,6 +4,7 @@
 
 class FFellCastHand;
 class UPoseableMeshComponent;
+class UPointLightComponent;
 
 namespace FellCubeMotion
 {
@@ -22,6 +23,8 @@ namespace FellCubeMotion
 		return FMath::SmoothStep(0.f,.79f,Time)*(1.f-FMath::SmoothStep(1.17f,Upright,Time));
 	}
 
+	void ReflectStarlight(UPointLightComponent& Light, const FVector& Center, const FRotator& View,
+		float Inspect, float Burn, float StarGlow, float Visibility);
 	FTransform Cube(const FTransform& Eye, FVector Ground, double ApproachYaw, FRotator Spin, double Time);
 	void Support(FTransform& Left, UPoseableMeshComponent& Glove, const FFellCastHand& Poses,
 		const FTransform& Eye, const FTransform& Cube, double ApproachYaw, double Time, double Burn);

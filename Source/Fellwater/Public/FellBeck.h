@@ -6,6 +6,23 @@
 // it and move the shingle with the banks. Dimensions are in metres.
 namespace FellBeck
 {
+	inline double WaterLevel(double X)
+	{
+		return -0.009 * X - 0.017 * FMath::Sin(0.4 * X);
+	}
+
+	// Tools/crater.py joins the flat pool and the flowing beck under the
+	// raised lip. At this divide the ground clears both surfaces all around.
+	constexpr double ImpactX = 23.;
+	constexpr double ImpactY = 7.56;
+	constexpr double PoolLevel = -.312;
+	inline bool InImpactPool(double X, double Y)
+	{
+		const double DX = X - ImpactX;
+		const double DY = Y - ImpactY;
+		return FMath::Square(.93*DX + .039*DY) + FMath::Square(1.06*DY) < FMath::Square(1.07);
+	}
+
 	inline double SurveyY(double X)
 	{
 		static const FVector2D P[] = {

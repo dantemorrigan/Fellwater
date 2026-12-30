@@ -916,8 +916,11 @@ bool FFellSedan::Tick(APlayerController& Pad,float Dt,FText& Hint)
 	}
 	else
 	{
-		LookYaw *= FMath::Exp(-9.*Dt);
-		LookPitch *= FMath::Exp(-9.*Dt);
+		// Return from a free look at rest, then settle into the authored
+		// ignition take. Use the ratio of two critically damped samples.
+		const double Decay = FMath::Exp(-14.*Dt)*(1.+14.*(ExitTime+Dt))/(1.+14.*ExitTime);
+		LookYaw *= Decay;
+		LookPitch *= Decay;
 	}
 	const bool CanBrake = Clock >= 70. && Clock < 89.;
 	const float Pressure = CanBrake ? (BrakeKey ? 1.f : Trigger) : 0.f;
@@ -975,7 +978,12 @@ bool FFellSedan::Tick(APlayerController& Pad,float Dt,FText& Hint)
 	{
 		const double Remaining = Passing-Clock;
 		const double Weight = (1.-FMath::SmoothStep(4.,5.4,Remaining))*FMath::SmoothStep(-.65,1.25,Remaining);
-		Glance = Weight*(1.-FMath::SmoothStep(15.,49.,FMath::Abs(LookYaw)));
+		// Yield the automatic glance and its zoom to a deliberate look
+		// around the cabin, including a glance down at the instruments.
+		const double Away = FMath::Max(FMath::SmoothStep(15.,49.,FMath::Abs(LookYaw)),
+			FMath::SmoothStep(9.,31.,FMath::Abs(LookPitch)));
+		Attention = FMath::Lerp(Attention,1.-Away,1.-FMath::Exp(-14.*Dt));
+		Glance = Weight*Attention;
 		Forewarning = Weight;
 #if !UE_BUILD_SHIPPING
 		for (double At : {Passing-9.,Passing-4.,Passing-1.5,Passing+6.5})

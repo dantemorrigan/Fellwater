@@ -212,6 +212,23 @@ void FFellEpilogue::InstallGate(UWorld& World)
 		Block->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		Block->SetGenerateOverlapEvents(false);
 		Block->RegisterComponent();
+
+		// Moonlight reflected from the pale stone reveal grazes both leaves.
+		// Keep it in the arch, independent of the player and of the door swing.
+		if (I == 0)
+		{
+			auto* Spill = NewObject<UPointLightComponent>(Gate);
+			Spill->SetWorldLocation(Threshold + FVector(-272., -268., 312.));
+			Spill->SetIntensityUnits(ELightUnits::Candelas);
+			Spill->SetIntensity(205.f);
+			Spill->SetLightColor(FLinearColor(.68f, .81f, 1.f), false);
+			Spill->SetSourceRadius(127.f);
+			Spill->SetAttenuationRadius(850.f);
+			Spill->SetCastShadows(false);
+			Spill->SetSpecularScale(.058f);
+			Spill->SetVolumetricScatteringIntensity(0.f);
+			Spill->RegisterComponent();
+		}
 	}
 	const int32 Triangles = Parts[0].ProcIndexBuffer.Num()+Parts[1].ProcIndexBuffer.Num()+Parts[2].ProcIndexBuffer.Num();
 	UE_LOG(LogTemp,Display,TEXT("Story: two Blackspire leaves, %d triangles each"),Triangles/3);
@@ -230,18 +247,7 @@ void FFellEpilogue::PrepareGate()
 		}
 		if (Leaves[0].IsValid() && Leaves[1].IsValid()) { break; }
 	}
-	// The arch's stone bounces very little light this close to the wood.
-	// Keep a soft grazing reflection confined to the two iron knockers.
-	auto* Spill = NewObject<UPointLightComponent>(&Knight);
-	Spill->SetWorldLocation(Threshold+FVector(-163,-74,198));
-	Spill->SetIntensityUnits(ELightUnits::Candelas);
-	Spill->SetIntensity(7.2f);
-	Spill->SetLightColor(FLinearColor(.46f,.65f,1.f),false);
-	Spill->SetSourceRadius(42.f);
-	Spill->SetAttenuationRadius(465.f);
-	Spill->SetCastShadows(false);
-	Spill->SetVolumetricScatteringIntensity(0.f);
-	Spill->RegisterComponent();
+
 }
 
 void FFellEpilogue::Approach(APlayerController& Pad, float Dt, FSwordInput& Input, FText& Hint)

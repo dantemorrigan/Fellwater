@@ -57,6 +57,7 @@ private:
 		FVector Landing = FVector::ZeroVector;
 		FQuat RestRotation = FQuat::Identity;
 		double Phase = 0.0;
+		double Heading = 0.0;
 		double Speed = 1.0;
 		double Scale = 1.0;
 		double Age = 0.0;
@@ -89,6 +90,6 @@ private:
 	UInstancedStaticMeshComponent* MakeBatch(UStaticMesh* Mesh);
 	void BeginFall(FMember& Leaf);
 	void AnimateLeaf(FMember& Leaf, double Step, double Fade);
-	void AnimateInsect(const FMember& Insect, double Fade);
+	void AnimateInsect(FMember& Insect, double Step, double Fade);
 	void LogMotion();
 };

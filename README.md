@@ -19,13 +19,34 @@ machine, open `Saved/PlaytestFixes/Windows/Fellwater.exe` for the local
 Win64 Shipping revision. Keep the entire Windows folder together. The
 project version stays at 0.9.0. The Windows package lives outside Git.
 UnrealPak verified the package contents. Gameplay checks ran in Development.
+Use the [Windows source build](#windows-source-build) for the latest hand
+and sword work, story animation, trail surfaces and lighting. These changes
+postdate the local package.
 
+- In Blackwater, light through the western cloud break catches the wet
+  trail. When the birds scatter, the storm cuts the direct light faster
+  than the skylight. The forest floor stays visible under the firs.
+- Follow the worn footpath beside the wall, the shale track at Moonfall
+  and the twin wheel ruts in Hearth. Damp soil, exposed rock and the
+  contact of small stones and leaves follow the local grade.
+- The traveler plants each foot separately on uneven ground. The Hollow
+  times his steps to distance. The cube settles into the palm as the hand
+  takes its weight, and the gate push carries through into the release.
+- Control the flashlight as soon as you step out of the car. Brief
+  prompts follow the active device and retire as you learn each action.
+  The first minute as a knight leaves time to walk and inspect the armour.
+- Look past the first belt of trees. The road, the valley and the
+  shoulders of Blackspire now have a second layer of woodland. Rocks
+  and thorn mark exposed ground. The crossing and trails stay open.
 - The crescent moon and castle appear during loading. Watch the
   reflection move below the island while the next location opens.
 - Change **Resolution** under **Settings → Display**. Choose **Keep
   Changes** within 15 seconds or the previous size returns.
-- Chain three regular cuts or two heavy cuts. Both gloves follow the
-  hilt through the wind-up and contact.
+- Chain three regular cuts or two heavy cuts. Each cut has its own load,
+  path and follow-through. The palms and elbows are keyed with the sword.
+  The fists loosen in the load and clench before the contact.
+- Tap **Q** with the sword drawn. The left hand opens finger by finger
+  and leaves the hilt. Tap **Q** again to bring it back.
 - Draw and sheathe the sword with the same field of view. At the limits of
   the guard, continue looking with the head. Sidesteps use shorter strides
   and brake more quickly when you release the stick.
@@ -280,8 +301,8 @@ with collision enabled.
 The forest uses a separate rain-cloud sky, 15 drifting mist volumes, moving
 crowns, falling leaves, terrain shadows and a mixture of root, gravel, moss
 and leaf scans. The material varies surface roughness and the strength of
-the normal map across wet patches. These are shallow surface effects.
-The grove and the banks use mesh instances placed in the saved level.
+the normal map across wet patches. The shallow depressions along the
+walking line are part of the collision mesh. The grove and the banks use mesh instances placed in the saved level.
 
 Edit `Content/Blackwater/Blackwater.umap` directly. The terrain asset is
 `Content/Dale/SM_Blackwater.uasset`. For a fresh import run
@@ -315,7 +336,7 @@ cottage doorways measure about 201–226 cm from top step to lintel, above
 the knight's 180 cm capsule. The doors stay closed. The encounter menu
 lets you summon a wight on clear ground.
 
-The saved level uses 2.65 lux of base moonlight and sky intensity 1.68.
+The saved level uses 3.78 lux of base moonlight and sky intensity 3.52.
 At Vespers the two shafts enter through the right-hand lancets parallel
 to the moon. The windows and candles provide the warm local light.
 Both pasture meshes have local night materials.
@@ -438,21 +459,22 @@ records capsule dimensions, arch clearance and airborne frames. The six
 `Vespers*.png` views in `Saved/Screenshots` include the approach, doorway,
 nave and altar. The playable door opening is 2.10 m wide and approximately
 3.65 m high at its apex. The cross rises 13.03 m above the threshold.
-A pawn-only slope now follows the six step edges. One approach stopped at
-the lowest step before this collision adjustment. Walking up those steps
-in the current build still needs confirmation.
+A pawn-only slope follows the six step edges. With the updated trail, the
+1600 × 900 Development walk from the road to the altar completed in
+13.50 seconds with no airborne frames. All six camera stops were grounded.
 
 Twelve overlapping banks of blue-black smoke roll around the towers
 and spill down the approach. The material samples Unreal's built-in
 `T_VolumeNoiseShape128` at two scales and takes smaller steps along
-the moonlit edges. Smoke thins above the gate to reveal the upper towers.
+the moonlit edges. Wind shears the upper banks into wisps above the gate.
+The thickest smoke stays below the towers.
 **Thickness** (0.014) and **Speed** (1.0) in `M_BlackspireVeil` control
 the overall density and motion. The smoke stops at visible surfaces
 and has no collision. Young oaks and mossy rocks fill the inner bends.
 The distant ground material shades the existing turf between bends
 without adding a separate green tint to the valley.
 
-The valley has 41,736 instanced oaks and spruces. Mixed stands fill
+Hearth Vale has 42,058 instanced oaks and spruces. Mixed stands fill
 the gaps between ridge woods, with a lower canopy near the road and
 the first cottages.
 Their crowns have no distance cutoff. From the last cottages to the gate,
@@ -538,6 +560,14 @@ Look down to see the driver's jacket and legs or turn over the right
 shoulder to inspect the stitched rear bench, seat belts and door panels.
 The same traveler rig carries the jacket, jeans and boots outside. Turn
 while standing still to shift weight and step around in either direction.
+Outside the car, each boot rolls from heel to toe. Short steps lift clear
+of the ground and the stance widens when you step sideways. Walking at
+full stick covers 80 cm per step forward and 51 cm sideways.
+The flashlight clip follows the jacket hem until the hand lifts it.
+Aiming the beam at a nearby surface returns light to the cuff. The
+reflection fades as you turn back towards the open trail.
+When jumping on foot, the traveler and the knight with the sword sheathed
+tuck a knee on the way up and extend a foot before touching down.
 Mirrors follow the eye while moving and refresh the reflected foliage
 less often when stationary. Their distance budget applies only to the
 reflected view.
@@ -545,16 +575,28 @@ reflected view.
 A deer crossing sign precedes a brief view of a dead stag on the
 shoulder. The driver glances over as the engine sound recedes. Steering
 remains live. The drive, exit and forest path all take place in one map.
-You can walk around the parked car before heading into the wood. When the
-crows take flight and the path darkens, draw the flashlight from your
-belt. You can sweep the beam anywhere as you walk past the fallen fir
-and climb the last bend. At the crest, listen for twigs snapping and
+You can walk around the parked car before heading into the wood. Tap
+**E** or **Y** to draw the flashlight from your belt. Once the hand
+settles, tap the same button to switch the beam off or back on. Hold it
+for 0.45 seconds to put the flashlight away, even if it is already off.
+Opening the menu cancels an unfinished press. Movement and look hints
+appear only on foot and follow the current keyboard, mouse or controller.
+The path darkens as the crows take flight. Walk past the fallen fir and
+climb the last bend. Switch on the flashlight at the crest. Once the
+first twig snaps, the story takes over the light and the action button
+becomes available for the cube. Listen for
 footfalls in the brush. Look around to find their source. A silhouette
 slowly emerges, approaches on all fours and pauses before offering a
 cube. Take it from the Hollow's palm to wake as the knight in Fellwater Valley.
 
-Walk through the meadow until the storm breaks. Follow the smoke at the
-stream. Walk down the lip of the crater and take the black mirror cube.
+After the four-second awakening, look down at your armour, walk the wall
+or run through the meadow. The first 45 seconds of free control are calm.
+Once you are nine metres from the waking spot, facing the stream or
+approaching the strike site brings the first gust and darkening clouds.
+After 60 seconds the change begins wherever you are. The wind rises,
+the birds fall quiet, and rain precedes the strike by the stream.
+Lightning follows ten seconds after the weather starts changing.
+Follow the smoke at the stream. Walk down the lip of the crater and take the black mirror cube.
 The knight reaches over the 10 cm cube, closes his left thumb against
 the near face and curls his fingers over the far edge. He turns his
 wrist palm up as he stands. The glove and cube sway together until release.
@@ -588,7 +630,10 @@ the story on the highway next time.
 
 | Story action | Keyboard / mouse | Xbox Series |
 | --- | --- | --- |
-| Draw the flashlight or accept the cube | E | Y |
+| Move and look around on foot | WASD and mouse | Left and right sticks |
+| Draw the flashlight or toggle the beam | Tap E | Tap Y |
+| Return the flashlight to the belt | Hold E | Hold Y |
+| Accept the cube | E | Y |
 | Pick up or light the torch | E | Y |
 | Rotate the cube | Move mouse | Right stick |
 | Charge the flame | Hold Q | Hold LB |
@@ -618,9 +663,15 @@ The camera uses a soft vignette, highlight bloom and fine grain weighted
 toward shadows. Storm effects and story props are created at runtime.
 Lightning switches the stream to a second terrain and water mesh with a
 scoured bed, displaced banks and matching collision. The original valley
-remains available in free exploration. Nearby raindrops trigger spray and
-expanding ripples at contact. Both wake-ups use timed weight shifts and a
-short blink with the hands out of view. The sword pickup seats the right
+remains available in free exploration. The return stroke follows the first
+flash at 0.17 s. Light fades from the bank into the cube's reflection.
+Rain and footsteps use the lower pool level inside the rim. The shelf
+under the cube stays dry. Drops already falling over the impact area
+check the new bed while rain elsewhere continues uninterrupted.
+
+At each wake-up the knight rolls onto one
+shoulder, pauses and rises. The two recoveries have different timing.
+A short blink keeps the hands out of view. The sword pickup seats the right
 hand first, then brings the left hand to the same grip during the lift.
 Each finger closes in sequence. Both wrists follow the hilt as it moves.
 Breathing shifts the grip and the raised casting hand. During a door push
@@ -722,12 +773,22 @@ and remain audible while the game is paused.
 
 Viewpoint shortcuts and manual enemy spawning are disabled in the story.
 
-Jumping, falling and pushing against an obstacle no longer trigger an
-automatic return. Once the player has walked on stable ground, pause
-and choose **Unstuck** to retrace several steps. The game checks that
-the capsule fits, the ground still supports it and the spot is clear of
-obstacles. Health, equipment and encounter progress are preserved.
-Changing viewpoints starts a new path.
+On foot, you can explore the lay-by and follow the path into Blackwater
+Wood. The highway beyond the bend is part of the drive. If you walk
+out of the playable area, the view dims briefly and you return to
+recent stable ground. If a branch blocks your view, the game looks
+back up to 5.5 m for a clearer place to stand. Without a usable trail,
+the game checks nearby ground for firm footing, room to step away and
+an open view. A second crossing within five seconds puts you farther
+inside the boundary. Release the direction or turn to move away from
+the edge. You can still jump down to the shelf below Blackspire.
+
+The same safeguard catches a fall through terrain or a player wedged
+between steep faces. It allows a jump to continue as long as you are
+moving. For a longer retreat, use **Pause → Unstuck** after
+walking on stable ground. The game checks that the capsule fits and
+the ground still supports it. Health, equipment and encounter progress
+are preserved. Changing viewpoints starts a new path.
 
 ## Dialogue and subtitles
 
@@ -1054,6 +1115,11 @@ hand. A sheathed sword stays on the belt. Cuts, guard, drawing and
 executions are locked until you tap **Q** again. Pull a lodged blade
 free before switching. A committed stroke or draw finishes first.
 
+With the sword drawn, the fingers open one after another before the palm
+lifts and the sword swings aside. The point dips as one wrist takes over
+the weight. On the way back the sword leads. The palm lands on the wrap
+in front of the chest before the fingers close, the little finger first.
+
 Hold **Q** from either stance. After 0.18 seconds the spark catches,
 then grows over 1.35 seconds. Release to keep the current size and use
 its light while walking. Hold again to finish charging. Aim with the
@@ -1078,15 +1144,18 @@ from one object to the next.
 The raised guard, revised cuts and new contact response are part of the
 0.9.0 source and Windows playtest builds.
 
-This branch revises the wind-ups and adds the display confirmation
-described above. Both changes are separate from the 0.9.0 download.
-For a regular chain, watch the hilt lift on the right, cross to a left
-guard and rise above the line of sight for the descending cut. The heavy
-opener dips before the high lift. Its return gathers low on the left.
-The hands share one hilt throughout. At the crossing, the elbows stay
-bent and the grip moves closer to the chest. The blade follows the
-shorter reach. The attack windows, input buffer, camera lens and
-collision sweep are unchanged.
+The current source revises the poses, the transitions and the display
+confirmation described above. These changes postdate the 0.9.0 download.
+For a regular chain, watch the
+hilt load at the right shoulder and sweep across to the left. The second
+cut comes down steeply from over the left shoulder. The finish drops
+straight from the crown. The heavy opener coils further back and falls
+diagonally from the right. Its return dips forward and to the left, then
+climbs to the right. A linked cut takes over the moving blade, even after
+a late press or a switch between light and heavy. Damage follows the
+cutting part of each arc. The forehand and high cut finish cutting before
+the recovery roll. The descending and rising cuts build speed before the
+edge can bite. The input buffer still accepts a single follow-up.
 
 In free exploration the knight starts with the sword drawn in the valley
 and sheathed at the other three destinations. Press once per cut. Tap again as
@@ -1104,20 +1173,39 @@ hangs from two leather straps on the left hip. Each strap connects a brass
 ring on the fitted belt to an eye on the scabbard. The belt moves with the
 pelvis as the knight steps and turns. The left hand tips the scabbard clear
 as the right hand draws the blade. Press R or X again to reverse the
-1.48-second motion.
+1.48-second motion. On the way in, the point slows at the mouth of the
+scabbard and again before the blade is home.
 
-At rest the blade rises to the upper right and leaves the top of the
-16:9 view. The right hand sits just below the guard and the left supports
-the lower wrap. With the sword fully drawn the glove centres sit
-10.6 cm apart. The left thumb comes up under the right palm and the
-elbow follows the lift. The hands absorb the walking stride together. During
-quiet stretches two fingers at a time ease their pressure on the grip.
+In the low ready pose the grip centre sits 24.5 cm forward, 1 cm
+left and 21.3 cm below the eyes. The resting blade leans 2.1° forward
+from world vertical along the player's heading and 9.3° to the right.
+Looking up leaves the sword in the low stance. Looking down past 16°
+eases the grip into low carry, reaching it at 52°.
+At 78° and 16:9 the guard sits near the lower edge of the view,
+with the supporting hand normally below the picture. The shoulders turn
+into the grip to keep both elbows bent. The extra bend eases out as
+the blade extends for an attack or rises into guard.
+The glove centres sit 13.32 cm apart at rest. The left palm slides
+towards the pommel for leverage. The spacing grows to 13.61 cm in the
+forehand and backhand and 13.90 cm in the descending finish and both
+heavy cuts. With the arms extended, the hilt
+lies diagonally across both palms. Each finger has its own tension. The
+little and ring fingers clamp first and let go last. The hands absorb the
+walking stride together. During quiet stretches one hand at a time
+loosens, shifts on the leather and closes again.
 Turning quickly, running or starting a combat action interrupts the motion.
 Looking down brings the low grip in front of the right hip. The left
 shoulder rolls forward, the elbow clears the breastplate and the head
 leans past the hands. Holding guard moves both hands to the lower left
-and angles the blade up across the centre. Each glove pivots around its own
-point on the hilt to bring the cuff closer to the line of the forearm.
+and angles the blade up across the centre. The palms and elbows are keyed
+for the cuts, guard, counter and walk. Running keeps the two sockets on
+the wrap while the blade trails the stride. As a wrist approaches its
+limit, the elbow and cuff guide a turn around the same contact point.
+Arm reach constrains the shared hilt before the blade sweep. The camera
+does not push the weapon forward to fit the cuffs on screen. The wrist
+solver limits the final socket turn after elbow adjustment, relative to
+the moving handle. The guard uses the original interception line.
+The low carry and the one-handed carry use the reach of the arm.
 
 Look along the fuller in guard to see the small brass orb and cross on
 each face. The fuller runs out into a central ridge towards the point.
@@ -1149,10 +1237,28 @@ stone. Wood splinters and stone sparks start at the point of impact.
 Up to 96 scenery marks persist in the current world. Wounds and
 scratches follow the struck bone. The HUD hides in menus and executions.
 Once the guard is up, frontal point damage is deflected if the incoming
-path crosses the simulated blade. The distance from the grip to the
+path crosses the simulated blade. The wight's attack follows the keys
+between rendered poses. The guard must be raised at the time of contact.
+The distance from the grip to the
 contact determines the reaction. A hit below the blade can get through.
 Step right into the meadow for a clear swing. Close to the starting wall,
 the end of a forehand can hit stone before a second cut starts.
+
+The CloseGuard Development capture recorded a parry at 211.4 cm,
+a riposte hit, six hits in total and an execution. The later LowGuard
+stance check recorded all five crossings, a full guard and the return
+to rest at 78°. It did not include another live duel. The edge can turn
+late on the backhand and the support wrist still needs review during
+the descending cut. See the
+[combat review](ROADMAP.md#hands-and-two-handed-sword-revision).
+
+Forehand and Backhand adapt motion from the two-handed attack in
+[Kevin Iglesias's Human Melee Animations FREE](https://kevdev.itch.io/human-melee-animatons-free).
+The other actions use the Fellwater rig and custom keys. The local study
+`Saved/GripWork/Knight2H.blend` includes the source strike and idle.
+Original clips are excluded from source control. Obtain them directly
+from the author and observe the
+[asset terms](https://www.keviniglesias.com/assets/megaAnimationsPack.html).
 
 ### The wight
 
@@ -1257,7 +1363,9 @@ scan and the contact profile measured from `SK_Harness`.
 A light breeze passes over the grass, shrubs, spruce and deciduous trees.
 Near the stone wall, look for blue butterflies over the flowers. Mayflies
 hover over the stream. At the fourth viewpoint, watch individual leaves
-turn as they drift down from the two crowns. The effects run during play.
+turn as they drift down from the two crowns. Each new leaf starts with
+its own motion history. Nearby groups check for changes in view more
+frequently as you run towards them. The effects run during play.
 Low sunlight under a moving cloud layer combines soft directional shadows
 with sky fill, contact shadows and eleven drifting mist banks. The exposure
 is fixed. Low and higher retain dynamic shadows.
@@ -1274,6 +1382,8 @@ solid rock and shallow water. Each footfall varies in pitch and uses a
 different take from the previous one on that surface. On the Hearth Vale
 road, walk from the packed centre across the gravel wheel tracks into the
 grass. In Blackwater Wood the peat trail gives way to rustling leaves.
+After the drive, the boot touching down selects the sound at the edge
+of the asphalt, gravel and peat. The plate rattle begins with the knight.
 
 With a gamepad, running sends a short pulse at each footfall. A branch
 strike gives a light tick and freeing a lodged sword gives a stronger tug.
@@ -1298,6 +1408,34 @@ level of combat and movement together.
 
 ### Development checks
 
+Use `/Game/Blackwater/Blackwater -game -PolishReview -windowed -ResX=1600 -ResY=900 -ForceRes`
+after the project path for a single Development pass. The four forest walks
+lead into a checkpoint review of the drive, handoff, valley movement, storm,
+Moonfall, Vespers and gate. This route skips sections of the story and
+positions the player near some interactions. See `Saved/Screenshots/Polish`
+and `Saved/Profiling/PolishWood.csv`. The CSV covers the forest walks only.
+For a closer view of the holster, jump, cube and gate interactions, start on
+`/Game/Blackwater/GreenForest?Story` with `-game -PolishReview -Closeups`.
+It starts at the parking checkpoint, goes directly from the chapel door
+to the gate and saves frames in `Saved/Screenshots/Polish/Closeups`.
+
+For just the trail controls, the full weather interval and a release
+before the gate bar lifts, start `/Game/Blackwater/GreenForest?Story`
+with `-game -PrologueReview -windowed -ResX=1600 -ResY=900 -ForceRes`.
+Keep the window focused during the flashlight sequence. It uses in-engine
+input events, pauses mid-press, and jumps from the first twig to the
+field and from the strike to Blackspire. Inspect `Saved/Screenshots/Prologue`
+and the Prologue log entries. Other story reviews skip the quiet interval
+when they place the knight near the cube.
+
+For the perimeter check, use the same starting map and replace
+`-PrologueReview` with `-BoundaryReview`. It walks out along the highway,
+holds the movement key after the return, reverses direction, then jumps
+from the shoulder of Blackspire. Only after landing does it place the
+player below the terrain to exercise the safety return. To isolate
+the cliff, start in `/Game/Hearth/Hearth?Story` with the same flag. See
+`Saved/Screenshots/Boundary` and the `Boundary:` entries in the log.
+
 For the combined Development check, start the editor executable with
 `/Game/Blackwater/GreenForest?Story -game -PlaytestReview -windowed -ResX=1600 -ResY=900 -ForceRes`
 after the project path. Use a separate `-GameUserSettingsINI=<absolute path>`
@@ -1312,8 +1450,24 @@ The updated levels, meshes and materials are saved in `Content`. For
 authoring, open `Tools/apply_playtest.py` through Unreal Editor with
 `-ExecutePythonScript=<absolute path>` and `-FellRefit=HearthLight` to
 adjust only village lighting. Other choices include `MoonfallLight`,
-`Sky` and `Sedan`. A map name without the `Light` suffix also runs
-terrain edits. Back up the working maps before using these tools.
+`Sky` and `Sedan`. A plain map name also applies terrain and woodland
+edits. Use `-FellRefit=HearthWoodline` or another map name with the
+`Woodline` suffix to replace only the groups tagged `FellWoodline`.
+Edit the planting areas and outcrops in `Tools/woodline.py`. The groups
+appear under `Ground detail/Woodline`. Background spruces use a fixed
+3D mesh LOD with no distance cutoff. Only trees more than 11 m beyond
+the walking boundary qualify for this layer. Each map has its own seed
+so reordering maps leaves the planting intact. In both forests the tool
+checks the rotated bounds of each new mesh against the player's stop and
+the Hollow's turn, with 1.18 m of clearance. If a group intrudes, the
+previous layer stays in place. Check hand-placed objects separately.
+
+Use `-FellRefit=HearthTrail` or another map with the `Trail`
+suffix for the surface pass alone. Edit the station, lateral offset and
+half-width in metres and depth in centimetres in `Tools/terrain_finish.py`.
+The terrain vertex alpha stores the remaining height from 1 (uncut)
+to 0 (4 cm down). `Tools/terrain_surface.py` adds the matching wetness,
+slope and scan details. Back up the working maps before using these tools.
 
 Use `/Game/Dale/Fellwater?Story -game -HandReview` in a Development Editor
 build. The route takes the cube, waits through a full breath, rotates the
@@ -1413,24 +1567,93 @@ against the wight in one pass. The game replaces
 Add `-LogCmds="LogTemp Verbose"` to log each sword and wight sound,
 its gain and playback pitch. The normal walking mix is saved separately.
 
-To check the two changes together, launch from the project root with a
-fresh, isolated `Saved/TurnReview.ini` and no other session running.
+To check the display settings and the cuts together, close other sessions
+and launch from the project root. Set `$ue` as in the
+[Windows source build](#windows-source-build). The first line creates an
+empty `Saved/TurnReview.ini`, which keeps the test away from your own
+settings. The display check only accepts this file name.
 
 ```powershell
+New-Item -ItemType File -Force "$PWD\Saved\TurnReview.ini" | Out-Null
 & "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=1600 -ResY=900 -ForceRes -DisplayReview -WindupReview "-GameUserSettingsINI=$PWD\Saved\TurnReview.ini" -log=WindupReview.log
 ```
 
 The display check opens Settings, confirms 1280 × 720, lets the next
 preview expire and confirms 1600 × 900. It then selects **Free Exploration
-→ Fellwater Valley**. Look for `DisplayReview`, `WindupReview` and
-`SwordReview` in the log and `Display*.png`, `Load*.png` and `Cut*.png`
-in `Saved/Screenshots`. Use `-SwordReview -WindupReview` to inspect
-the cuts directly. The review measures each angle between the forearm
-and the wrist-to-grip line when the blade crosses the view axis. It also
-logs the largest angle sampled during the strokes. The low carry check
-reports sword pitch and the FOV range while sheathing and drawing.
+→ Fellwater Valley**. Look for `DisplayReview`, `WindupReview`,
+`SwordReview` and `GripReview` in the log and `Display*.png`, `Load*.png`,
+`Cut*.png`, `Carry*.png` and `Spell*.png` in `Saved/Screenshots`. Use
+`-SwordReview -WindupReview` to inspect the cuts directly. The review
+measures each angle between the forearm and the wrist-to-grip line when
+the blade crosses the view axis. It also logs the largest angle sampled
+during the strokes. The low carry check reports sword pitch and the FOV
+range while sheathing and drawing.
 The tip measurement compares the blade component with the grip used by
 the sweep. It does not measure damage to an enemy.
+
+After the cuts, `-WindupReview` walks and runs with the sword, frees the
+left hand to throw a fireball and raises it again with the sword sheathed.
+For a short Development check use `-SwordReview -WindupReview -ReadyReview -GripRun=LowGuard`.
+This records the neutral stance, both chains and
+the return from guard, then exits before stowing or entering the duel.
+Compare `KnightReady.png` with `KnightReturn.png`. The CSV includes
+the initial stance in this mode. Add `-IdleOnly` and a fresh run name
+to stop after the stationary pose and elbow measurements.
+For the head movement check, use `-PitchReview -FilmReview` instead
+of `-IdleOnly` with the same Development flags and a fresh run name.
+The camera moves from level to −88°, back to level, then to +88° and
+back. The log records the camera pitch, FOV, forward blade lean along
+the player and torso headings, and arm segment lengths at seven poses.
+The review exits before any attacks.
+
+The full review writes `Saved/Logs/GripReview.csv` at the end. Use
+`-GripRun=CloseGuard` to name the CSV and its matching screenshot folder.
+Each row samples a frame from
+just before the first cut. Each row has the time, film frame, cut and its
+clock, the draw, guard, casting and recoil state and the speed of the point
+in cm/s. For each hand it adds the wrist angle in degrees, the elbow
+position from the eyes and the palm position along the hilt in cm, and the
+palm on screen in pixels. Each finger has its tension from 0 to 1 and the
+gap in cm between its nearest pad and a cylinder fitted to the wrap. A
+thumb can rest against another finger. The left gaps read 0
+while that hand casts. The `GripReview` log lines sum up the four direct
+finger contacts per hand, palm slide, elbow jumps and time the palm
+centres spend in view during the cuts. Inspect the thumb separately in
+the capture. Its distance to the wrap does not measure finger contact.
+
+The remaining columns identify the action and record wrist twist per
+frame, signed palm travel in mm, projected glove margins in pixels,
+cross-arm clearance in mm and the angle between the edge and the stroke
+in degrees. A negative margin means a cropped glove. A blank margin
+means the outline was unavailable. An edge angle of −1 means there was
+no measured cutting motion. The final six fields give right and left
+elbow flexion (0° is straight), then screen X/Y for the pommel centre
+and end in pixels from the top left. Points outside the viewport keep
+their coordinates. Blank pairs indicate missing or near-clipped projections.
+Search the log for `GripReview inspect`.
+Review flagged poses and adjacent frames visually. The outline samples
+skinned vertices without morph offsets or occlusion. The clearance uses
+inner arm and hand capsules and finger joints.
+
+Options for `-SwordReview -WindupReview` include the following.
+
+- `-ChainReview` adds a duel with the wight at the end. The table is saved
+  after the duel.
+- `-HeavyReview` with `-ChainReview` follows the counter with a high cut
+  and a rising return. The log distinguishes a queued return from a hit.
+- `-MixedReview` adds a light to heavy to light sequence and both idle
+  grip adjustments before the duel.
+- `-GripRun=Pass01` uses `Saved/Logs/Pass01.csv` and saves the sword and
+  duel images in `Saved/Screenshots/Pass01`. Pick a fresh name each time.
+- `-HandReview` needs `-ChainReview`. After the duel it continues in the
+  same session with the cube, sword pickup, torch and door.
+- `-FilmReview` holds the game at a fixed 60 Hz step and saves its frames
+  as JPG files in `Saved/Screenshots/Film`. It starts just before the first
+  cut and films the duel at close range. The `film` column in the table
+  holds the file number, or 0 for a frame without a picture. Saving slows
+  the game down, so leave this option out when measuring frame rate.
+  `-LiveDuel` restores the variable time step during the duel. Every run
+  starts again at `00001.jpg`. Use a fresh capture folder.
 
 Launch with `-SwordReview` for a single input and contact check. The review
 injects controller button events through the player controller, then a
@@ -1512,9 +1735,10 @@ both vendor plugins. It counts engine ticks and RHI presents separately.
 For the extended camera turn profile on the RTX 3080, close Unreal and
 run this Development check with both rendering plugins. The menu review
 checks confirmation and timeout in a window before the profile starts.
-Use a fresh settings file as shown.
+The first line creates an empty settings file for the test.
 
 ```powershell
+New-Item -ItemType File -Force "$PWD\Saved\TurnReview.ini" | Out-Null
 & "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=1600 -ResY=900 -ForceRes -DisplayReview -TurnReview "-GameUserSettingsINI=$PWD\Saved\TurnReview.ini" -log=TurnReviewFinal.log
 ```
 
@@ -1758,8 +1982,9 @@ and materials. Other encounters still use `SK_Hollow`.
 
 ### Valley and character source
 
-- `Tools/overcast.py` sets the base daylight and cloud instance. Reapply
-  `Tools/weather_polish.py` after this step to restore the low sunlight. The stream
+- `Tools/overcast.py` sets the base daylight and cloud instance. Restore
+  the low sunlight with `Tools/weather_polish.py`, then finish with the
+  `Fellwater` map pass in [the refit](#december-playtest-changes). The stream
   material stores up to six overlapping disturbances in custom primitive
   data on SM_Beck. Adjust **Footfall strength** in M_Stream. The material
   code is in `Tools/water.py` and `update_stream.apply()` updates the graph.
@@ -1820,20 +2045,27 @@ and materials. Other encounters still use `SK_Hollow`.
   `BloodTransfer4K` if the asset already exists. Run `Tools/wight_fx.py`
   via the Unreal Python commandlet with `-RefreshBlood` to rebuild the two
   blood shaders. This leaves the spark material alone.
-- `ArtSource/Knight/Fellwater.blend` opens through **Knight eye** at
-  163 cm with a 102° horizontal field of view. **Sword study** is a
-  four-slot Blender preview of the grip, two glove sockets and armature.
+- `ArtSource/Knight/Fellwater.blend` opens through **Game view**, which
+  matches the 78° lens of the game. **Knight eye** covers 102° from the
+  same height of 163 cm. **Sword study** is a five-slot Blender preview of
+  the grip, two glove sockets and two elbow guides. The trunk and arms of
+  the armature follow these controls.
   Scrub the timeline markers for the stride, light and heavy chains,
   guard and counter. Crossing markers show the blade passing the aim line.
-  Check the two-hand loads at frames 146, 202, 263, 450 and 536.
-  The study shows the linked timing. Edit the five individual actions
+  Check the two-hand loads at frames 140, 194, 263, 448 and 532.
+  The study previews linked timing. The in-game simulation also accounts
+  for attack speed, resistance and queued inputs. Edit the individual actions
   for the original key times before the game accelerates the transitions.
-  Each cut has three slots. **Grip centre** moves the hilt and turns
-  the torso. **Upper socket** and **Lower socket** turn the palms
-  around the wrap and tilt them along it. Their local Z offsets are
-  +6.14 and −4.46 cm. For Unreal, negate the Blender Z and Y angles
-  for yaw and pitch and mirror each elbow guide's Y coordinate.
-  Scrub frames 163, 213, 277, 474 and 554 to inspect the crossing poses.
+  To put one on the controls, set `NAME` in the text block
+  `Preview action.py` and press Alt+P.
+  Each action has five slots. **Grip centre** moves the hilt. Its `torso`
+  property turns the trunk. **Upper socket** and **Lower socket** turn the
+  palms around the wrap and tilt them along it. Their keyed ready heights
+  are +6.36 and −6.96 cm relative to the grip centre. The exporter records
+  slide relative to the original +6.14 and −4.46 cm attachment points.
+  The `hold` property on each socket sets the finger tension from 0 to 1.
+  **Right elbow** and **Left elbow** guide the bend of the arms.
+  Scrub frames 162, 215, 284, 479 and 561 to inspect the crossing poses.
   Collision, finger seating and the final elbow solve run in Unreal.
   The lower glove is a mirrored, linked copy. Each
   fluted plate, rolled cuff and rivet is a separate mesh island within
@@ -1841,11 +2073,18 @@ and materials. Other encounters still use `SK_Hollow`.
   to edit the armour. The full source model is in `Harness.glb`. The original
   static glove is the fallback. Both hands now use `SK_Gauntlet` from
   `Cast.blend` with a mirrored lower grip. In its **Hand workshop** scene,
-  **Regrip | Upper** and **Settle | Lower** contain the finger keys.
-  **Grip centre** has ten 100 fps source actions for the five cuts, riposte,
-  diagonal guard, walk and two grip adjustments.
-  `Source/Fellwater/FellCuts.inl` contains the corresponding control keys in
-  centimetres and degrees. Keep them in sync when changing the actions.
+  **Regrip | Upper** and **Settle | Lower** are finger studies of the two
+  grip adjustments. The game takes the finger tension from `hold`.
+  The ten 100 fps source actions in `Fellwater.blend` cover the five cuts,
+  riposte, diagonal guard, walk and two grip adjustments.
+  After editing them, save the file and run this from the project root.
+  `blender --background ArtSource/Knight/Fellwater.blend --python Tools/sword_cuts.py`
+  The script samples the curves into `Source/Fellwater/FellCuts.inl` in
+  centimetres and degrees. Then rebuild FellwaterEditor. Do not edit the
+  table by hand. The export stops if a palm rolls on its fingers or if an
+  action other than **Walk** does not end in the resting hold. It also
+  checks both socket heights around the three chain hand-offs at source
+  frames 70, 65 and 118.
   `FellSword.cpp` drives the blade and `FellHarness.cpp` solves arms and feet.
 - For `SM_Longsword.fbx`, export evaluated copies of the **Longsword**
   collection in guard space. Strip the grip parent and the 14.1 cm Z offset
@@ -1909,9 +2148,13 @@ materials and replaces its own tagged drifts and verge groups. Reimport
 changed textures in the editor. Run `Tools/night_sky.py` to rebuild the two
 sky graphs. The runtime light modulation is in `FellMoonlight.cpp`.
 
-For the final lighting and planting pass, open each of the three levels in
+To rebuild the base weather and planting, open each of the three levels in
 Unreal Editor, run `Tools/weather_polish.py`, inspect the viewport and save.
-The pass updates the level lights and post-process volume, assigns the
+Then run the [final refit](#december-playtest-changes) on the affected maps.
+The weather pass alone restores the old outdoor fills and glowing mist.
+For lighting alone use `-FellRefit=FellwaterLight,MoonfallLight,HearthLight`.
+
+The base pass updates the level lights and post-process volume, assigns the
 Rainwash material and replaces its own tagged actors. Back up hand edits
 to these groups first. The individual placements are in `Tools/beck_banks.py`,
 `Tools/chapel_banks.py` and `Tools/village_banks.py`. The existing
@@ -1955,8 +2198,8 @@ the artwork. Slate draws an extra frame for each of those captures.
 Run `/Game/Hearth/Hearth -game -RunReview` for the movement check. It
 records both elbow ranges with the sword sheathed and drawn, captures
 the downward view and side profile, uses **Unstuck**, then leaves
-and revisits the first tracks. The final jump checks the fall at
-Blackspire with automatic recovery disabled. See `Run*.png` in
+and revisits the first tracks. The final jump checks that the knight
+can land below Blackspire without a safety return. See `Run*.png` in
 `Saved/Screenshots` and the `RunReview` entries in the game log.
 
 The 100 maps listed in `Tools/surfaces.csv` are stored in their original
@@ -1998,12 +2241,15 @@ Reimporting directly from the low-resolution art sources resets these maps.
   All three scans are [CC0 from Poly Haven](https://polyhaven.com/license).
 
 - [Cast.blend](ArtSource/Knight/Cast.blend) opens in **Fellwater | Hand workshop**.
-  Its Pose Mode asset shelf has 20 reusable poses with previews. To pin a
+  Its Pose Mode asset shelf has 24 reusable poses. The first 20 have
+  previews. The last four wrap the longsword with the hilt at 0, 15 and 30
+  degrees across the palm and with a loosened grip. To pin a
   finger, show overlays, enter Object Mode and select the corresponding
   **IK | Index**, **IK | Thumb** or other target. Move it and raise its
   **Contact** custom property from 0 to 1. The controls belong to the study
   rig. Transfer final rotations to the production actions before export.
-  Keep the custom joint names and local axes used by `Tools/cast_hand.py`.
+  Keep the custom joint names, local axes and longsword pose names used by
+  `Tools/cast_hand.py`.
   [Hand Posing 0.1.1](https://extensions.blender.org/add-ons/hand-posing/)
   needs standard Rigify controls. [AutoGrip 1.21](https://github.com/Jetpack-Crow/autogrip/tree/7fc9a68a160cc350d6278b1e395fe518356363f4)
   has no matching preset and its setup uses bone layers removed in Blender 4.0.
@@ -2016,6 +2262,8 @@ Reimporting directly from the low-resolution art sources resets these maps.
   The articulated leather lining adapts that topology to the existing plate
   and cuff. Four metacarpals, fifteen finger joints and the `PalmCup` and
   `ThumbFold` corrective shapes preserve volume without scaling fingers.
+  `GripPalm` and `GripSlant` press the palm against a hilt that lies
+  straight or diagonally across it.
   Each of the 15 finger plates follows its own joint. Eleven small brass
   rivets sit on the backs of the plates, including three along the thumb.
   The running grip uses refitted plate ends, including a wider return on
@@ -2044,8 +2292,8 @@ Reimporting directly from the low-resolution art sources resets these maps.
   description. `FellHandMotion.h` controls breathing and relaxed finger drift.
   Run `Tools/cast_hand.py` from Blender in Object Mode to export
   `ArtSource/Knight/SK_Gauntlet.fbx`, `FellCastHand.inl`,
-  `FellTorchPalm.inl` and `FellCubeHand.inl`. For mesh changes, run
-  `Tools/import_hand.py` with the same legacy FBX commandlet flags as
+  `FellTorchPalm.inl`, `FellCubeHand.inl` and `FellGripHand.inl`. For mesh
+  changes, run `Tools/import_hand.py` with the same legacy FBX commandlet flags as
   `Tools/knight.py` after installing the knight materials. Rebuild FellwaterEditor.
 - The two 4K flipbooks use real flame footage from
   [Feuer.webm](https://commons.wikimedia.org/wiki/File:Feuer.webm)

@@ -97,7 +97,7 @@ private:
 	double Clock = 0., Speed = 0., Distance = 0., WheelAngle = 0.;
 	double LookYaw = 0., LookPitch = 0.;
 	TOptional<FVector> Stag;
-	double Glance = 0., Forewarning = 0.;
+	double Glance = 0., Forewarning = 0., Attention = 1.;
 	float ExitTime = 0.f, OutsideTime = 0.f, HintAlpha = 0.f, BrakePressure = 0.f, DeviceTime = 0.f, ParkTime = 0.f;
 	bool bReferenceMirrors = false;
 	bool bLoaded = false, bLeaving = false, bStarted = false;

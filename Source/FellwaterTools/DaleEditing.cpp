@@ -1,5 +1,9 @@
 #include "DaleEditing.h"
 #include "FellBeck.h"
+#include "Fellwater/FellWorldBoundary.h"
+#include "Algo/BinarySearch.h"
+#include "StaticMeshCompiler.h"
+#include "UObject/MetaData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -9,6 +13,12 @@
 #include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshAttributes.h"
 #include "UObject/Package.h"
+
+TArray<FVector2D> UDaleEditing::WalkingContour(FName Level)
+{
+    const auto Points = FFellWorldBoundary::Contour(Level);
+    return TArray<FVector2D>(Points.GetData(), Points.Num());
+}
 
 // Local centimetres from light() in hearth_blender.py. The four thin bars
 // per pane are separate timbers. Keep the outer frame, shutters and sill.
@@ -169,6 +179,100 @@ bool UDaleEditing::ShapeBeck(UStaticMesh* Mesh)
     }
     UE_LOG(LogTemp, Display, TEXT("Beck: %d vertices moved on %s"), Changed, *Mesh->GetName());
     return true;
+}
+
+int32 UDaleEditing::PressTrail(UStaticMesh* Mesh, const TArray<FVector4>& Stations, UStaticMeshComponent* Ground)
+{
+    if (!Mesh || Stations.Num() < 2 || !Mesh->GetPackage()->GetName().StartsWith(TEXT("/Game/Dale/"))) return -1;
+    const FName Name = Mesh->GetFName();
+    const bool bCart = Name == TEXT("SM_HearthVale");
+    if (!bCart && Name != TEXT("SM_Dale") && Name != TEXT("SM_DaleCrater") &&
+        Name != TEXT("SM_Moonfall") && Name != TEXT("SM_GreenThreshold") && Name != TEXT("SM_Blackwater")) return -1;
+    if (Ground ? Ground->GetStaticMesh() != Mesh : Name != TEXT("SM_DaleCrater")) return -1;
+
+    constexpr double FullDepth = 4.;
+    for (int32 I = 0; I < Stations.Num(); ++I)
+    {
+        const FVector4& S = Stations[I];
+        if (S.ContainsNaN() || S.Z < .15 || S.Z > 1.5 || S.W < 0. || S.W > FullDepth ||
+            (I && S.X <= Stations[I-1].X)) return -1;
+    }
+
+    FStaticMeshCompilingManager::Get().FinishCompilation({Mesh});
+    FMeshDescription* Source = Mesh->GetMeshDescription(0);
+    if (!Source || Source->Vertices().Num() != Source->VertexInstances().Num() ||
+        !Mesh->GetBodySetup() || Mesh->GetBodySetup()->CollisionTraceFlag != CTF_UseComplexAsSimple) return -1;
+    auto Colors = FStaticMeshAttributes(*Source).GetVertexInstanceColors();
+    auto Positions = Source->GetVertexPositions();
+    // Alpha was white on all six surveys. Storing the quantized cut in this
+    // channel both drives the surface and allows an editor to lift the old cut.
+    static const FName Tag(TEXT("FellwaterTrailDepth"));
+    const bool bEdited = Mesh->GetPackage()->GetMetaData().HasValue(Mesh, Tag);
+    struct FChange
+    {
+        FVertexInstanceID Corner;
+        float Alpha;
+    };
+    TArray<FChange> Changes;
+    for (FVertexInstanceID Corner : Source->VertexInstances().GetElementIDs())
+    {
+        const float Old = Colors[Corner].W;
+        if (!bEdited && Old != 1.f) return -1;
+        const FVector3f P = Positions[Source->GetVertexInstanceVertex(Corner)];
+        const double X = P.X * .01;
+        double Depth = 0.;
+        if (X >= Stations[0].X && X < Stations.Last().X)
+        {
+            const int32 I = Algo::UpperBoundBy(Stations, X, [](const FVector4& S) { return S.X; });
+            const FVector4& A = Stations[I-1];
+            const FVector4& B = Stations[I];
+            const double T = (X-A.X) / (B.X-A.X);
+            const double Slope = (B.Y-A.Y) / (B.X-A.X);
+            const double Side = FMath::Abs(P.Y*.01 - FMath::Lerp(A.Y,B.Y,T)) / FMath::Sqrt(1.+Slope*Slope);
+            // Two worn tracks on the switchbacks. The other paths are single file.
+            const double Distance = bCart ? FMath::Abs(Side-.69) : Side;
+            const double Width = FMath::Lerp(A.Z,B.Z,T);
+            Depth = FMath::Lerp(A.W,B.W,T) * (1. - FMath::SmoothStep(.14*Width, Width, Distance));
+        }
+        const float Alpha = 1.f - FMath::RoundToInt(255.*Depth/FullDepth) / 255.f;
+        if (Old != Alpha) Changes.Add({Corner, Alpha});
+    }
+    if (Changes.IsEmpty()) return 0;
+
+    Mesh->Modify();
+    Mesh->ModifyMeshDescription(0);
+    TArray<FVector> Samples;
+    const int32 Interval = FMath::Max(1, Changes.Num()/48);
+    for (int32 I = 0; I < Changes.Num(); ++I)
+    {
+        const FChange Change = Changes[I];
+        FVector3f& P = Positions[Source->GetVertexInstanceVertex(Change.Corner)];
+        float& Alpha = Colors[Change.Corner].W;
+        P.Z += float(FullDepth)*(Change.Alpha-Alpha);
+        Alpha = Change.Alpha;
+        if (Ground && I % Interval == 0)
+        {
+            Samples.Add(Ground->GetComponentTransform().TransformPosition(FVector(P)));
+        }
+    }
+    Mesh->GetPackage()->GetMetaData().SetValue(Mesh, Tag, TEXT("cm = 4 * (1 - alpha)"));
+    Mesh->CommitMeshDescription(0);
+    Mesh->PostEditChange();
+    FStaticMeshCompilingManager::Get().FinishCompilation({Mesh});
+    Mesh->MarkPackageDirty();
+
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(PressTrail), true);
+    double MaxGap = 0.;
+    for (const FVector& P : Samples)
+    {
+        // Offset the ray by a fraction of a millimetre to avoid a shared edge.
+        FHitResult Hit;
+        if (!Ground->LineTraceComponent(Hit, P+FVector(.01,.02,30.), P+FVector(.01,.02,-30.), Query)) return -1;
+        MaxGap = FMath::Max(MaxGap, FMath::Abs(Hit.ImpactPoint.Z-P.Z));
+    }
+    UE_LOG(LogTemp, Display, TEXT("Trail: %s, vertices=%d, collision probes=%d, max gap=%.3f cm"),
+        *Name.ToString(), Changes.Num(), Samples.Num(), MaxGap);
+    return MaxGap <= .15 ? Changes.Num() : -1;
 }
 
 int32 UDaleEditing::MoveBeckBank(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain)

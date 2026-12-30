@@ -118,9 +118,12 @@ void AFellWildlife::BeginFall(FMember& Leaf)
 	}
 	Leaf.Landing = GetActorTransform().InverseTransformPosition(Floor->ImpactPoint + Floor->ImpactNormal * 0.35);
 	const FVector Normal = GetActorTransform().InverseTransformVectorNoScale(Floor->ImpactNormal);
-	const FVector Heading = FRotator(0.0, Random.FRandRange(-180.0f, 180.0f), 0.0).Vector();
-	Leaf.RestRotation = FRotationMatrix::MakeFromZX(Normal, Heading).ToQuat();
 	Leaf.FallTime = FMath::Max(1.0, (Leaf.Origin.Z - Leaf.Landing.Z) / (78.0 * Leaf.Speed));
+	// Finish the last turn along the incoming heading. An unrelated
+	// landing yaw can switch the shortest rotation halfway through.
+	const double LastSwing = Leaf.FallTime * Leaf.Speed * 2.75 + Leaf.Phase;
+	const FVector Heading = FRotator(0.0, 41.0 * LastSwing + Random.FRandRange(-16.0f, 16.0f), 0.0).Vector();
+	Leaf.RestRotation = FRotationMatrix::MakeFromZX(Normal, Heading).ToQuat();
 }
 
 void AFellWildlife::AnimateLeaf(FMember& Leaf, double Step, double Fade)
@@ -128,27 +131,38 @@ void AFellWildlife::AnimateLeaf(FMember& Leaf, double Step, double Fade)
 	Leaf.Age += Step;
 	if (Leaf.Age >= Leaf.FallTime + Leaf.RestTime)
 	{
+		const double Overflow = Leaf.Age - Leaf.FallTime - Leaf.RestTime;
 		BeginFall(Leaf);
+		Leaf.Age = Overflow;
+		// A new leaf in the crown must not inherit a motion vector
+		// from the last one on the ground. Preserve the neighbouring leaves.
+		const int32 Slot = BodyFrames.Current.Num();
+		if (BodyFrames.Previous.IsValidIndex(Slot))
+		{
+			BodyFrames.Previous[Slot] = FTransform(FQuat::Identity, Leaf.Origin, FVector(.0001));
+		}
 	}
 	if (Leaf.FallTime <= 0.)
 	{
 		BodyFrames.Current.Emplace(FQuat::Identity, Leaf.Origin, FVector(.0001));
 		return;
 	}
-	const double Life = Leaf.Age / Leaf.FallTime;
-	const double U = FMath::Min(1.0, Life);
+	// Flatten over the last half second and brake just above the surface.
+	const double Remaining = FMath::Max(0.0, Leaf.FallTime - Leaf.Age);
+	const double Brake = FMath::Min(1.0, Remaining / .22);
+	const double U = 1.0 - Remaining / Leaf.FallTime * Brake * (2.0 - Brake);
 	const double Swing = Leaf.Age * Leaf.Speed * 2.75 + Leaf.Phase;
 	const double Envelope = FMath::Sin(UE_DOUBLE_PI * U);
 	FVector Position = FMath::Lerp(Leaf.Origin, Leaf.Landing, U * (0.82 + 0.18 * U));
 	Position += Envelope * FVector(18.0 * FMath::Sin(Swing * 0.68), 29.0 * FMath::Cos(Swing), 5.0 * FMath::Sin(2.0 * Swing));
 	const FRotator Flutter(33.0 * FMath::Sin(Swing), 41.0 * Swing, 53.0 * FMath::Cos(Swing * 1.4));
-	const FQuat Rotation = FQuat::Slerp(Flutter.Quaternion(), Leaf.RestRotation, FMath::SmoothStep(0.88, 1.0, U));
+	const FQuat Rotation = FQuat::Slerp(Flutter.Quaternion(), Leaf.RestRotation, 1.0 - FMath::SmoothStep(0.0, 0.48, Remaining));
 	const double Birth = FMath::SmoothStep(0.0, 0.20, Leaf.Age);
 	const double Decay = FMath::SmoothStep(0.0, 0.6, Leaf.FallTime + Leaf.RestTime - Leaf.Age);
 	BodyFrames.Current.Emplace(Rotation, Position, FVector(FMath::Max(0.001, Fade * Leaf.Scale * Birth * Decay)));
 }
 
-void AFellWildlife::AnimateInsect(const FMember& Insect, double Fade)
+void AFellWildlife::AnimateInsect(FMember& Insect, double Step, double Fade)
 {
 	const double Phase = Insect.Phase;
 	const double T = Time * Insect.Speed + Phase;
@@ -168,8 +182,15 @@ void AFellWildlife::AnimateInsect(const FMember& Insect, double Fade)
 	const double Beat = FMath::Sin(UE_TWO_PI * Time * (7.1 + Insect.Speed) + Phase);
 	const double Lift = 14.0 * FMath::Sin(2.2 * T) + 7.0 * FMath::Cos(3.4 * Path) - 0.35 * Beat;
 	const FVector Position = Insect.Origin + FVector(Radius * 0.66 * FMath::Sin(Path), Radius * 0.53 * FMath::Sin(Turn), Lift);
-	const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(0.774 * FMath::Cos(Turn), 0.66 * FMath::Cos(Path)));
-	const FQuat Pose = FRotator(8.0 * FMath::Cos(2.2 * T), Yaw, 15.0 * FMath::Sin(Turn)).Quaternion();
+	// When a butterfly nearly hovers the path tangent can reverse in a
+	// single frame. Let the body bank and turn into the departing arc.
+	const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(0.7738 * FMath::Cos(Turn), 0.66 * FMath::Cos(Path)));
+	if (Time <= Step) { Insect.Heading = Yaw; }
+	const double Error = FMath::FindDeltaAngleDegrees(Insect.Heading, Yaw);
+	const double Change = FMath::Clamp(Error * (1.0 - FMath::Exp(-15.0 * Step)), -360.0 * Step, 360.0 * Step);
+	Insect.Heading = FRotator::NormalizeAxis(Insect.Heading + Change);
+	const double Bank = FMath::Clamp(Error * .75, -24.0, 24.0);
+	const FQuat Pose = FRotator(8.0 * FMath::Cos(2.2 * T), Insect.Heading, Bank).Quaternion();
 	BodyFrames.Current.Emplace(Pose, Position, Scale);
 	// The exported wing extends to negative local Y. Bias its stroke above the body.
 	const double Stroke = -FMath::DegreesToRadians(24.0 + (39.0 + 14.0 * FMath::Sin(2.1 * T)) * Beat);
@@ -195,8 +216,11 @@ void AFellWildlife::Tick(float DeltaSeconds)
 	if (bOutOfView != bSleeping)
 	{
 		SetActorHiddenInGame(bOutOfView);
-		SetActorTickInterval(bOutOfView ? (Distance >= Range ? 0.4f : 0.12f) : 0.0f);
 	}
+	// At a run the viewer covers two metres during a distant check.
+	// Shorten the interval on approach even when the group is still behind us.
+	const float Interval = !bOutOfView ? 0.f : (Distance > Range + 300. ? .4f : .05f);
+	if (GetActorTickInterval() != Interval) { SetActorTickInterval(Interval); }
 	const bool bRestart = bSleeping;
 	bSleeping = bOutOfView;
 	if (bSleeping)
@@ -214,7 +238,7 @@ void AFellWildlife::Tick(float DeltaSeconds)
 		}
 		else
 		{
-			AnimateInsect(Member, Fade);
+			AnimateInsect(Member, Step, Fade);
 		}
 	}
 	BodyFrames.Submit(*Bodies, bRestart);

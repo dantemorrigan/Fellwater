@@ -27,6 +27,7 @@ public:
 
 	EWightMove GetMove() const { return Move; }
 	float GetMoveTime() const { return Time; }
+	bool WasParried() const { return bParried; }
 	float GetHealth() const { return Health; }
 	FVector Point(FName Bone) const { return Motion.Point(Bone); }
 	FVector FacePoint(FVector Offset) const { return Motion.Tip(TEXT("Head"), Offset); }
@@ -54,7 +55,7 @@ private:
 	void Advance(const FVector& Desired, float Dt);
 	bool ClearPath(FVector From, FVector To, double Radius) const;
 	bool FindFooting(FVector& Ground) const;
-	void Strike(const FVector& OldGuard, const FVector& OldTip);
+	void Strike(float Previous, float Start, float End);
 	void Events(float Previous);
 	bool Guarding() const;
 
@@ -84,5 +85,6 @@ private:
 	int32 Attack = 0;
 	bool bAlert = false;
 	bool bConnected = false;
+	bool bParried = false;
 	FVector LastSeen = FVector::ZeroVector;
 };

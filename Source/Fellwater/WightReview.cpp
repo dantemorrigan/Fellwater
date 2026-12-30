@@ -12,7 +12,6 @@
 #include "FellWight.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
-#include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
 #include "WightRagdoll.h"
@@ -129,7 +128,7 @@ void FWightReview::Shot(const TCHAR* Name, bool bUI)
 	// Capture the guard early. A screenshot on the parry can delay the
 	// audio render command until the riposte has already started.
 	if (FFellSwordReview::RecordMix() && FCString::Strcmp(Name, TEXT("Guard")) != 0) { return; }
-	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
+	const FString Folder = FFellSwordReview::ScreenshotFolder();
 	const FString Prefix = CutsOnly ? TEXT("Cuts") :
 		FParse::Param(FCommandLine::Get(), TEXT("StormReview")) ? TEXT("Storm") :
 		FFellSwordReview::RecordMix() ? TEXT("SwordMix") :
@@ -148,6 +147,11 @@ void FWightReview::End(APlayerController& Player, const TCHAR* Result)
 		TEXT("WightReview %s | %dx%d, %d frames over %.2f s, %.2f FPS including captures | guard=%d parry=%d cut inputs=%d sword hits=%d execution=%d screenshots requested=%d"),
 		Result, X, Y, Frames, Seconds, Frames / FMath::Max(.001, Seconds), int32(bHeldGuard), int32(bParried),
 		Cuts, Hits, int32(bExecuted), Captures.Num());
+	if (FParse::Param(FCommandLine::Get(), TEXT("HeavyReview")))
+	{
+		UE_LOG(LogTemp, Display, TEXT("HeavyReview high hit=%d rising linked=%d rising hit=%d"),
+			int32(bHighHit), int32(bLinkedRising), int32(bRisingHit));
+	}
 	if (FFellSwordReview::RecordMix()) { FFellSwordReview::EndMix(Player.GetWorld()); }
 #if !UE_BUILD_SHIPPING
 	const auto* Walker = Cast<AFellwaterWalker>(Player.GetPawn());
@@ -228,10 +232,20 @@ void FWightReview::Tick(AFellwaterWalker& Walker, AFellWight* Wight, APlayerCont
 		return;
 	}
 
+	static const bool HeavyReview = FParse::Param(FCommandLine::Get(), TEXT("HeavyReview"));
+	const bool Rising = Walker.Sword->Cut == UFellSword::ECut::Rising;
+	const bool HeavyPair = HeavyReview && Cuts <= 3;
+	bLinkedRising |= HeavyPair && Rising && Walker.Sword->bLinked && Walker.Sword->LastCut == UFellSword::ECut::HighCut;
 	if (Wight->GetHealth() < LastHealth)
 	{
 		++Hits;
-		if (FParse::Param(FCommandLine::Get(), TEXT("ChainReview")))
+		if (HeavyPair && Walker.Sword->Heavy())
+		{
+			bHighHit |= Walker.Sword->Cut == UFellSword::ECut::HighCut;
+			bRisingHit |= Rising;
+			Shot(Rising ? TEXT("RisingContact") : TEXT("HighContact"));
+		}
+		else if (FParse::Param(FCommandLine::Get(), TEXT("ChainReview")))
 		{
 			Shot(Walker.Sword->Heavy() ? TEXT("HeavyContact") : TEXT("LightContact"));
 		}
@@ -260,7 +274,7 @@ void FWightReview::Tick(AFellwaterWalker& Walker, AFellWight* Wight, APlayerCont
 		if (Move == EWightMove::Alert && Clock > .74f) { Shot(TEXT("Notice")); }
 		if (Move == EWightMove::Run && Range < 388.) { Shot(TEXT("Pursuit")); }
 		if (Move == EWightMove::Stab) { bSawStab = true; }
-		if (bSawStab && Move == EWightMove::Flinch) { bParried = true; Shot(TEXT("Parry")); }
+		if (bSawStab && Wight->WasParried()) { bParried = true; Shot(TEXT("Parry")); }
 		if (Time > 7.5f || (bSawStab && (Move != EWightMove::Stab || Clock >= .71f)))
 		{
 			bCounter = true;
@@ -313,7 +327,7 @@ void FWightReview::Tick(AFellwaterWalker& Walker, AFellWight* Wight, APlayerCont
 		return;
 	}
 	if (Move == EWightMove::Block && Clock > .28f) { Shot(TEXT("Block")); }
-	if (FFellSwordReview::RecordMix() || FParse::Param(FCommandLine::Get(),TEXT("ChainReview")))
+	if (HeavyReview || FFellSwordReview::RecordMix() || FParse::Param(FCommandLine::Get(),TEXT("ChainReview")))
 	{
 		// First parry and riposte, then a quick three-press chain starting
 		// below the guard. The next two inputs fall into separate buffers.
@@ -322,10 +336,14 @@ void FWightReview::Tick(AFellwaterWalker& Walker, AFellWight* Wight, APlayerCont
 		if (Range < 174. && Time >= NextCut)
 		{
 			const int32 Index = Cuts % UE_ARRAY_COUNT(Aim);
-			AimHeight = Aim[Index];
-			Combat.Heavy = Index == 4;
+			// Keep the same opening, distance and opponent. Buffer a second heavy
+			// press during the high cut, then resume the usual inputs if needed.
+			const bool High = HeavyReview && Cuts == 1;
+			const bool Return = HeavyReview && Cuts == 2;
+			AimHeight = High ? 169.f : Return ? 109.f : Aim[Index];
+			Combat.Heavy = High || Return || Index == 4;
 			Combat.Light = !Combat.Heavy;
-			NextCut = Time + Delay[Index];
+			NextCut = Time + (High ? 1.02f : Return ? 1.15f : Delay[Index]);
 			++Cuts;
 		}
 		const FRotator AimAt = (Base + FVector(0,0,AimHeight) - Eye).Rotation();

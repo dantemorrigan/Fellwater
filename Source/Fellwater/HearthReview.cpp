@@ -19,7 +19,7 @@
 #include "UnrealClient.h"
 #include "WightReview.h"
 
-bool FHearthReview::PlaceAtCliff(AFellwaterWalker& Walker)
+bool FHearthReview::PlaceAtCliff(AFellwaterWalker& Walker, FVector& OutOrigin)
 {
 	auto* World = Walker.GetWorld();
 	auto* Movement = Walker.GetCharacterMovement();
@@ -52,20 +52,20 @@ bool FHearthReview::PlaceAtCliff(AFellwaterWalker& Walker)
 					break;
 				}
 				Previous = Clearance;
-				if (!I) { Origin = Floor.Location + FVector(0,0,2); }
+				if (!I) { OutOrigin = Floor.Location + FVector(0,0,2); }
 			}
-			if (!bClear || World->OverlapBlockingTestByChannel(Origin,FQuat::Identity,ECC_Pawn,Capsule,Query)) { continue; }
+			if (!bClear || World->OverlapBlockingTestByChannel(OutOrigin,FQuat::Identity,ECC_Pawn,Capsule,Query)) { continue; }
 			const FVector Launch = Floor.Location + FVector(0,0,85);
 			if (World->SweepTestByChannel(Launch,Launch+Forward*780.,FQuat::Identity,ECC_Pawn,Capsule,Query)) { continue; }
 			Walker.StopJumping();
 			Movement->StopMovementImmediately();
-			Walker.SetActorLocation(Origin,false,nullptr,ETeleportType::TeleportPhysics);
+			Walker.SetActorLocation(OutOrigin,false,nullptr,ETeleportType::TeleportPhysics);
 			Walker.ResetFooting();
 			Walker.Sword->ResetView();
-			Walker.Head.LastPosition = Origin;
+			Walker.Head.LastPosition = OutOrigin;
 			Walker.GetController()->SetControlRotation(FRotator(-32.,Forward.Y * 90.,0.));
 			Movement->SetMovementMode(MOVE_Walking);
-			UE_LOG(LogTemp, Display, TEXT("RunReview: cliff approach at %s"), *Origin.ToCompactString());
+			UE_LOG(LogTemp, Display, TEXT("RunReview: cliff approach at %s"), *OutOrigin.ToCompactString());
 			return true;
 		}
 	}
@@ -347,7 +347,7 @@ bool FHearthReview::Tick(AFellwaterWalker& Walker, FSwordInput& Input)
 		{
 			Walker.GetController<APlayerController>()->SetViewTarget(&Walker);
 			if (SideView.IsValid()) { SideView->Destroy(); }
-			if (!PlaceAtCliff(Walker))
+			if (!PlaceAtCliff(Walker,Origin))
 			{
 				UE_LOG(LogTemp, Error, TEXT("RunReview: no clear cliff approach"));
 				Stage = EStage::Done;

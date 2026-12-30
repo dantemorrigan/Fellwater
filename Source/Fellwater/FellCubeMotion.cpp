@@ -2,6 +2,7 @@
 #include "FellCastHand.h"
 #include "FellHandMotion.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Components/PointLightComponent.h"
 
 namespace
 {
@@ -64,7 +65,7 @@ namespace
 		const double Release = FMath::SmoothStep(3.82,4.53,Time);
 		FTransform Motion = FellHandMotion::Sway(Time,Carry*(.77+.34*Release));
 		const double Lift = FMath::Max(0.,Time-3.82);
-		const double Rebound = .64*FMath::Sin(8.*Lift)*FMath::Exp(-3.1*Lift);
+		const double Rebound = .64*FMath::SmoothStep(0.,.09,Lift)*FMath::Sin(8.*Lift)*FMath::Exp(-3.1*Lift);
 		Motion.AddToTranslation(FVector(0,0,Rebound));
 		return Motion;
 	}
@@ -77,6 +78,30 @@ namespace
 		const double Center = FMath::SmoothStep(3.98,double(FellCubeMotion::InspectReady),Time);
 		return FVector(0,5.5*Center,4.*Rise + Settle*(-.6 + .23*FMath::Sin((Time-4.43)*2.1)));
 	}
+}
+
+void FellCubeMotion::ReflectStarlight(UPointLightComponent& Light, const FVector& Center, const FRotator& View,
+	float Inspect, float Burn, float StarGlow, float Visibility)
+{
+	// Carry the reflection around the near bevel as the wrist rolls. The light
+	// stays on the palm through release, then follows the rising star.
+	const float Roll = FMath::SmoothStep(1.18f, 2.13f, Inspect);
+	const float Rise = FMath::SmoothStep(LiftOff, InspectReady, Inspect);
+	const float UprightHand = FMath::SmoothStep(2.34f, Upright, Inspect);
+	const FVector OnPalm = FMath::Lerp(FVector(-12., 5., 8.), FVector(-11., -3., -1.), Roll);
+	const FVector Offset = FMath::Lerp(OnPalm, FVector(-7., -2., -4.), UprightHand)
+		+ FVector(0., 0., -5. * Rise);
+	const float Glint = FMath::SmoothStep(3.54f, 4.02f, Inspect) * (1.f - Rise);
+	const float Star = Burn < 0.f ? StarGlow * StarGlow : 1.f;
+	const float Power = FMath::Lerp(.127f + .075f * Roll, .09f, UprightHand) + .12f * Glint + .14f * Star;
+	Light.SetIntensityUnits(ELightUnits::Candelas);
+	Light.SetWorldLocation(Center + View.RotateVector(Offset));
+	Light.SetLightColor(FLinearColor(.45f, .67f, 1.f), false);
+	Light.SetAttenuationRadius(48.f);
+	Light.SetSourceRadius(4.f);
+	Light.SetSpecularScale(0.f);
+	Light.SetVolumetricScatteringIntensity(0.f);
+	Light.SetIntensity(Power * Visibility * (1.f - FMath::SmoothStep(Ignition, 1.3f, Burn)));
 }
 
 FTransform FellCubeMotion::Cube(const FTransform& Eye, FVector Ground, double ApproachYaw, FRotator Spin, double Time)

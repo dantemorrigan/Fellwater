@@ -82,7 +82,7 @@ void FFellCastHand::Wrap(UPoseableMeshComponent& Glove, double Tilt, const FFell
 {
 	Glove.BoneSpaceTransforms = Glove.GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
 	// The library holds the hilt at 0, 15 and 30 degrees across the palm.
-	const double Slant = FMath::Clamp(Tilt/15.,-.4,2.2);
+	const double Slant = FMath::Clamp(Tilt/15.,-.2,2.2);
 	const int32 Row = Slant < 1. ? 0 : 1;
 	for (int32 I = 0; I < 5; ++I)
 	{

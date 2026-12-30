@@ -40,7 +40,7 @@ public:
 	static void LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down, const FFellCutGrip* Cut);
 	void Pose(float Dt, const FTransform& Base, double Steps, double Gait, const FVector& Velocity,
 		bool bAirborne, double Twist, double AtEase, double Guard, double Casting,
-		const FTransform& RightWrist, const FTransform& LeftWrist, const FFellCutGrip* Cut);
+		FTransform& UpperHand, FTransform& LowerHand, const FFellCutGrip* Cut, const FQuat* Hilt, bool bReaching, double ReadyWeight);
 
 private:
 	struct FLimb
@@ -56,6 +56,11 @@ private:
 		FVector ElbowPole = FVector::ZeroVector;
 		double FloorHeight = 0.0;
 		double ForearmRoll = 0.0;
+		FQuat PalmInSleeve = FQuat::Identity;
+		FRotator PalmOnHilt = FRotator::ZeroRotator;
+		FVector LastElbow = FVector::ZeroVector;
+		FVector ElbowVelocity = FVector::ZeroVector;
+		bool bGripping = false;
 		double TurnYaw = 0.0;
 		double TurnLift = 0.0;
 		double TurnPitch = 0.0;

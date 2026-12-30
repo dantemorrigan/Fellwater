@@ -12,6 +12,8 @@ import night_sky
 import playtest_lighting
 import playtest_sedan
 import playtest_terrain
+import terrain_finish
+import woodline
 
 
 def apply():
@@ -32,13 +34,20 @@ def apply():
             hearth_veil.shroud()
         else:
             lighting_only = step.endswith('Light')
-            path = maps[step.removesuffix('Light')]
+            trail_only = step.endswith('Trail')
+            trees_only = step.endswith('Woodline')
+            path = maps[step.removesuffix('Light').removesuffix('Trail').removesuffix('Woodline')]
             if not dale.editor.get_editor_world().get_path_name().startswith(path + '.'):
                 if not dale.levels.load_level(path):
                     raise RuntimeError('Could not open ' + path)
-            playtest_lighting.apply_current()
-            if not lighting_only:
+            if not (trail_only or trees_only):
+                playtest_lighting.apply_current()
+            if not (lighting_only or trail_only or trees_only):
                 playtest_terrain.apply_current()
+            if not (lighting_only or trees_only):
+                terrain_finish.apply_current()
+            if not (lighting_only or trail_only):
+                woodline.apply_current()
             dale.save()
         u.log('REFIT saved ' + step)
         u.SystemLibrary.collect_garbage()

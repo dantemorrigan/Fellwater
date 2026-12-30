@@ -286,6 +286,7 @@ void AFellWight::Enter(EWightMove Next)
 	}
 	Time = 0;
 	bConnected = false;
+	bParried = false;
 	if (IsDead()) { Blocker->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 	if (Move == EWightMove::Alert)
 	{
@@ -390,36 +391,31 @@ FVector AFellWight::Decide(float Dt)
 	return FVector::ZeroVector;
 }
 
-void AFellWight::Strike(const FVector& OldGuard, const FVector& OldTip)
+void AFellWight::Strike(float Previous, float Start, float End)
 {
-	const FVector Edge = Motion.BladeGuard();
-	const FVector Tip = Motion.BladeTip();
 	const UCapsuleComponent* PlayerShape = Target->GetCapsuleComponent();
 	const FVector Centre = PlayerShape->GetComponentLocation();
 	const double Radius = PlayerShape->GetScaledCapsuleRadius();
 	const FVector Axis(0, 0, PlayerShape->GetScaledCapsuleHalfHeight() - Radius);
 	UFellSword* Sword = Target->FindComponentByClass<UFellSword>();
-	// Check between rendered poses as well. At the peak of a cut the point can
-	// pass through a guard in a single 60 Hz frame.
-	const double Sweep = FMath::Max((Edge - OldGuard).Size(), (Tip - OldTip).Size());
-	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Sweep / 4.), 1, 64);
-	for (int32 I = 1; I <= Steps; ++I)
+	const auto ContactAt = [&](const FVector& A, const FVector& B, double Fraction)
 	{
-		const double Fraction = double(I) / Steps;
-		const FVector A = FMath::Lerp(OldGuard, Edge, Fraction);
-		const FVector B = FMath::Lerp(OldTip, Tip, Fraction);
 		FVector OnBlade, OnBody;
 		FMath::SegmentDistToSegmentSafe(A, B, Centre - Axis, Centre + Axis, OnBlade, OnBody);
-		if (!ClearPath(A, OnBlade, 0)) { continue; }
-		if (Sword && Sword->CheckGuard(A, B, OnBlade))
+		const bool bBody = FVector::DistSquared(OnBlade, OnBody) <= FMath::Square(Radius + 3.);
+		if (!bBody && (!Sword || !Sword->CanParry())) { return false; }
+		if (!ClearPath(A, OnBlade, 0)) { return false; }
+		if (Sword && Sword->CheckGuard(A, B, OnBlade, Fraction))
 		{
 			FWightFX::Emit(GetWorld(), EWightCue::Block, OnBlade, -GetActorForwardVector());
 			Motion.Hit(TEXT("Blade"), OnBlade, -GetActorForwardVector(), 0.f, .75f);
-			UE_LOG(LogTemp, Display, TEXT("Wight: player parried blade"));
+			UE_LOG(LogTemp, Display, TEXT("Wight: player parried blade at %.4f s, step %.4f s"),
+				FMath::Lerp(double(Previous), double(Time), Fraction), Time - Previous);
 			Enter(EWightMove::Flinch);
-			return;
+			bParried = true;
+			return true;
 		}
-		if (FVector::DistSquared(OnBlade, OnBody) > FMath::Square(Radius + 3.)) { continue; }
+		if (!bBody) { return false; }
 		bConnected = true;
 		const FVector Incoming = (Centre - GetActorLocation()).GetSafeNormal2D();
 		FHitResult Hit(Target, Target->GetCapsuleComponent(), OnBlade, -Incoming);
@@ -427,10 +423,37 @@ void AFellWight::Strike(const FVector& OldGuard, const FVector& OldTip)
 		const float Power = Swing.Returning(Time) ? Swing.ReturnPower : Swing.Power;
 		const float Damage = UGameplayStatics::ApplyPointDamage(Target, Power, Incoming, Hit,
 			nullptr, this, UDamageType::StaticClass());
-		UE_LOG(LogTemp, Display, TEXT("Wight: blade contact %.2f s, %.1f damage"), Time, Damage);
+		UE_LOG(LogTemp, Display, TEXT("Wight: blade contact %.4f s, %.1f damage, step %.4f s"),
+			FMath::Lerp(double(Previous), double(Time), Fraction), Damage, Time - Previous);
 		FWightFX::Emit(GetWorld(), Damage > 0 ? EWightCue::Plate : EWightCue::Block, OnBlade, -Incoming);
 		if (Damage <= 0) { Enter(EWightMove::Flinch); }
-		return;
+		return true;
+	};
+
+	// A long frame can skip the entire crossing of the thrust. Split at each
+	// authored key, then sample the turning arm rather than shortening the blade
+	// along a chord between the two rendered tips.
+	const double FirstFrame = double(Previous) * FWightMotion::MotionHz;
+	const double FrameSpan = (double(Time) - Previous) * FWightMotion::MotionHz;
+	const double Last = double(End) * FWightMotion::MotionHz;
+	double Frame = double(Start) * FWightMotion::MotionHz;
+	FVector A, B;
+	Motion.StrikeBlade(Frame, A, B);
+	while (Frame < Last)
+	{
+		const double Next = FMath::Min(FMath::FloorToInt(Frame) + 1., Last);
+		FVector NextGuard, NextTip;
+		Motion.StrikeBlade(Next, NextGuard, NextTip);
+		const double Sweep = FMath::Max(FVector::Dist(A, NextGuard), FVector::Dist(B, NextTip));
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(Sweep / 3.), 1, 96);
+		for (int32 I = 1; I <= Steps; ++I)
+		{
+			const double At = FMath::Lerp(Frame, Next, double(I) / Steps);
+			if (I == Steps) { A = NextGuard; B = NextTip; }
+			else { Motion.StrikeBlade(At, A, B); }
+			if (ContactAt(A, B, (At - FirstFrame) / FrameSpan)) { return; }
+		}
+		Frame = Next;
 	}
 }
 
@@ -642,8 +665,6 @@ void AFellWight::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (!IsValid(Target) || DeltaSeconds <= 0) { return; }
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
-	const FVector OldGuard = Motion.BladeGuard();
-	const FVector OldTip = Motion.BladeTip();
 	if (!bDirected && Move == EWightMove::Stagger)
 	{
 		if (Time >= FWightMotion::Duration(Move))
@@ -705,6 +726,6 @@ void AFellWight::Tick(float DeltaSeconds)
 	const float Windup = Move == EWightMove::Stab ? .16f : .19f;
 	if (Contact && !bConnected && Time >= Contact - Windup && Previous <= Contact + .16f)
 	{
-		Strike(OldGuard, OldTip);
+		Strike(Previous, FMath::Max(Previous, Contact - Windup), FMath::Min(Time, Contact + .16f));
 	}
 }

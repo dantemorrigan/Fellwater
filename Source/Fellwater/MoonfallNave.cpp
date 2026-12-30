@@ -21,13 +21,14 @@ void LightMoonfallNave(AActor& House)
 		Light->SetIntensity(Candela);
 		Light->SetLightColor(FLinearColor(.49f,.72f,1.f), false);
 		Light->SetInnerConeAngle(8.f);
-		Light->SetOuterConeAngle(13.f);
+		Light->SetOuterConeAngle(16.f);
 		Light->SetSourceRadius(12.f);
-		Light->SetAttenuationRadius(502.f);
+		Light->SetAttenuationRadius(570.f);
 		Light->SetCastShadows(true);
 		Light->SetCastRaytracedShadows(ECastRayTracedShadow::UseProjectSetting);
 		Light->SetCastVolumetricShadow(true);
-		Light->SetVolumetricScatteringIntensity(1.35f);
+		Light->SetSpecularScale(.42f);
+		Light->SetVolumetricScatteringIntensity(.87f);
 		Light->RegisterComponent();
 
 		// The shared dust material animates unrotated 2.4 cm planes in world space.
@@ -43,7 +44,7 @@ void LightMoonfallNave(AActor& House)
 	for (double X : {480.,560.})
 	{
 		const FVector Sill(X,125.,203.);
-		Lancet(Sill,Sill+Direction*295.,26.f);
+		Lancet(Sill,Sill+Direction*295.,51.f);
 	}
 
 	auto* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));

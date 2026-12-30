@@ -265,6 +265,7 @@ void AFellLeafContact::IndexPlants()
 	TMap<UStaticMesh*, int32> Models;
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
+		if (It->ActorHasTag(FellLevel::DistantWood)) { continue; }
 		TInlineComponentArray<UStaticMeshComponent*> Parts(*It);
 		for (UStaticMeshComponent* Part : Parts)
 		{

@@ -55,7 +55,7 @@ FFellEpilogue::FFellEpilogue(AFellwaterWalker& Owner, FFellChapel* Chapel)
 
 void FFellEpilogue::Lock(FSwordInput& Input)
 {
-	Entry = Knight.GetControlRotation();
+	Entry = Knight.GetControlRotation().GetNormalized();
 	Knight.StopJumping();
 	Knight.ConsumeMovementInputVector();
 	Knight.GetCharacterMovement()->StopMovementImmediately();
@@ -140,11 +140,7 @@ void FFellEpilogue::PrepareMirror()
 
 	auto* Glow = NewObject<UPointLightComponent>(&Knight);
 	Glow->SetIntensity(0.f);
-	Glow->SetLightColor(FLinearColor(.32f,.56f,1.f));
-	Glow->SetAttenuationRadius(36.f);
 	Glow->SetCastShadows(false);
-	Glow->SetSourceRadius(2.7f);
-	Glow->SetSpecularScale(.24f);
 	Glow->RegisterComponent();
 	Bounce = Glow;
 }
@@ -250,14 +246,19 @@ void FFellEpilogue::SetMirror(const FMinimalViewInfo& View)
 		Edge->SetVectorParameterValue(TEXT("ForwardAxis"),FLinearColor(Turn.GetAxisX()));
 		Edge->SetVectorParameterValue(TEXT("RightAxis"),FLinearColor(Turn.GetAxisY()));
 	}
-	const float Shade = 1.f-FMath::SmoothStep(.89f,1.4f,Burn);
-	Bounce->SetWorldLocation(Center+View.Rotation.RotateVector(FVector(-7,-2,-8)));
-	Bounce->SetIntensity((4.f+9.f*Glow)*Raise*Shade);
+	FellCubeMotion::ReflectStarlight(*Bounce.Get(),Center,View.Rotation,Inspect,Burn,Glow,Raise);
 }
 
 float FFellEpilogue::Fade() const
 {
 	return bCut ? 1.f : FMath::SmoothStep(4.38f,4.95f,Burn);
+}
+
+double FFellEpilogue::GateLean() const
+{
+	const double Meet = FMath::SmoothStep(.23, 1., double(Reach));
+	const double Load = FMath::SmoothStep(.03, 1.36, double(Opening));
+	return Meet * (.80 + .20 * Load);
 }
 
 void FFellEpilogue::Camera(FMinimalViewInfo& View) const
@@ -275,13 +276,20 @@ void FFellEpilogue::Camera(FMinimalViewInfo& View) const
 	}
 	if (Reach > 0.f)
 	{
-		// The feet follow the player's input. Only the shoulder dips under load.
-		const double Load = Reach*FMath::SmoothStep(.04f,1.38f,Opening);
+		// Absorb first contact before leaning into the bar. Keep the
+		// feet and both palm anchors independent of the player's gaze.
+		const double Weight = FMath::SmoothStep(0.f,1.f,Reach);
+		const double Catch = Weight*FMath::SmoothStep(0.f,.12f,Opening)*(1.-FMath::SmoothStep(.12f,.39f,Opening));
+		const double Load = Weight*FMath::SmoothStep(.04f,1.38f,Opening);
 		const double Release = FMath::SmoothStep(1.72f,2.57f,Opening);
 		const double Strain = Load*(1.-.53*Release);
-		View.Location.Z -= 4.1*Strain;
-		View.Rotation.Pitch -= 4.8*Strain;
-		View.Rotation.Roll += 1.8*Strain-1.3*Load*Release;
+		// Let the eye follow a fraction of the shoulders' travel, along
+		// the gate normal even when looking down or over a shoulder.
+		View.Location.X += 8.6*GateLean();
+		View.Location.Z -= 4.1*Strain+1.15*Catch;
+		View.PerspectiveNearClipPlane = 2.f;
+		View.Rotation.Pitch -= 4.8*Strain+.85*Catch;
+		View.Rotation.Roll += 1.8*Strain-1.3*Load*Release-.55*Catch;
 	}
 }
 
@@ -307,14 +315,16 @@ void FFellEpilogue::Pose(FTransform& Left, UPoseableMeshComponent& Off, const FF
 		const FTransform& Contact = Contacts[I];
 		const double Raise = FMath::SmoothStep(.07*I,.8,double(Reach));
 		const double Meet = FMath::SmoothStep(.51+.05*I,1.,double(Reach));
-		const double Flat = FMath::SmoothStep(.07*I,.58+.09*I,double(Opening));
+		// Peel the heel away first if the player releases before the latch.
+		const double Flat = FMath::SmoothStep(.07*I,.58+.09*I,double(Opening))*FMath::SmoothStep(.65,1.,double(Reach));
 		const FVector Splay(.42-.21*Flat,-.41*Side,.89);
 		// The off-hand mesh already mirrors local Y. Reverse the frame's
 		// second axis too, so both palms face the oak.
 		const FQuat Flush = FRotationMatrix::MakeFromXY(Splay,-Side * FVector::ForwardVector).ToQuat();
 		const FQuat Lift = FRotator(41.,-35.*Side,30.*Side).Quaternion();
 		const FQuat Turn = FQuat::Slerp(Lift,Contact.GetRotation()*Flush,Meet);
-		const FVector Arc = View.Location + FVector(24.+10.*Reach,Side*(24.-7.*Reach),-35.+20.*Reach);
+		const double Swing = FMath::Sin(UE_DOUBLE_PI*Raise);
+		const FVector Arc = View.Location + FVector(24.+10.*Reach,Side*(24.-7.*Reach+3.*Swing),-35.+20.*Reach+5.*Swing);
 		const FVector Touch = Contact.TransformPosition(FVector(-4.2+4.78*Flat,0,0));
 		const FVector Limit = Eye.GetLocation()+(Touch-Eye.GetLocation()).GetClampedToMaxSize(69.);
 		Hand.BlendWith(FTransform(Turn,FMath::Lerp(Arc,Limit,Meet),Hand.GetScale3D()),Raise);

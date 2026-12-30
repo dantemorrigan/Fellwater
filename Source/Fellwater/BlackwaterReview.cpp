@@ -2,6 +2,8 @@
 
 #if !UE_BUILD_SHIPPING
 #include "Fellwater.h"
+#include "FellLevel.h"
+#include "Kismet/GameplayStatics.h"
 #include "FellSettings.h"
 #include "AssetCompilingManager.h"
 #include "Misc/CommandLine.h"
@@ -31,7 +33,8 @@ namespace
 
 	void CaptureWood(const FString& Name)
 	{
-		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
+		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() /
+			(FParse::Param(FCommandLine::Get(), TEXT("PolishReview")) ? TEXT("Screenshots/Polish") : TEXT("Screenshots")));
 		FScreenshotRequest::RequestScreenshot(Folder / (TEXT("Blackwater") + Name + TEXT(".png")), false, false);
 	}
 }
@@ -114,7 +117,8 @@ void FBlackwaterReview::Tick(AFellwaterWalker& Walker, APlayerController& Player
 	{
 		if (Elapsed < 1.25) { return; }
 		CaptureWood(TEXT("Ground"));
-		const FString File = FPaths::ProjectSavedDir() / TEXT("Profiling/Blackwater.csv");
+		const bool Polish = FParse::Param(FCommandLine::Get(), TEXT("PolishReview"));
+		const FString File = FPaths::ProjectSavedDir() / (Polish ? TEXT("Profiling/PolishWood.csv") : TEXT("Profiling/Blackwater.csv"));
 		if (!FFileHelper::SaveStringToFile(Report, *File))
 		{
 			UE_LOG(LogTemp, Error, TEXT("BlackwaterReview: cannot write CSV"));
@@ -124,7 +128,8 @@ void FBlackwaterReview::Tick(AFellwaterWalker& Walker, APlayerController& Player
 		UE_LOG(LogTemp, Display, TEXT("BlackwaterReview: after warmup, %u new graphics/compute PSOs, %u slow creations"),
 			Stats.TotalPSOCreations - FirstPipelines, Stats.GraphicsPSOHitches + Stats.ComputePSOHitches - FirstSlowPipelines);
 		UE_LOG(LogTemp, Display, TEXT("BlackwaterReview: traversal complete"));
-		Player.ConsoleCommand(TEXT("quit"));
+		if (Polish) { UGameplayStatics::OpenLevel(&Walker, FName(FellLevel::Approach), true, TEXT("quiet?Story")); }
+		else { Player.ConsoleCommand(TEXT("quit")); }
 		return;
 	}
 	const FString Label = Walker.ViewTag(Leg).ToString();

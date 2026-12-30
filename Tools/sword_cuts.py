@@ -101,7 +101,9 @@ def sample(action, step, first):
         Track(action, name) for name in ('Grip centre', 'Upper socket', 'Lower socket', 'Right elbow', 'Left elbow'))
     end = int(action.frame_range[1])
     frames = [*range(first, end - step // 2, step), end]
-    rows, angles, yaws = [], None, [-60, -30]
+    # Unwrap every action on the same side of the close guard. The support
+    # palm crosses 180 degrees on the return from the opposite shoulder.
+    rows, angles, yaws = [], None, [-99, 121]
     for frame in frames:
         x, y, z = grip.location(frame)
         angles = blade_angles(grip.rotation(frame), angles)
@@ -124,6 +126,17 @@ def write_row(row):
 
 def export():
     tables = {table: sample(bpy.data.actions[action], step, first) for action, table, step, first in TABLES}
+    # Linked strokes take over directly. The support hand must be seated before
+    # the hand-off and stay on the same part of the leather through it.
+    for source, frame, target in [('Forehand', 70, 'Backhand'), ('Backhand', 65, 'Descending'),
+                                  ('HighCut', 118, 'Rising')]:
+        before = tables[source]
+        after = tables[target]
+        seam = [r for r in before if abs(r[0] - frame) <= 2] + [r for r in after if 0 <= r[0] <= 2]
+        for i, hand in [(18, 'upper'), (19, 'lower')]:
+            offsets = [r[i] for r in seam]
+            if max(offsets) - min(offsets) > .02:
+                raise ValueError(f'{source} to {target}: {hand} hand slides at frame {frame}')
     rest = tables['Forehand'][0]
     for name, rows in tables.items():
         last = rows[-1]

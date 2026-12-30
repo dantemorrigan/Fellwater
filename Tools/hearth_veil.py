@@ -62,7 +62,7 @@ float time=Clock*Speed;
 float opacity=0.;
 float3 rgb=0.;
 float3 moon=normalize(float3(1.,.322,.593));
-float3 drift=float3(1.08,-2.14,2.65)*time;
+float3 drift=float3(.82,-2.14,.86)*time;
 float3 lift=float3(6.*sin(.103*time),9.*sin(.133*time),4.*cos(.17*time));
 float t=startT;
 float fineStep=clamp((endT-startT)/58.,1.3,5.2);
@@ -71,7 +71,7 @@ float fineStep=clamp((endT-startT)/58.,1.3,5.2);
 [loop] for(int k=0;k<72 && t<endT;++k) {
     float3 p=eye+ray*t;
     float3 q=p-lift;
-    q.y+=.13*p.z*sin(time*.125)+5.*sin(time*.18+p.x*.051);
+    q.y+=.23*p.z+.13*p.z*sin(time*.125)+5.*sin(time*.18+p.x*.051);
     q.z+=6.*sin(.062*p.y-time*.22);
     float4 bank=field.shape(q);
     if (bank.w>29.) { t+=max(fineStep,(bank.w-24.)*.72); continue; }
@@ -80,7 +80,7 @@ float fineStep=clamp((endT-startT)/58.,1.3,5.2);
     float4 small=Texture3DSampleLevel(CloudNoise,CloudNoiseSampler,frac((p-drift*1.44)*.011+curl),.65);
     float ripple=dot(small.gba,float3(.56,.29,.15));
     float roll=field.turbulence((q-drift)*.036);
-    float puff=field.turbulence((p-drift*1.3)*.088+roll*.92);
+    float puff=field.turbulence((p-drift*1.3)*float3(.078,.059,.144)+roll*.92);
     float relief=(large.r-.5)*18.+(small.r-.5)*9.+(ripple-.45)*6.
                  +(roll-.5)*19.+(puff-.5)*9.;
     float distanceToSkin=bank.w-relief;
@@ -88,7 +88,10 @@ float fineStep=clamp((endT-startT)/58.,1.3,5.2);
     float density=(1.-smoothstep(-12.,9.,distanceToSkin))*(.58+.47*small.r);
     // Thin the column over the gate while keeping the lower banks intact.
     float window=(1.-smoothstep(9.,48.,abs(p.y+lift.y)))*smoothstep(-38.,39.,p.z);
-    density*=lerp(1.,.29,window)*lerp(.65,1.18,smoothstep(.16,.84,roll*.63+puff*.37));
+    // Wind shears the cap into thin wisps. Keep the bulk in the cut below the keep.
+    float wisps=smoothstep(.26,.76,roll*.5+puff*.3+small.r*.2);
+    float cap=lerp(1.,.17,smoothstep(-36.,63.,p.z))*(1.-smoothstep(44.,103.,p.z));
+    density*=lerp(1.,.33,window)*cap*(.17+.83*wisps);
     density*=smoothstep(3.,24.,t)*(1.-smoothstep(Radius-18.,Radius-3.,length(p)));
     if (density>.001) {
         float3 normal=normalize(bank.xyz+.65*(large.gba-.5)+.35*(small.gba-.5));
@@ -97,8 +100,8 @@ float fineStep=clamp((endT-startT)/58.,1.3,5.2);
         float rim=pow(1.-saturate(abs(dot(normal,ray))),2.);
         float bounce=saturate(.5+.48*normal.z);
         float light=(.09+.91*sunward)*(.15+.85*edge)*(.36+.42*small.r+.6*puff);
-        float3 shade=float3(.00065,.0014,.005)+float3(.002,.004,.014)*bounce;
-        shade+=float3(.027,.069,.183)*light+float3(.021,.056,.126)*rim*edge*sunward;
+        float3 shade=float3(.004,.007,.012)+float3(.004,.007,.011)*bounce;
+        shade+=float3(.042,.069,.11)*light+float3(.037,.056,.085)*rim*edge*sunward;
         float a=1.-exp(-density*stepSize*Thickness);
         rgb+=(1.-opacity)*a*shade;
         opacity+=(1.-opacity)*a;
@@ -118,6 +121,22 @@ def expression(mat,code,inputs,channels,title):
     out=node(mat,'Custom',-468,1450,inputs=pins,code=code,description=title,output_type=channels)
     for key,src in inputs.items(): link(src,out,key)
     return out
+
+def update_veil():
+    """Keep the existing volume, parameters and artist connections in place."""
+    mat=u.load_asset(DEST+'/M_BlackspireVeil')
+    mask=graph.get_material_property_input_node(mat,props.MP_EMISSIVE_COLOR)
+    expr,=graph.get_inputs_for_material_expression(mat,mask)
+    if not isinstance(expr,u.MaterialExpressionCustom) or expr.get_editor_property('description')!='Blackspire | Rolling veil':
+        raise RuntimeError('Check the Blackspire veil graph before updating')
+    if expr.get_editor_property('code')==CLOUD:
+        return
+    mat.modify()
+    expr.modify()
+    expr.set_editor_property('code',CLOUD)
+    graph.recompile_material(mat)
+    if not assets.save_loaded_asset(mat,False):
+        raise RuntimeError('Could not save the Blackspire veil')
 
 def shroud():
     path=DEST+'/M_BlackspireVeil'

@@ -11,16 +11,16 @@ namespace
 	struct FCrowFlight
 	{
 		FVector Start, Cross, Bank, Exit;
-		double Delay, Duration, Beat, Roll;
+		double Delay, Duration, Beat, MaxBank;
 	};
 	const FCrowFlight Flights[] = {
 		{{1480, -48, 42}, {1410, 338,281}, {1790,535,398}, {2490, 510,1040}, .00, 2.16, 3.12,  19},
-		{{1650, 368, 83}, {1490, -80,175}, {1980,-94,612}, {2630,-220,1130}, .07, 2.46, 2.90, -23},
-		{{1680, 313, 55}, {1780,  25,344}, {2050,-95,515}, {2830,-406,1050}, .24, 2.29, 3.26, -14},
+		{{1650, 368, 83}, {1490, -80,175}, {1980,-94,612}, {2630,-220,1130}, .07, 2.46, 2.90,  23},
+		{{1680, 313, 55}, {1780,  25,344}, {2050,-95,515}, {2830,-406,1050}, .24, 2.29, 3.26,  14},
 		{{1560, -35, 26}, {1600, 351,215}, {2190,415,505}, {2670, 410,1220}, .16, 2.33, 2.75,  17},
 		{{1790, -88, 76}, {2060, 217,302}, {2430,490,520}, {3070, 901,1060}, .31, 2.67, 2.63,  21},
 		{{1840, 370, 62}, {1730,  80,229}, {1440,-45,446}, { 780,-305, 985}, .42, 2.12, 3.07,  28},
-		{{1950, 300,114}, {2030, -64,262}, {2430,-64,450}, {2920,-321,1190}, .54, 2.70, 2.81, -13},
+		{{1950, 300,114}, {2030, -64,262}, {2430,-64,450}, {2920,-321,1190}, .54, 2.70, 2.81,  13},
 	};
 	constexpr int32 BeatFrames = 12;
 }
@@ -85,11 +85,16 @@ void FFellForestFlock::Sample(double Phase)
 	const double Frame = FMath::Frac(Phase) * BeatFrames;
 	const int32 First = FMath::FloorToInt(Frame);
 	const float Weight = float(Frame - First);
+	// Neighbouring poses share a tangent even where the wingbeat loops.
+	const FSample* Prev = Cycle.GetData() + ((First + BeatFrames - 1) % BeatFrames) * Points.Num();
 	const FSample* A = Cycle.GetData() + First * Points.Num();
 	const FSample* B = Cycle.GetData() + ((First + 1) % BeatFrames) * Points.Num();
+	const FSample* Next = Cycle.GetData() + ((First + 2) % BeatFrames) * Points.Num();
 	for (int32 I = 0; I < Points.Num(); ++I)
 	{
-		Points[I] = FVector(FMath::Lerp(A[I].Position, B[I].Position, Weight));
+		const FVector3f Leave = (B[I].Position - Prev[I].Position) * .5f;
+		const FVector3f Arrive = (Next[I].Position - A[I].Position) * .5f;
+		Points[I] = FVector(FMath::CubicInterp(A[I].Position, Leave, B[I].Position, Arrive, Weight));
 		Normals[I] = FVector(FMath::Lerp(A[I].Normal, B[I].Normal, Weight).GetSafeNormal());
 	}
 }
@@ -117,10 +122,16 @@ bool FFellForestFlock::Fly(float Seconds)
 		const FVector Velocity = (Flight.Cross-Flight.Start)*(U*U) + (Flight.Bank-Flight.Cross)*(2.*T*U) + (Flight.Exit-Flight.Bank)*(T*T);
 		FRotator Aim = Velocity.Rotation();
 		Aim.Pitch *= .56;
-		Aim.Roll = Flight.Roll * FMath::Sin(UE_DOUBLE_PI * T);
+		// Bank into the turn. The second derivative of the flight path
+		// gives lateral acceleration in cm/s^2, including counter-turns.
+		const FVector Curve = (Flight.Bank - 2.*Flight.Cross + Flight.Start)*U + (Flight.Exit - 2.*Flight.Bank + Flight.Cross)*T;
+		const double Lateral = 6.*FVector::CrossProduct(Velocity.GetSafeNormal2D(),Curve).Z/FMath::Square(Flight.Duration);
+		const double Bank = FMath::RadiansToDegrees(FMath::Atan2(Lateral,981.));
+		Aim.Roll = FMath::Clamp(Bank,-Flight.MaxBank,Flight.MaxBank)*FMath::SmoothStep(0.,.14,T);
 		const double Phase = Age * Flight.Beat + .16 * (1.-FMath::Exp(-4.*Age));
 		Sample(Phase);
-		Bird->SetWorldLocationAndRotation(P + FVector(0,0,-3.*FMath::Cos(2.*UE_DOUBLE_PI*Phase)), Aim);
+		const FVector Lift = Aim.RotateVector(FVector(0,0,-3.*FMath::Cos(2.*UE_DOUBLE_PI*Phase)));
+		Bird->SetWorldLocationAndRotation(P + Lift, Aim);
 		Bird->UpdateMeshSection(0, Points, Normals, {}, {}, {});
 		Bird->SetVisibility(true);
 	}

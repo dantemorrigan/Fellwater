@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/GameModeBase.h"
 #include "Scalability.h"
+#include "FellWorldBoundary.h"
 #include "Fellwater.generated.h"
 
 class FFellProfile;
@@ -46,6 +47,7 @@ public:
 	virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp,
 		bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
 	bool GoToView(FName Tag);
+	bool IsExploringSheathed() const;
 	void ExecutionFeedback(double Before, double Now);
 
 private:
@@ -53,6 +55,7 @@ private:
 	friend class FFellStory;
 	friend class UFellDialogue;
 	friend class FFellForest;
+	friend class FFellWorldBoundary;
 	friend class FFellEpilogue;
 	friend class FFellSedan;
 	friend class FFellWarmup;
@@ -85,8 +88,11 @@ private:
 	void ResetFooting();
 	void UpdateFooting(float Dt);
 	bool HasFirmGround(const FVector& Center) const;
+	bool HasOpenView(const FVector& Center) const;
 	bool CanRecover() const;
 	bool RecoverFooting();
+	bool ReturnToFooting(int32 Index);
+	FFellWorldBoundary Boundary;
 
 	struct FFooting
 	{
@@ -118,6 +124,7 @@ private:
 		FRotator Tilt = FRotator::ZeroRotator;
 		double Steps = 0.0;
 		double Gait = 0.0;
+		float TravelerFootfall = 0.f;
 		double GroundLag = 0.0;
 		double Compression = 0.0;
 		double SpringVelocity = 0.0;

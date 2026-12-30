@@ -18,8 +18,17 @@ public:
     UFUNCTION(BlueprintCallable, Category="Dale")
     static UStaticMesh* ImportGrid(FName Name, UMaterialInterface* Surface, bool bWater);
 
+    // Use the runtime walking limit when dressing the outer ridges.
+    UFUNCTION(BlueprintCallable, Category="Dale")
+    static TArray<FVector2D> WalkingContour(FName Level);
+
     UFUNCTION(BlueprintCallable, Category="Dale")
     static bool ShapeBeck(UStaticMesh* Mesh);
+
+    // Stations hold X, Y, half-width (metres) and maximum depression (cm).
+    // Supply the live component for a collision check, except on the spare crater mesh.
+    UFUNCTION(BlueprintCallable, Category="Dale")
+    static int32 PressTrail(UStaticMesh* Mesh, const TArray<FVector4>& Stations, UStaticMeshComponent* Ground);
 
     UFUNCTION(BlueprintCallable, Category="Dale")
     static int32 MoveBeckBank(UInstancedStaticMeshComponent* Group, UStaticMeshComponent* Terrain);

@@ -13,6 +13,9 @@ namespace FellLevel
 	inline constexpr const TCHAR* Blackwater = TEXT("/Game/Blackwater/Blackwater");
 	inline constexpr const TCHAR* Approach = TEXT("/Game/Blackwater/GreenForest");
 
+	// Only instanced crowns placed outside the walkable perimeter carry this tag.
+	inline const FName DistantWood(TEXT("DistantWood"));
+
 	bool IsHearth(const UWorld* World);
 	bool IsBlackwater(const UWorld* World);
 	bool IsMoonfall(const UWorld* World);

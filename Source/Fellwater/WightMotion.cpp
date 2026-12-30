@@ -11,7 +11,8 @@
 
 namespace
 {
-	constexpr int32 MotionHz = 60;
+	const FVector BladeOffset(3,99,-73);
+	constexpr double GuardFraction = .12;
 	constexpr float ClipSeconds[] = {4.f, 1.6f, .8f, 1.4f, 1.f, 1.3f, 1.7f, 1.05f, .55f, 2.8f, 2.f, 4.5f,
 		1.f, 1.f, 1.85f, 2.1f};
 	static_assert(UE_ARRAY_COUNT(ClipSeconds) == int32(EWightMove::Count));
@@ -212,6 +213,17 @@ void FWightMotion::Stride(const FVector& LocalVelocity, float Dt)
 	Phase = FMath::Frac(Next);
 }
 
+FTransform FWightMotion::SampleBone(EWightMove Action, double At, int32 Bone) const
+{
+	const auto& Clip = Clips[int32(Action)];
+	const double Frame = At * MotionHz;
+	const int32 First = FMath::Min(FMath::FloorToInt(Frame), Clip.Num() / Rest.Num() - 2);
+	const int32 Index = First * Rest.Num() + Bone;
+	FTransform Result;
+	Result.Blend(Clip[Index], Clip[Index + Rest.Num()], float(FMath::Min(Frame - First, 1.)));
+	return Result;
+}
+
 void FWightMotion::Pose(EWightMove Move, float Seconds, float Dt, const FTransform& Base)
 {
 	UPoseableMeshComponent* Body = Mesh.Get();
@@ -248,24 +260,14 @@ void FWightMotion::Pose(EWightMove Move, float Seconds, float Dt, const FTransfo
 	// A reversed walk starts at toe-off so both feet keep their own contact beat.
 	const double WalkPhase = Backwards ? FMath::Frac(1.56 - Phase) : Phase;
 	const EWightMove Side = ToLeft ? EWightMove::StrafeLeft : EWightMove::StrafeRight;
-	const auto Sample = [&](EWightMove Action, double At, int32 Bone)
-	{
-		const auto& Clip = Clips[int32(Action)];
-		const double Frame = At * MotionHz;
-		const int32 First = FMath::Min(FMath::FloorToInt(Frame), Clip.Num() / Rest.Num() - 2);
-		const int32 Index = First * Rest.Num() + Bone;
-		FTransform Result;
-		Result.Blend(Clip[Index], Clip[Index + Rest.Num()], float(FMath::Min(Frame - First, 1.)));
-		return Result;
-	};
 	for (int32 I = 0; I < Rest.Num(); ++I)
 	{
-		FTransform Target = Moving ? Sample(EWightMove::Walk, WalkPhase * Duration(EWightMove::Walk), I) :
-			Sample(Move, Time, I);
+		FTransform Target = Moving ? SampleBone(EWightMove::Walk, WalkPhase * Duration(EWightMove::Walk), I) :
+			SampleBone(Move, Time, I);
 		if (Moving)
 		{
-			if (RunWeight > 0.f) { Target.BlendWith(Sample(EWightMove::Run, Phase * Duration(EWightMove::Run), I), RunWeight); }
-			if (SideWeight > 0.f) { Target.BlendWith(Sample(Side, Phase * Duration(Side), I), SideWeight); }
+			if (RunWeight > 0.f) { Target.BlendWith(SampleBone(EWightMove::Run, Phase * Duration(EWightMove::Run), I), RunWeight); }
+			if (SideWeight > 0.f) { Target.BlendWith(SampleBone(Side, Phase * Duration(Side), I), SideWeight); }
 			if (MovingWeight < 1.f) { Target.BlendWith(Clips[int32(EWightMove::Idle)][I], 1.f - MovingWeight); }
 		}
 		if (Move == EWightMove::Flinch && !Impacts.IsEmpty())
@@ -656,10 +658,25 @@ FVector FWightMotion::Tip(FName Bone, FVector BindOffset) const
 
 FVector FWightMotion::BladeTip() const
 {
-	return Tip(TEXT("Blade"), FVector(3,99,-73));
+	return Tip(TEXT("Blade"), BladeOffset);
 }
 
 FVector FWightMotion::BladeGuard() const
 {
-	return FMath::Lerp(Point(TEXT("Blade")), BladeTip(), .12);
+	return FMath::Lerp(Point(TEXT("Blade")), BladeTip(), GuardFraction);
+}
+
+void FWightMotion::StrikeBlade(double Frame, FVector& Guard, FVector& TipPosition) const
+{
+	// Attack windows begin after the stance blend and upper-body offsets have
+	// faded. Resolve only the weapon chain, leaving the rendered pose untouched.
+	const double At = Frame / MotionHz;
+	FTransform Blade = SampleBone(Playing, At, SwordIndex);
+	for (int32 Bone = Parents[SwordIndex]; Bone != INDEX_NONE; Bone = Parents[Bone])
+	{
+		Blade *= SampleBone(Playing, At, Bone);
+	}
+	Blade *= MeshToFeet * PreviousBase;
+	TipPosition = Blade.TransformPosition(Rest[SwordIndex].InverseTransformVector(BladeOffset));
+	Guard = FMath::Lerp(Blade.GetLocation(), TipPosition, GuardFraction);
 }

@@ -1,4 +1,5 @@
 #include "FellSolids.h"
+#include "FellLevel.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -77,6 +78,7 @@ void FellSolids::Apply(UWorld& World)
 {
 	for (TActorIterator<AActor> Actor(&World); Actor; ++Actor)
 	{
+		if (Actor->ActorHasTag(FellLevel::DistantWood)) { continue; }
 		TInlineComponentArray<UStaticMeshComponent*> Parts(*Actor);
 		for (auto* Part : Parts)
 		{
@@ -107,6 +109,7 @@ void FellSolids::Review(UWorld& World)
 	int32 Tested = 0, Missing = 0, Gravel = 0;
 	for (TActorIterator<AActor> Actor(&World); Actor; ++Actor)
 	{
+		if (Actor->ActorHasTag(FellLevel::DistantWood)) { continue; }
 		TInlineComponentArray<UStaticMeshComponent*> Parts(*Actor);
 		for (auto* Part : Parts)
 		{

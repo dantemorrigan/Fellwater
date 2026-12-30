@@ -45,7 +45,7 @@ public:
 	FVector HeadLean() const { return LookPastGrip; }
 	bool Deflect(const FPointDamageEvent& Hit);
 	bool CanParry() const;
-	bool CheckGuard(const FVector& Edge, const FVector& Tip, FVector& OnBlade);
+	bool CheckGuard(const FVector& Edge, const FVector& Tip, FVector& OnBlade, double FrameFraction = 1.);
 	bool IsLodged() const { return Bind.Wood && !Bind.Pulling; }
 	bool IsSheathed() const { return !bDrawn && Draw == 0.; }
 	void PullFree();
@@ -76,7 +76,7 @@ private:
 	void MarkSurface(const FHitResult& Hit, const FVector& Direction, double Energy, bool Wood);
 	void UpdateContact(double Dt);
 	void Impact(const FHitResult& Hit, const FVector& Velocity, const FTransform& Contact, bool bCutting);
-	bool Parry(const FVector& A, const FVector& B, const FVector& Incoming, FVector& OnBlade);
+	bool Parry(const FVector& A, const FVector& B, const FVector& Incoming, FVector& OnBlade, double FrameFraction = 1.);
 	void FinishPose(AFellWight& Target, double Seconds, const FTransform& Base);
 	void PlaceHands(float Dt, const FTransform& Base, double Step, double Gait);
 	void TightenGrip(double Dt);
@@ -136,9 +136,13 @@ private:
 	double ShiftDelay = 9.;
 	double ShiftTime = -1.;
 	double ContactPause = 0.;
+#if !UE_BUILD_SHIPPING
+	double EdgeErrorDegrees = -1.;
+#endif
 	double EntryTurn = 0.;
 	double LastElapsed = 0.;
 	FFellCutGrip CutGrip, EntryGrip;
+	double ReadyWeight = 0.;
 	FFellDigits Tension[2];
 	double Squeeze[2] = {};
 	FTransform LastGoal = FTransform::Identity;
@@ -166,6 +170,8 @@ private:
 	FVector LookPastGrip = FVector::ZeroVector;
 	FTransform Grip;
 	FTransform PreviousFrame;
+	FTransform GuardStartGrip = FTransform::Identity;
+	double GuardStartWeight = 0.;
 	double CounterWindow = 0;
 	struct FBladeContact
 	{

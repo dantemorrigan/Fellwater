@@ -11,6 +11,7 @@ struct FSwordInput;
 class FFellSwordReview
 {
 public:
+	static FString ScreenshotFolder();
 	static bool RecordMix();
 	static void BeginMix(UWorld* World);
 	static void EndMix(UWorld* World);
@@ -26,7 +27,9 @@ public:
 private:
 #if !UE_BUILD_SHIPPING
 	FFellGripReview Grips;
+	void RollFilm(bool bRoll);
 	int32 FilmFrame = 0, FilmLength = 0;
+	bool bRolling = false;
 	void CheckPlayer(AFellwaterWalker& Walker, APlayerController& Player, FSwordInput& Input, float Dt);
 	float MinFov = 180.f, MaxFov = 0.f;
 #endif

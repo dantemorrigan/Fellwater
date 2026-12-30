@@ -14,6 +14,7 @@ enum class EWightMove : uint8
 class FWightMotion
 {
 public:
+	static constexpr int32 MotionHz = 60;
 	static constexpr double WalkSpeed = 95., RunSpeed = 365., SideSpeed = 72.;
 	bool Initialize(UPoseableMeshComponent& Body);
 	static float Duration(EWightMove Move);
@@ -24,6 +25,7 @@ public:
 	FVector Tip(FName Bone, FVector BindOffset) const;
 	FVector BladeTip() const;
 	FVector BladeGuard() const;
+	void StrikeBlade(double Frame, FVector& Guard, FVector& TipPosition) const;
 
 private:
 	struct FSide
@@ -54,6 +56,7 @@ private:
 		double Peak = 0.;
 	};
 	bool ReadActions();
+	FTransform SampleBone(EWightMove Action, double At, int32 Bone) const;
 	void Stride(const FVector& LocalVelocity, float Dt);
 	void Respond(const FTransform& Base, float Dt, float Time, bool Reset);
 	void CoilNeck(float Dt, float Time);

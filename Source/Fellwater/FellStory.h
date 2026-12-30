@@ -24,6 +24,7 @@ public:
 	void LoadingDrawn();
 	bool Ended() const { return End >= 0; }
 	bool CanMove() const;
+	void CancelHeldInput();
 	bool InCar() const { return Sedan && !Forest; }
 	float PromptHeight() const { return Sedan ? .93f : .865f; }
 	float ReservedPromptHeight() const { return InCar() || !Hint.IsEmpty() ? PromptHeight() : 0.f; }
@@ -57,6 +58,7 @@ private:
 	FRotator Entry;
 	FVector Start;
 	float Age = 0, Weather = -1, Inspect = -1, Burn = -1;
+	float FieldSeconds = 0.f;
 	float StarHold = 0;
 	float Steel = -1, Flame = -1, End = -1;
 	bool bDoorOpened = false, bWasPushing = false;

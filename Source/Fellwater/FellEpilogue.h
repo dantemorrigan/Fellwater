@@ -31,6 +31,7 @@ public:
 	bool Locked() const { return OutsideTime >= 0.f || bCut; }
 	bool Ended() const { return bCut; }
 	float Fade() const;
+	double GateLean() const;
 
 #if !UE_BUILD_SHIPPING
 	static FVector GateApproach();

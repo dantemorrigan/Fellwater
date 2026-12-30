@@ -63,11 +63,21 @@ namespace
 void FVespersReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 {
 	if (FScreenshotRequest::IsScreenshotRequested()) { return; }
-	const bool Playtest = FParse::Param(FCommandLine::Get(), TEXT("PlaytestReview"));
+	const bool Polish = FParse::Param(FCommandLine::Get(), TEXT("PolishReview"));
+	const bool Playtest = Polish || FParse::Param(FCommandLine::Get(), TEXT("PlaytestReview"));
 	const auto* Body = Walker.GetCapsuleComponent();
 	auto* Movement = Walker.GetCharacterMovement();
 	if (Stop == INDEX_NONE)
 	{
+		if (Polish && !Arrived)
+		{
+			if (Walker.GetWorld()->GetTimeSeconds() < 3.) { return; }
+			Arrived = FPlatformTime::Seconds();
+			const FString File = FPaths::ProjectSavedDir() / TEXT("Screenshots/Polish/Village.png");
+			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(File), false, false);
+			return;
+		}
+		Arrived = 0.;
 		TArray<AActor*> Entrances;
 		UGameplayStatics::GetAllActorsWithTag(Walker.GetWorld(), TEXT("VespersPortal"), Entrances);
 		if (Entrances.Num() != 1)
@@ -146,7 +156,7 @@ void FVespersReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 			const int32 Half = FMath::Min(W / 2, H / 3);
 			Crop = FIntRect(W / 2 - Half, 0, W / 2 + Half, H);
 		}
-		const FString File = FPaths::ProjectSavedDir() / (Playtest ? TEXT("Screenshots/Playtest") : TEXT("Screenshots")) / Next.Frame;
+		const FString File = FPaths::ProjectSavedDir() / (Polish ? TEXT("Screenshots/Polish") : Playtest ? TEXT("Screenshots/Playtest") : TEXT("Screenshots")) / Next.Frame;
 		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(File), false, false, false, Crop);
 	}
 	Arrived = LastFrame = Travel = 0.;

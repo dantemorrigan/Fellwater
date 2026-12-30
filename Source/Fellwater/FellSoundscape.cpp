@@ -45,10 +45,7 @@ namespace
 		return FellBeck::FSection(X).Centre;
 	}
 
-	double WaterLevel(double X)
-	{
-		return -0.009 * X - 0.017 * FMath::Sin(0.4 * X);
-	}
+	using FellBeck::WaterLevel;
 
 	FVector NearestStreamPoint(const FVector& Listener)
 	{
@@ -250,7 +247,7 @@ void UFellSoundscape::FindHabitats()
 		{
 			UStaticMeshComponent* Part = Surface->GetStaticMeshComponent();
 			const FName Name = Part->GetStaticMesh() ? Part->GetStaticMesh()->GetFName() : NAME_None;
-			if (Name == TEXT("SM_Beck"))
+			if (Name == TEXT("SM_Beck") || Name == TEXT("SM_BeckCrater"))
 			{
 				WaterSurface = Part;
 			}
@@ -405,8 +402,12 @@ void UFellSoundscape::UpdateBeds(const FVector& Listener, float Dt)
 		return;
 	}
 	Level(Meadow, 0.235f - 0.115f * Height);
-	Level(Wind, 0.085 + 0.10 * Open + 0.26 * Height);
-	Level(Canopy, Crowns.IsEmpty() ? 0.0 : 0.285 + 0.070 * Gust);
+	Level(Wind, 0.085 + 0.10 * Open + 0.26 * Height + .29 * StormGust);
+	Level(Canopy, Crowns.IsEmpty() ? 0.0 : 0.285 + 0.070 * Gust + .21 * StormGust);
+	if (BirdVoice.IsValid())
+	{
+		BirdVoice->SetVolumeMultiplier(BirdLevel*AmbienceVolume*FMath::SmoothStep(.56f,.94f,StoryAmbience));
+	}
 	Level(Insects, Flowers.IsEmpty() ? 0.0f : 0.068f);
 	Level(Stream, 0.355f);
 	Level(Riffle, 0.192f);
@@ -507,6 +508,16 @@ UFellSoundscape::EGround UFellSoundscape::GroundAt(const FVector& Point) const
 	{
 		const FellBeck::FSection Channel(X);
 		Bank = FMath::Abs(Y - Channel.Centre) / Channel.Radius;
+		// The same component switches meshes on the strike and on reset.
+		// The central shelf stays dry even though it lies below the old waterline tolerance.
+		if (FellBeck::InImpactPool(X,Y) && WaterSurface.IsValid())
+		{
+			const UStaticMesh* Mesh = WaterSurface->GetStaticMesh();
+			if (Mesh && Mesh->GetFName() == TEXT("SM_BeckCrater"))
+			{
+				return Z < FellBeck::PoolLevel + .002 ? EGround::Water : EGround::Shingle;
+			}
+		}
 		if (Bank < 1.13 && Z < WaterLevel(X) + .02) { return EGround::Water; }
 	}
 	for (const FGroundPatch& Patch : GroundPatches)
@@ -621,11 +632,14 @@ void UFellSoundscape::Footfall(float Intensity, const FVector& Foot, const FHitR
 		}
 	}
 	if (Landing && !bStone) { Play(Boots, (bWet ? 0.22f : 0.40f) * Force, 0.80f); }
-	// The gait reaches .60 at walking speed and 1 at full sprint. Blend only during acceleration.
-	const float Run = FMath::SmoothStep(.60f, .98f, Force);
-	const float Rattle = Force * FMath::Lerp(.15f, .225f, Run) * FMath::FRandRange(.92f, 1.08f);
-	Play(ArmourWalk, Rattle * (1.f - Run), .91f);
-	Play(ArmourRun, Rattle * Run, Landing ? .84f : .96f);
+	if (!bGreenForest)
+	{
+		// Only the knight wears plate. Blend the rattle during acceleration.
+		const float Run = FMath::SmoothStep(.60f, .98f, Force);
+		const float Rattle = Force * FMath::Lerp(.15f, .225f, Run) * FMath::FRandRange(.92f, 1.08f);
+		Play(ArmourWalk, Rattle * (1.f - Run), .91f);
+		Play(ArmourRun, Rattle * Run, Landing ? .84f : .96f);
+	}
 	if (Landing || GearTime <= 0)
 	{
 		Play(Gear, (Landing ? .26f : .14f) * Force, Pitch);

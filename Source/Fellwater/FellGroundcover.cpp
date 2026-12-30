@@ -153,7 +153,7 @@ void UFellMeadowSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 				{
 					Trees += Batch->GetInstanceCount();
 					Batch->SetCullDistances(0, 0);
-					Batch->SetForcedLodModel(0);
+					if (!Actor->ActorHasTag(FellLevel::DistantWood)) { Batch->SetForcedLodModel(0); }
 				}
 				else if (Actor->ActorHasTag(RidgeTag) && Batch->InstanceEndCullDistance > 0 && Batch->InstanceEndCullDistance < 65000)
 				{
@@ -161,7 +161,7 @@ void UFellMeadowSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 				}
 			}
 		}
-		UE_LOG(LogFellGroundcover, Display, TEXT("Hearth: %d trees with automatic LOD, terrain=%s"), Trees, *GetNameSafe(Ground));
+		UE_LOG(LogFellGroundcover, Display, TEXT("Hearth: %d trees, terrain=%s"), Trees, *GetNameSafe(Ground));
 		if (Ground && Pasture[0] && Pasture[1])
 		{
 			auto* Cover = InWorld.SpawnActorDeferred<AFellGroundcover>(AFellGroundcover::StaticClass(), FTransform::Identity);

@@ -19,7 +19,7 @@ public:
 	static double StowPace(double Draw);
 	static void Guide(FTransform& Goal, double& Turn, double Draw, const FTransform& Base, double Phase, double Gait);
 	void Pose(const FFellHarness& Rig, const FTransform& Base, double Phase, double Gait, double Draw,
-		FTransform& Strong, FTransform& Weak, bool bCasting);
+		const FQuat& Hilt, FTransform& Strong, FTransform& Weak, bool bCasting);
 	void FitHangers(const FTransform& Base, const FTransform& Waist);
 	bool Articulated(double Draw) const;
 

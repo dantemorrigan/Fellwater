@@ -3,6 +3,7 @@
 #include "AssetCompilingManager.h"
 #include "Camera/CameraTypes.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Containers/Ticker.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
@@ -22,6 +23,15 @@
 #include "Misc/Paths.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
+
+FString FFellSwordReview::ScreenshotFolder()
+{
+	FString Run;
+	FParse::Value(FCommandLine::Get(), TEXT("GripRun="), Run);
+	Run = FPaths::MakeValidFileName(Run);
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
+	return Run.IsEmpty() || Run == TEXT(".") || Run == TEXT("..") ? Root : Root / Run;
+}
 
 #if !UE_BUILD_SHIPPING
 void FFellSwordReview::CheckPlayer(AFellwaterWalker& Walker, APlayerController& Player, FSwordInput& Input, float Dt)
@@ -77,11 +87,28 @@ void FFellSwordReview::CheckPlayer(AFellwaterWalker& Walker, APlayerController& 
 	}
 }
 
+void FFellSwordReview::RollFilm(bool bRoll)
+{
+	if (bRoll == bRolling) { return; }
+	bRolling = bRoll;
+	// The engine keeps its clock settings per task. Set them between frames,
+	// a change made inside the world tick is dropped when that tick ends.
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([bRoll](float)
+	{
+		FApp::SetFixedDeltaTime(1. / 60.);
+		FApp::SetUseFixedTimeStep(bRoll);
+		return false;
+	}));
+}
+
 void FFellSwordReview::Observe(const AFellwaterWalker& Walker, const APlayerController& Player, float Dt)
 {
 	static const bool bMeasure = FParse::Param(FCommandLine::Get(), TEXT("WindupReview"));
 	static const bool bCamera = FParse::Param(FCommandLine::Get(), TEXT("FilmReview"));
 	if (!bMeasure || Time < 0.) { return; }
+	// Sampling would cost the stationary frame rate check a little.
+	static const bool ReadyOnly = FParse::Param(FCommandLine::Get(), TEXT("ReadyReview"));
+	if (!Done && Time < (ReadyOnly ? 5. : 5.55)) { return; }
 	Grips.Sample(Walker, Player, FilmFrame, Dt);
 	FilmFrame = 0;
 	if (!bCamera) { return; }
@@ -90,17 +117,17 @@ void FFellSwordReview::Observe(const AFellwaterWalker& Walker, const APlayerCont
 	const bool bClose = IsValid(Walker.Opponent) &&
 		FVector::Dist2D(Walker.Opponent->GetActorLocation(), Walker.GetActorLocation()) < 320.;
 	const bool bRoll = Done ? bClose : Time > 5.55;
-	FApp::SetFixedDeltaTime(1. / 60.);
-	FApp::SetUseFixedTimeStep(bRoll);
+	static const bool bLiveDuel = FParse::Param(FCommandLine::Get(), TEXT("LiveDuel"));
+	RollFilm(bRoll && !(Done && bLiveDuel));
 	if (!bRoll || FScreenshotRequest::IsScreenshotRequested()) { return; }
 	FilmFrame = ++FilmLength;
-	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots/Film"));
+	static const FString Folder = ScreenshotFolder() / TEXT("Film");
 	FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("%05d.jpg"), FilmFrame), false, false);
 }
 
 void FFellSwordReview::Report()
 {
-	FApp::SetUseFixedTimeStep(false);
+	RollFilm(false);
 	Grips.Report();
 }
 #endif
@@ -134,7 +161,7 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 	{
 		if (At(T) && (!RecordMix() || FCString::Strcmp(Name, TEXT("ImpactBind")) == 0))
 		{
-			FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
+			const FString Path = ScreenshotFolder();
 			const FString File = RecordMix() ? TEXT("SwordMixWood.png") : FString(Name) + TEXT(".png");
 			// A Slate capture resets the crop to the current viewport after a smaller display preview.
 			FScreenshotRequest::RequestScreenshot(Path / File, Windups, false, false, FIntRect(), true);
@@ -145,8 +172,9 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 	{
 		if (At(Begin)) { Walker.GoToView(TEXT("Wall")); }
 		const double T = Time - Begin;
-		if (T >= .1 && T < 1.9) { Walker.Move(FVector2D(0,-1), false, false); }
-		if (T >= 1.9 && T < 3.4) { Look(-32,-86); }
+		// Leave room for the forte between the guard and the wall.
+		if (T >= .1 && T < .39) { Walker.Move(FVector2D(0,-1), false, false); }
+		if (T >= 1.9 && T < 3.4) { Look(-47,-86); }
 		Press(Begin + 2.27, EKeys::LeftMouseButton);
 	};
 	const auto Inspect = [&](FVector Position, double Pitch, double Yaw)
@@ -571,7 +599,63 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		UE_LOG(LogTemp, Display, TEXT("SwordReview %dx%d idle %.2f FPS"), X,Y,Frames/(FPlatformTime::Seconds()-SampleStart));
 	}
 
+#if !UE_BUILD_SHIPPING
+	static const bool PitchReview = FParse::Param(FCommandLine::Get(), TEXT("PitchReview"));
+	if (PitchReview)
+	{
+		const auto Ease = [&](double T) { return FMath::SmoothStep(T, T + 1.4, Time); };
+		const double Yaw = Player.GetControlRotation().Yaw;
+		Look(88. * (Ease(9.8) - Ease(11.7) - Ease(5.75) + Ease(7.65)), Yaw);
+		const auto Pose = [&](double T, const TCHAR* Name)
+		{
+			if (!At(T)) { return; }
+			Shot(T, Name);
+			FMinimalViewInfo View;
+			Walker.CalcCamera(0.f, View);
+			const FVector Axis = Sword.Grip.GetUnitAxis(EAxis::Z);
+			const auto Lean = [&](double Turn)
+			{
+				const double Forward = Axis.Dot(FRotator(0., Yaw + Turn, 0.).Vector());
+				return FMath::RadiansToDegrees(FMath::Atan2(Forward, Axis.Z));
+			};
+			const auto Lengths = [&](FName Arm, FName Forearm, FName Hand)
+			{
+				const FVector Elbow = Walker.Armour->GetBoneLocation(Forearm);
+				return FVector2D(FVector::Dist(Elbow, Walker.Armour->GetBoneLocation(Arm)),
+					FVector::Dist(Elbow, Walker.Armour->GetBoneLocation(Hand)));
+			};
+			const FVector2D R = Lengths(TEXT("RightArm"), TEXT("RightForeArm"), TEXT("RightHand"));
+			const FVector2D L = Lengths(TEXT("LeftArm"), TEXT("LeftForeArm"), TEXT("LeftHand"));
+			UE_LOG(LogTemp, Display, TEXT("PitchReview %s view=%.2f FOV=%.2f forward=%.2f torso=%.2f arm cm R=%.2f/%.2f L=%.2f/%.2f"),
+				Name, View.Rotation.GetNormalized().Pitch, View.FOV, Lean(0.), Lean(Sword.Twist), R.X, R.Y, L.X, L.Y);
+		};
+		Pose(5.12, TEXT("KnightReady"));
+		Pose(6.35, TEXT("DownMid"));
+		Pose(7.53, TEXT("LookDown"));
+		Pose(9.56, TEXT("DownReturn"));
+		Pose(10.5, TEXT("UpMid"));
+		Pose(11.57, TEXT("LookUp"));
+		Pose(13.75, TEXT("UpReturn"));
+		if (At(14.))
+		{
+			if (Windups) { Report(); }
+			FPlatformMisc::RequestExit(false);
+		}
+		return;
+	}
+#endif
 	Shot(5.12, TEXT("KnightReady"));
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("ReadyReview")) && FParse::Param(FCommandLine::Get(), TEXT("IdleOnly")))
+	{
+		if (At(5.85))
+		{
+			if (Windups) { Report(); }
+			FPlatformMisc::RequestExit(false);
+		}
+		return;
+	}
+#endif
 	// Give the full arc room on the meadow side of the wall.
 	if (Time >= 5.20 && Time < 12.35) { Look(-5,49); }
 	if (Time >= 5.20 && Time < 5.58) { Walker.Move(FVector2D(0,1), false, false); }
@@ -601,6 +685,25 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		UE_LOG(LogTemp, Display, TEXT("SwordReview guard=%.2f damage centre=%.0f below=%.0f behind=%.0f"),
 			Sword.Guard, Centre, Below, Behind);
 	}
+#if !UE_BUILD_SHIPPING
+	static const bool ReadyOnly = FParse::Param(FCommandLine::Get(), TEXT("ReadyReview"));
+	if (ReadyOnly)
+	{
+		// Capture the natural return from guard before the full review stows the sword.
+		Walker.ReadControls(Player, Dt, Input);
+		Shot(13.12, TEXT("KnightReturn"));
+		if (At(13.35))
+		{
+			FMinimalViewInfo View;
+			Walker.CalcCamera(0.f, View);
+			UE_LOG(LogTemp, Display, TEXT("ReadyReview FOV=%.2f crossing mask=%d/31 wrist peak=%.1f cuff gap=%.2f cm"),
+				View.FOV, Crossings, PeakWristAngle, MaxCuffGap);
+			if (Windups) { Report(); }
+			FPlatformMisc::RequestExit(false);
+		}
+		return;
+	}
+#endif
 	Press(12.51, EKeys::Gamepad_FaceButton_Left);
 	if (Time >= 13.3 && Time < 15.1) { Look(-88,4); }
 	Shot(13.86, TEXT("KnightBoots"));
@@ -689,7 +792,22 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		Press(32.4, EKeys::Q);
 		Press(33., EKeys::R);
 	}
-	if (At(Surfaces ? 40.1 : Windups ? 35. : 20.2))
+	static const bool Mixed = Windups && !Surfaces && FParse::Param(FCommandLine::Get(),TEXT("MixedReview"));
+	if (Mixed && Time >= 35.)
+	{
+		if (At(35.)) { Walker.GoToView(TEXT("Wall")); }
+		Look(-5,49);
+		Press(35.5, EKeys::Gamepad_RightTrigger);
+		Press(35.98, EKeys::Gamepad_RightShoulder);
+		Press(36.86, EKeys::Gamepad_RightTrigger);
+		Shot(36.40, TEXT("LightToHeavy"));
+		Shot(37.38, TEXT("HeavyToLight"));
+		// Exercise both idle adjustments without waiting for the random delay.
+		if (At(39.) || At(40.2)) { Walker.Sword->ShiftDelay = 0.; }
+		Shot(39.48, TEXT("UpperRegrip"));
+		Shot(40.68, TEXT("LowerRegrip"));
+	}
+	if (At(Surfaces ? 40.1 : Mixed ? 41.5 : Windups ? 35. : 20.2))
 	{
 		if (Windups)
 		{

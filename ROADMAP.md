@@ -9,6 +9,94 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
 ## Changes since the 0.9.0 playtest
 
+- [x] Teach movement, look and flashlight controls on the trail. In the
+  1600 × 900 Development check the beam stayed on through a pause,
+  went dark on a tap and lit again, then returned to the belt on a hold.
+  Drawing after the crows worked. The unlit bend prompted for light and
+  the twig sound locked the beam for the story.
+- [x] Give the knight 45 to 60 seconds to explore after waking. The
+  checkpoint run reached 13.86 m, with control and clear weather at
+  44.496 s. The clouds gathered at 45.002 s. The strike followed at
+  55.002 s and the cube was visible with control still available.
+- [x] Release the gates before the bar lifts, plant both palms again
+  and push through the cut. The second plant registered 0.02 cm of
+  capsule clearance. Both leaves moved. See `Saved/Logs/PrologueReview.log`
+  and the 35 frames under `Saved/Screenshots/Prologue`.
+- [x] Match the traveler's boot roll and step sound to the ground contact.
+  Offline sampling of both weighted boots on a flat surface covered
+  216 combinations of gait, direction and foot. The largest drift of the
+  sampled forefoot point during support was 1.04 cm. The Development
+  editor build passed. The checkpoint captures predate this adjustment.
+- [x] Dim the flashlight reflection on the cuff when the beam leaves
+  a nearby surface. The Development build passed. Offline timing
+  checks at 30, 60, 90, 120 and 144 FPS kept the probe rate at 20 Hz.
+- [ ] Try a slow sidestep and backpedal across the asphalt edge after
+  leaving the car. Listen for the change to gravel with no plate rattle.
+  Compare the cuff in front of a rock and facing the open trail.
+  Check physical controller feel, the belt clip at the bottom of
+  the view and the stationary 60-second weather fallback by hand.
+- [x] Align rain and foot contacts with the dry shelf and the lower
+  impact pool. Offline checks against the survey covered 19,239 rain
+  paths and six foot positions along 72 directions. The first flash
+  now holds its peak for 16 ms before the weaker return stroke.
+  The Development editor build passed.
+- [ ] In the next field playthrough, compare the splash in the narrow
+  ring of water with the dry shelf. Check the flash, the first reflected
+  light and leaf motion after turning back towards the trees.
+- [x] Extend existing woodland across exposed hills. The five saved
+  levels gained 4,886 trees, including 3,836 fixed-LOD spruces beyond
+  walking range. Of 11,577 sample points inside the selected stands,
+  6,433 were over 8 m from a trunk before planting and none afterwards.
+  Hearth already met the spacing target. Smaller shelves and thorn now
+  break up the exposed banks under the castle. See
+  `Saved/Logs/FellWoodline.log` for the individual maps.
+- [x] Reserve the Hollow approach when rebuilding either forest. The
+  bounds check passed all 3,146 saved placements and rejected four
+  deliberate obstructions offline. Reordering the levels preserved
+  the planting, including all 2,008 saved XY positions in GreenForest.
+- [x] Cross the driving route boundary on foot in story mode.
+  A single 2.47 m return kept the beam lit and the crows undisturbed.
+  The player moved 0.00 cm with forward still held, then walked back
+  82.36 cm. See `Saved/Logs/BoundaryReview.log`.
+- [x] Leave a jump to the lower rocks at Blackspire uninterrupted.
+  The first landing was 19.44 m below the start. A separate fall
+  through the ground returned the knight to a firm but obscured spot.
+  The follow-up checks leaves and solid obstructions at eye height.
+  On the same jump, the return moved 1.92 m back along the approach
+  to an open view with firm support. See `Saved/Logs/BoundaryLedge.log`
+  and `Saved/Screenshots/Boundary/SafeFooting.png`.
+- [x] Extend the local search when no earlier foothold is usable. In
+  an offline terrain survey, all 4,525 perimeter samples had a local
+  candidate at both the 2 m and 5 m margins. Previously 442 of these
+  9,050 searches reached the fallback near the map origin. The survey
+  excludes runtime obstacles and foliage. The Development build passed.
+- [ ] During free exploration, inspect the opposite lay-by exit, the
+  lower slope at the back of the keep and the outer woodland in motion.
+  Check the revised fallback near trees and stone after changing
+  viewpoints, with no usable trail and then a second crossing.
+- [ ] Build and check the last change to recovery between steep faces.
+  It covers a capsule suspended within 10 cm for 2.5 seconds in falling
+  mode and a held direction after recovery. It postdates the last build.
+  Confirm normal jumps, a long descent and leaving the gap sideways.
+
+- [x] Shape the walking lines in all five saved maps, including both
+  forest grids and the matching valley and crater profiles. A total of
+  245 collision samples on the five active grids differed from the
+  surface by at most 0.008 cm. The alternate crater grid was inactive
+  during those traces. The story switched to it after the strike.
+- [x] Restore readable night shadows with the moon, captured sky,
+  aligned lancets and reflected light from stone. Reduce glare on the
+  village road and thin the moving veil above the towers. Keep the
+  unmotivated forest and night fills disabled.
+- [x] Adjust traveler footing, Hollow strides, crow banking, wake-ups,
+  palm support and the gate push. In the checkpoint review the Hollow
+  covered 9.013 m with no missed foot traces. The cube handoff logged
+  0.000 cm palm drift. The valley pickup recorded a 0.37 mm grip gap.
+- [x] Walk all four Blackwater legs and reach the ending at Blackspire
+  in one 1600 × 900 Development session. The four walks took 30.865 s
+  over 4,430 frames, with zero airborne frames. See
+  `Saved/Profiling/PolishWood.csv`. The review uses checkpoints.
+
 - [x] Use the supplied island animation in the Play launcher, during map
   travel and while the scene warms up. The atlas preserves all 90 frames.
   At 1600 × 900, both Development captures in `Saved/Screenshots/Loading`
@@ -56,11 +144,10 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
   Logs are in `Saved/Logs/PlaytestReview.log` and
   `Saved/Logs/PlaytestWindows.log`. The route uses checkpoints.
-- [ ] **Next check** — walk from the road to the altar. The first run
-  reached it with zero airborne frames. After adjusting the light, the
-  second run stopped 2.51 m short of the threshold. Added a pawn-only
-  slope along the six step edges. Its calculated heights agree with the
-  survey to 0.3 mm. Traversal after that change is unverified.
+- [x] Walk from the road past the six Vespers steps to the altar after
+  fitting the slope. The 1600 × 900 Development run took 13.50 s at
+  137.8 engine FPS. All six views were grounded, with no airborne
+  frames en route. See `Saved/Logs/PolishReview.log`.
 - [ ] At 1440p check tree shadows in motion with RT off, distant slope
   coverage, riverbank contact, cliff sharpness and the wall junction.
   Check the grip, sidestep feel and cabin at normal play speed. The
@@ -78,10 +165,111 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 - [x] Check Hand Posing and AutoGrip against the custom hand rigs in
   Blender 5.3.1. Neither matches the glove controls. Keep the existing
   finger IK in `Cast.blend` and check final contact in Unreal.
-- [ ] Review the framing of the rising cut at 78°. The right glove
-  dipped below the bottom edge during preparation. The combined run
-  captured four of five view-axis crossings and a peak wrist angle
-  of 53.0°. Check the forehand crossing and descending cut by hand.
+- [x] Review the rising cut at 78°. The earlier combined run captured
+  four of five crossings and only measured palm centres for framing.
+  The current review follows the projected glove outlines through the
+  full movement. See the hands revision below for remaining work.
+
+### Hands and two-handed sword revision
+
+- [x] Key the palms, their place on the hilt, finger tension and both
+  elbows for five cuts, guard, riposte, stride and two grip changes in
+  `Fellwater.blend`. Export the tables with `Tools/sword_cuts.py`.
+- [x] Refit the closed glove to the hilt in `Cast.blend`. Add four
+  longsword poses and the `GripPalm` and `GripSlant` shapes.
+- [x] Open and close the fingers one after another for drawing, stowing,
+  fire, the pickup and grip changes.
+- [x] Run the combined check once at 1600 × 900. The cuts, duel, fire and
+  story steps completed. The largest wrist angle fell from 53.0° to 49.1°.
+  The parry did not register while frames were captured at about 30 FPS.
+- [x] Rework the ten actions in `Fellwater.blend` and the four closed
+  glove poses in `Cast.blend`. Keep the palm seated across the three
+  queued returns. Reject a slide over 0.2 mm at these joins on export.
+  Move the forehand roll into recovery. Bring the tip forward as it
+  drops into the rising return and separate the elbow paths.
+- [x] Sample the wight's weapon between rendered frames and check the
+  guard at the time of interception. The first live capture registered
+  a parry at 211.8 cm with a 31.3 ms step. The four player hits and
+  execution completed. See `Saved/Logs/GripPolish.log`.
+- [x] Add the independent `animation_guard` review to `AGENTS.md`. The
+  Development capture measures both forearms, palm motion, twist, glove
+  outlines and edge alignment. Pair the CSV with the same run's film.
+  The first capture exposed an arm crossing in Rising and a reversed
+  left wrist at the scabbard. Correct the brace and the draw in hilt space.
+- [x] Update the sword, review and Blender sections of the README.
+- [x] Review the corrected motion in `GripFinal` at 1600 × 900 and 78°.
+  The five swings crossed the aim line, a cut hit stone, both idle
+  adjustments played and the heavy pair hit the wight. In the five
+  cuts, 74 of 564 samples cropped either glove by over two pixels,
+  down from 409 of 582. The minimum inner arm clearance in Rising
+  changed from −57.8 to +8.4 mm. Stowing peaked at 43.2° and drawing at
+  44.6°. See `Saved/Logs/GripFinal.csv` and `Saved/Screenshots/GripFinal`.
+- [x] LowReady recorded a weapon parry at 212.8 cm and a riposte hit after
+  the GripFinal miss. The separate guard check did not fully raise the
+  weapon. The lowered ready pose showed the tip, but 185 of 594 samples
+  cropped a glove during cuts. The existing motion set was rejected.
+- [x] Prototype a replacement in Blender at 78° using Kevin Iglesias's free
+  2H attack and idle. The local Knight2H study has 98 frames at 30 fps.
+  No glove-to-glove triangle intersections were detected at integer frames.
+  Blade foreshortening and apparent arm crossing still need visual review.
+- [x] Move the ready grip closer at 78°, remove the cuff framing offset,
+  adapt the free attack for the first two cuts and restage the other
+  actions in the same rig. Rebuild Sword study and export ten tracks.
+- [x] Review CloseGuard at 1600 × 900. The pommel end stayed outside
+  the picture for 624 attack samples. The centre entered for one.
+  The lower palm was visible in 54 samples. Median idle elbow flexion
+  was 41° right and 40° left. The weapon parried at 211.4 cm, the counter
+  landed, all six attacks hit and the execution finished. The raised
+  guard stopped the central probe and allowed damage below and behind.
+  The highest measured cutting edge error was 27.68°.
+- [x] After that capture, limit final wrist swivel in handle space, widen
+  the grip, change the return at the left shoulder and carry both downward
+  strokes through horizontal. Resample the edited Blender actions. The
+  static glove meshes cleared the inspected link and idle adjustment.
+- [x] LowGuard moved the neutral grip from 31 to 24.5 cm forward and
+  reduced blade elevation from 28° to 16°. At 1600 × 900 the guard
+  moved down about 105 px. Both ends stayed visible. All five attacks
+  passed the directional test (31/31) and the guard probes read 0/1/1.
+  No pommel centre or end was in view across 521 samples. The stance
+  check excluded the duel. The right elbow reached just 22° of flexion.
+- [x] Turn the shoulders into the low grip and keep extra bend in both
+  elbows at rest. IdleFit recorded 79 samples at 1600 × 900. At the
+  ready capture the elbows flexed 49.5° right and 49.1° left. The guard
+  remained in view near y=740 and arm clearance stayed above 26 mm.
+  After the grip adjustment, the four non-thumb finger pads on each
+  hand measured within 0.27 mm of the wrap. This repeat covered idle only.
+- [x] Upright steepened the resting blade from 16° to 29° without
+  increasing the 24.5 cm forward reach. At 1600 × 900 and 78° the
+  projected blade leaned about 8° from vertical, down from 19°. The
+  guard centre moved from y=740 to about 747. The elbows flexed 46°
+  right and 57° left. Both chains passed the directional checks and
+  the guard returned low. No pommel centre or end appeared in 808
+  samples. The short check did not include a live opponent.
+- [x] Correct the forward lean in depth. The previous 8° measured
+  the silhouette on screen. The new Blender pose puts the blade
+  2.1° forward of vertical along the player's heading, with the grip
+  24.5 cm ahead and 21.3 cm below eye level. Rebuild the sword study,
+  export the ten tracks and decouple the resting grip from head pitch.
+- [x] Vertical recorded 560 samples at 1600 × 900, 78° FOV. Forward
+  lean at rest and after looking down and up was 2.07°, 2.25° and
+  2.41° along the player heading (0.69°, 0.93° and 1.13° along the
+  torso heading). At −88° the sword moved into low carry. At +88°
+  only the point remained in view. Arm lengths held at all seven
+  checkpoints. Minimum estimated arm clearance was 20.72 mm.
+- [ ] Check the centre sightline in person. The blade overlaps the
+  reticle at level pitch. At −88° the right glove and guard leave the
+  frame in part. Both outline warnings concern framing. The first-person
+  view cannot establish shoulder seams or hidden finger contacts.
+  Vertical excluded movement, attacks and the duel.
+- [ ] Review the remaining Upright warnings at Backhand (2.227 s,
+  40.85° edge error), Descending (2.782 s, 47.84° left wrist twist)
+  and HighCut (5.660 s, −2.33 mm estimated arm clearance).
+- [ ] **Next check** Check the backhand edge (LowGuard 00057–61, peak
+  error 60.91°) and thumb clearance (00060–63). Inspect left wrist twist
+  on Descending (00086–88, 77.53°), the HighCut clearance warning (00226,
+  −3.13 mm) and the new collar motion in mixed links. Check the support
+  hand during the spell handoff, stow and execution and repeat the duel
+  when reviewing those changes. Keep the target visible in motion.
 
 ### Earlier checks on the combat branch
 
@@ -98,10 +286,9 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   played, with 10.60 cm between glove centres at all five wind-ups.
   The blade struck the stone wall. The largest measured tip difference
   was 0.188 cm. The cuff gap rounded to 0.00 cm.
-- [ ] Inspect the left wrist 0.58 s into the descending cut. The angle
-  between forearm and wrist-to-grip line briefly reached 52.9°. The
-  review caught four of five crossings. Sample the forehand between
-  ticks and check finger seating, reach and clipping against a moving wight.
+- [x] Inspect the left wrist through the descending cut. The new review
+  caught all five crossings and the left wrist stayed at or below 43°
+  throughout the descending cut. See remaining contact checks above.
 - [ ] Check a physical controller, mouse clicks, exclusive fullscreen,
   borderless desktop sizing and a monitor change. Check the new low carry and camera
   while circling an opponent on a slope.
@@ -134,7 +321,7 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   and judge the darker forest on a native-resolution display.
 - [x] Extend Hearth ground cover outside the planted pasture, fill gaps
   between ridge woods and preserve tree density across distance presets.
-  The level has 41,736 instanced trees. Check the gate, both slopes,
+  The level now has 42,058 instanced trees. Check the gate, both slopes,
   village and outer ridges with `-HearthReview`.
 - [x] Weather Blackspire stone and dress the gate and flanks with shrubs,
   ferns, rock shelves, loose stone and dead branches.
@@ -163,8 +350,9 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   the shared Blender mesh. Keep the grip pads and corrective shapes.
 - [x] Press separate heel and toe tracks into the ground for 20 minutes
   per map session. Restore them on the return journey.
-- [x] Keep a history of stable ground. The automatic recovery and **Safe Ground**
-  label in the 0.9.0 test were superseded by manual **Unstuck**.
+- [x] Keep a history of stable ground. Use **Unstuck** to retrace
+  several steps. Automatic recovery now handles exits from the playable
+  area, falls below the terrain and traps with no way out.
 - [x] Check the local Hearth route at 1600 × 900. Both elbows flexed
   with the blade sheathed and drawn. Returning restored 13 prints.
   The pause menu returned the knight to the road. After the cliff jump
@@ -393,8 +581,9 @@ from the highway to Blackspire.
   The Hollow offers the black cube with stars inside. It never attacks.
   Taking the cube sends the protagonist to Fellwater Valley, where they
   wake as the knight.
-- [x] **Fellwater Valley.** Preserve the meadow awakening, storm and
-  lightning strike by the stream. The knight takes the cube from the
+- [x] **Fellwater Valley.** Let the player explore after the meadow
+  awakening before the storm and lightning strike by the stream.
+  The knight takes the cube from the
   crater and turns the bright star towards them for one second to reach
   Moonfall.
 - [x] **Moonfall Chapel.** Keep the twilight forest, sword pickup, torch
@@ -561,6 +750,30 @@ from the highway to Blackspire.
 the four settings, and hear the arrangement respond to exploration,
 a threat, combat and recovery. Verify smooth map transitions, clear
 speech and effects, and music volume after restarting.
+
+## Future location · Village of the Dead Titans
+
+Deferred concept, working title. A small, complete snowbound village stands
+among dozens of fallen giants in a frozen desert. Houses, doorways and the
+paths between them are human in scale. Seen from a lane between two houses,
+a single frozen hand might rise above both roofs. The bodies lie half buried
+in drifting snow. Fractured limbs, frozen eyes and splintered armour preserve
+the moment a battle ended.
+A giant sword stands buried in the ice. Spears and arrows mark the way
+through the ruins.
+
+From ground level the figures read as cliffs. A split breastplate or the
+hilt of a sword should guide the walk long before the whole body is visible.
+Keep the horizon cold and hazy, with a few dark trails across the ice.
+Allow stretches of silence broken only by wind.
+
+Design the titans, weapons and ruins for Fellwater. Use these works as
+references for scale and atmosphere only. Do not reuse God of War assets.
+
+- [Timo Pihlajamäki, end vista with dead giants](https://timpih.artstation.com/projects/nng46)
+- [Philip Weisfeld, Helheim](https://pweisfeld.artstation.com/projects/ygmY5)
+- [Santa Monica Studio environment art breakdown](https://magazine.artstation.com/2018/06/santa-monica-studio-god-war-art-blast-environment/)
+- [Ethan Ayer, Jotunheim Glittering Fields](https://ethanayervfx.artstation.com/projects/YKNgvX)
 
 ## Private development
 

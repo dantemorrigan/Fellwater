@@ -21,7 +21,7 @@ public:
     void Init(APawn* Pawn);
     void Reset();
     // The 10 cm mirror rests on the sloping shelf at Z = -19.575 cm.
-    FVector Target() const { return FVector(2300,756,-14.525); }
+    FVector Target() const;
     FVector Center() const { return CubeCenter; }
     UStaticMeshComponent* GetCube() const;
     void Update(float Delta, float StormSeconds, float InspectSeconds, const FTransform& Held, float BurnSeconds, float StarGlow);
@@ -29,7 +29,12 @@ public:
 private:
     struct FDrop
     {
-        FVector Contact = FVector::ZeroVector;
+        // The wind and the streak dimensions stay fixed through each wrap.
+        FVector Offset, Direction;
+        FQuat Tilt;
+        double Speed, Length;
+        float Mass;
+        FVector TraceStart, Contact;
         bool bWater = false;
         bool bTracked = false;
         bool bLanded = false;
@@ -43,7 +48,8 @@ private:
     };
     void BuildImpact();
     void Precipitation(FVector Eye, float Amount, float Age, float Pull);
-    void FindContact(FDrop& Drop, FVector Origin, FVector Direction) const;
+    void FindContact(FDrop& Drop, FVector Origin) const;
+    void RefreshCraterContacts();
     void DrawImpacts(float Age, float Amount);
     void Steam(FVector Eye, float Age);
     void StarDust(const FRotator& View, float Lift);

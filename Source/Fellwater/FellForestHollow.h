@@ -15,7 +15,7 @@ public:
 	static constexpr float ContactTime = .70f;
 	bool Create(AActor& Owner, FVector Entry, FVector StartHeading, UStaticMeshComponent* Ground);
 	void SetWalkLength(double Length);
-	void Pose(FVector Feet, FVector Eye, float Clock, float Weight, float Offer, float Take = -1.f);
+	void Pose(FVector Feet, FVector Eye, double PathDistance, float Clock, float Weight, float Offer, float Take = -1.f);
 	FVector Face() const { return Base.TransformPosition(Joints[Head].GetLocation()); }
 	FVector OnPalm() const;
 	FVector Foot(FName Joint) const;
@@ -45,7 +45,8 @@ private:
 	FTransform Base;
 	FVector PalmOffset, KnuckleAxis, TipsAxis, ThumbAxis;
 	FQuat OpenHand;
-	double Distance = 0., Stride = 113.8, RootHeight = 0., OfferHeight = 0.;
+	double Distance = 0., Stride = 113.8, RootHeight = 0.;
+	TOptional<double> PalmHeight;
 	float LastClock = -1.f;
 	int32 Misses = 0;
 	bool bReported = false;

@@ -145,7 +145,12 @@ void FFellScabbard::Guide(FTransform& Goal, double& Turn, double Draw, const FTr
 	}
 	else
 	{
-		Local = DrawKey(ClearTrack, Seconds).Frame();
+		// Lift the point once it is clear. Swinging low across the forearm
+		// forces the drawing hand to fold back over its own cuff.
+		FDrawKey Clear = DrawKey(ClearTrack, Seconds);
+		Clear.Elevation += 44. * FMath::SmoothStep(1., 1.21, Seconds)
+			* (1. - FMath::SmoothStep(1.28, Duration, Seconds));
+		Local = Clear.Frame();
 	}
 	const double Weight = 1. - FMath::SmoothStep(1.21,Duration,Seconds);
 	Goal.BlendWith(Local * Base, Weight);
@@ -181,7 +186,7 @@ void FFellScabbard::FitHangers(const FTransform& Base, const FTransform& Waist)
 }
 
 void FFellScabbard::Pose(const FFellHarness& Rig, const FTransform& Base, double Phase, double Gait, double Draw,
-	FTransform& Strong, FTransform& Weak, bool bCasting)
+	const FQuat& Hilt, FTransform& Strong, FTransform& Weak, bool bCasting)
 {
 	const double Seconds = Draw * Duration;
 	const auto Ease = [Seconds](double A, double B) { return FMath::SmoothStep(A,B,Seconds); };
@@ -200,14 +205,22 @@ void FFellScabbard::Pose(const FFellHarness& Rig, const FTransform& Base, double
 	const double Run = FFellHarness::RunBlend(Gait);
 	Rig.BlendRunningHand(RestRight, 0, Phase, Run);
 	Rig.BlendRunningHand(RestLeft, 1, Phase, Run);
-	FTransform Reach(FRotator(-30,-62,-12), FVector(17,6,107));
+	FTransform Reach(FRotator(-38,-54,-12), FVector(17,6,107));
 	Reach.BlendWith(RestRight, 1.-Ease(0,.17));
 	const double Take = Ease(.13,.31);
-	const FQuat Wrist(FVector::UpVector, FMath::DegreesToRadians(110. * (1.-Ease(.86,1.26))));
-	Strong.SetRotation(Strong.GetRotation() * Wrist);
+	// Hold the upper wrap throughout the pull. Turn the wrist in hilt
+	// space, then hand the same socket back to the two-handed stance.
+	const double Rake = FMath::Lerp(-5., 31., Ease(1.,1.18));
+	const double Wrap = 8. + 22.*Ease(.96,1.12) - 95.*Ease(1.14,1.38);
+	const FQuat Drawing = Hilt * FRotator(Rake, Wrap, 0.).Quaternion();
+	Strong.SetRotation(FQuat::Slerp(Drawing, Strong.GetRotation(), Ease(1.28,1.45)));
 	Strong.BlendWith(Reach * Base, 1.-Take);
 
-	FTransform Steady(FQuat(FVector::UpVector, FMath::DegreesToRadians(94.)), FVector(0,0,6.), FVector(1,-1,1));
+	// The mirrored glove approaches the throat from outside the hip.
+	// Roll the heel of the hand back as the sheath travels behind the body.
+	const double Push = Ease(.56,.91) * (1.-Ease(.98,1.16));
+	const FRotator Brace(-5. + 34.*Push, -93. + 18.*Push, 0.);
+	FTransform Steady(Brace, FVector(0,0,6.), FVector(1,-1,1));
 	Steady *= Mouth;
 	Steady.BlendWith(RestLeft, 1.-Ease(0,.25));
 	const FTransform Return(FRotator(-18,-7,-8), FVector(14,-18,108), FVector(1,-1,1));
