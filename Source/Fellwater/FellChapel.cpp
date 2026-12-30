@@ -391,11 +391,11 @@ void FFellChapel::Update(float Delta, float SwordSeconds, float TorchSeconds)
 	LastTorch = TorchSeconds;
 }
 
-FTransform FFellChapel::HandContact() const
+FTransform FFellChapel::HandContact(double Side) const
 {
 	// Planks are 8 cm thick. Keep the contact on the same plank as it
 	// swings away from the shoulder, not on the padded collision box.
-	const FVector At(-4.*PushSide,AnchorY,145.);
+	const FVector At(-4.*PushSide,AnchorY+PushSide*Side*13.,147.-Side*2.);
 	return FTransform(FRotator(0,PushSide > 0 ? 0. : 180.,0),At)*Hinge->GetComponentTransform();
 }
 
@@ -434,7 +434,7 @@ void FFellChapel::PushDoor(float Delta,bool Unlatched)
 	if ((Aim > 0 || bPushing) && PalmSpread <= 0.f)
 	{
 		PushSide = Side;
-		AnchorY = float(FMath::Clamp((bPushing ? Point.Y : ArrivalY)+Side*14.,Chapel::LeafStart+10.,-10.));
+		AnchorY = float(FMath::Clamp(bPushing ? Point.Y : ArrivalY,Chapel::LeafStart+23.,-23.));
 	}
 	ArmReach = FMath::FInterpConstantTo(ArmReach,bPushing ? 1.f : Aim,Delta,bPushing ? 6.f : 4.f);
 	const bool Touch = bPushing && ArmReach >= .999f;

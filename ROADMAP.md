@@ -9,6 +9,74 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
 ## Changes since the 0.9.0 playtest
 
+### GreenForest, Hearth and sword review
+
+- [x] Refit the piping and seams to the smoothed upholstery in
+  `Saloon.blend`. Export only the leather changes. Check that all 40
+  animation tracks and the other 39 geometry groups match the old sedan.
+- [x] Correct excessive spruce normal strengths in the story forest.
+  Keep the original light rig, shadow settings and tree distances.
+- [x] Check the passenger seat from the wheel and compare the two
+  spruces beside the road in Development at 1600 × 900. The seam now
+  follows the upholstery. Bark changed slightly in the paired views.
+  Deep shade remains under the branches. Short FPS samples varied.
+- [x] Reuse the existing leather scan for the traveler's jacket. Check
+  the cuff and shoulder in the car. Fine grain is visible on the sleeve.
+- [ ] Judge seam detail up close and check the darkest bark from the
+  walking path. Confirm performance on the original route at 1440p.
+- [x] Compare 100 engine captures of Hearth at entry and through four
+  matching turns against 158 samples of the game window. The mean
+  difference over the cottage on the return turn was 0.43/255 at
+  DLSS Quality and FSR 2x, 0.65 with generation off, 0.63 with
+  occlusion also off and 1.32 at native TAA without generation.
+  Neither view reproduced a recurring flash. Twice the first live
+  frame lacked cottages despite an idle streaming queue. Cover the first
+  two frames and allow two clear frames before enabling generation.
+- [ ] Verify the first visible village frame at the normal arrival point.
+  For recurring flashes, record the location, camera motion and settings.
+  No repeated material, geometry or shadow failure was isolated.
+- [x] Orient both palms against the boards from first contact through
+  release. Check Moonfall and Blackspire in Play, including the release
+  before the latch and a second push. Keep the original gate timing.
+- [x] Move the eyes around the neck when glancing at the shoulder at
+  Blackspire. Keep the palms anchored independently of the camera.
+  Check heel, midfoot and forefoot support, move the grass contact under
+  each boot and exclude ground decals from the armour.
+  The 78° gate glance no longer showed the cut edge. Most of that arm
+  left the frame. Both boots and the step at the grass edge were visible.
+- [ ] Inspect the shoulder with a combined downward and sideways look
+  at both doors. Check each boot over a rocky patch and in deeper grass.
+  Decorative gravel still has no collision.
+- [x] Move the resting right hand outside the thigh plate, widening the
+  arc slightly on the backswing. Allow another 1.5 cm by the scabbard
+  on the left. The draw blends out of these relaxed poses as before.
+- [ ] Check the lowered fingers during an ordinary walk, looking down.
+  EarlyReturn frames 00501–00509 and 00551–00556 show the old overlap.
+  The new offsets were checked against the resting rig only.
+- [x] Restore the paired Blender file and six action tables from
+  `650b98a` (28 December). They match `b3871ef`. Restore the ready
+  position, hand spacing, attack clocks, grip dynamics, chaining,
+  block, riposte and impact response. Preserve the newer story,
+  moving guard contacts, foliage, scabbard and articulated gauntlets.
+  The Development editor target compiled successfully.
+- [x] Check the restored combat sequence at 1600 × 900. The five
+  attacks crossed the aim line. The guard intercepted the blade and
+  a counter followed. Six inputs produced five hits and an execution.
+  The rising return hit stone. See `Saved/Logs/EarlyReturn.log` and
+  `EarlyReturn.csv` (3,020 samples). Film 00062 at 0.438 s into
+  Backhand showed the left elbow 7.56 cm from the eyes. The arm covered
+  the sight. The high cut also obscured the target in film 02235.
+- [x] Restore the original single elbow solve while gripping the hilt,
+  including the collar and sleeve travel. The editor build passed.
+  Offline sampling of the backhand on the UE skeleton, standing at
+  −5° pitch without spring lag, put the closest left elbow at 21.98 cm.
+- [ ] The film predates the last arm change. Check Backhand, HighCut,
+  guard to counter and the execution again in Play. Check for glove
+  clipping and a wrist flip on draw and mixed cuts. Check the rising
+  cut against a live target, upward look and controller feel.
+
+### Story and environment
+
 - [x] Teach movement, look and flashlight controls on the trail. In the
   1600 × 900 Development check the beam stayed on through a pause,
   went dark on a tap and lit again, then returned to the belt on a hold.
@@ -154,6 +222,10 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   captures do not demonstrate coverage from every viewpoint.
 
 ## Longsword and display settings after 0.9.0
+
+The sword notes in this section record earlier iterations. The restoration
+above supersedes their poses, keyed glove controls and acceptance checks.
+The display settings still apply.
 
 - [x] Merge the five keyed cuts and display settings with the story
   and low carry adjustments. The combined Development run confirmed

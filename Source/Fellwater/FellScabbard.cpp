@@ -197,11 +197,11 @@ void FFellScabbard::Pose(const FFellHarness& Rig, const FTransform& Base, double
 	if (Draw >= 1.) { return; }
 
 	const double Swing = FMath::Min(Gait, 1.) * FMath::Cos(Phase);
-	// Let the hands hang beside the thighs. The left palm passes outside
-	// the scabbard, with a little extra clearance when the belt swings.
+	// The right thumb turns inward. Follow the wider back of the thigh
+	// plate on the backswing. The left palm passes outside the scabbard.
 	const double Lift = 2.5 * Swing * Swing;
-	FTransform RestRight(FRotator(-76,-6,4), FVector(-15.-13.*Swing,24.5,87.+Lift));
-	FTransform RestLeft(FRotator(-66,-38,1), FVector(-10.+12.*Swing,-35.5-2.*Gait,91.+Lift), FVector(1,-1,1));
+	FTransform RestRight(FRotator(-76,-6,4), FVector(-15.-13.*Swing,31.+1.5*Swing,87.+Lift));
+	FTransform RestLeft(FRotator(-66,-38,1), FVector(-10.+12.*Swing,-37.-2.*Gait,91.+Lift), FVector(1,-1,1));
 	const double Run = FFellHarness::RunBlend(Gait);
 	Rig.BlendRunningHand(RestRight, 0, Phase, Run);
 	Rig.BlendRunningHand(RestLeft, 1, Phase, Run);

@@ -35,7 +35,7 @@ public:
 	void PushDoor(float Delta, bool Unlatched);
 	bool Pushing() const { return bPushing; }
 	// Physical contact on the wood. +X points into the leaf, +Z is up.
-	FTransform HandContact() const;
+	FTransform HandContact(double Side) const;
 	float Reach() const { return ArmReach; }
 	float Flatten() const { return PalmSpread; }
 	float Brace() const { return Pressure; }

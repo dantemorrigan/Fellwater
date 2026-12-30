@@ -91,12 +91,9 @@ void AFellLeafContact::PlantBoot(const FHitResult& Floor, const FVector& Heading
 	const auto* Survey = GetOwner()->FindComponentByClass<UFellSoundscape>();
 	if (!Survey) { return; }
 
-	// The two ankle bones are not centred alike in SK_Harness. Offset the
-	// middle of the 34.55 cm sole in its own axes after aligning to the slope.
-	const FVector Toe = Heading.RotateAngleAxis(bLeft ? -16. : 16., FVector::UpVector);
-	const FMatrix Frame = FRotationMatrix::MakeFromXZ(-Floor.ImpactNormal, Toe);
-	const FVector Center = Floor.ImpactPoint + Frame.GetUnitAxis(EAxis::Z) * (bLeft ? 6.84 : 13.27)
-		- Frame.GetUnitAxis(EAxis::Y) * (bLeft ? 1.8 : 1.4);
+	// The leg solver probes the sole centre and supplies the toe direction.
+	const FMatrix Frame = FRotationMatrix::MakeFromXZ(-Floor.ImpactNormal, Heading);
+	const FVector Center = Floor.ImpactPoint;
 	using EGround = UFellSoundscape::EGround;
 	const EGround Ground = Survey->GroundAt(Center);
 	if (Ground == EGround::Water) { return; }

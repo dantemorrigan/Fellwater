@@ -44,7 +44,8 @@ void AFellCombatHUD::PostRender()
 	const bool bTravel = Knight->Menu && Knight->Menu->IsTravelling();
 	// Hold the same surface across the handoff, including the new pawn
 	// before its first Tick. LoadingDrawn may release the old menu.
-	if (bStoryTravel || bTravel || !Knight->bInitializedView || Knight->Warmup)
+	const bool bVillageHandoff = Knight->bHearth && Knight->FramesBeforeInterpolation > 2;
+	if (bStoryTravel || bTravel || !Knight->bInitializedView || Knight->Warmup || bVillageHandoff)
 	{
 		FellLoading::Draw(*this, CanvasMark(TEXT("Loading")), Canvas->SizeX, Canvas->SizeY);
 		if (Knight->Warmup) { Knight->Warmup->OverlayDrawn(); }

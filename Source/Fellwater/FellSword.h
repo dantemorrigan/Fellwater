@@ -67,15 +67,14 @@ private:
 	friend class FFellFireReview;
 	enum class ECut : uint8 { Forehand, Backhand, Descending, HighCut, Rising, Riposte, None };
 	void StartCut(ECut Next);
-	void UpdateGripShift(double Dt, double Gait, bool bInterrupted);
 	void Read(const FSwordInput& Input);
-	void Simulate(double Dt, const FTransform& Frame, const FVector& Carry, const FQuat& BodyTurn, double Phase, double Gait);
+	void Simulate(double Dt, const FTransform& Frame, const FVector& Carry, double Phase, double Gait);
 	void Sweep(const FTransform& Old, const FTransform& Next, double Dt, bool bStrike);
 	void Resist(const FHitResult& Hit, double Radius);
 	bool CrossesBody(const AFellWight& Enemy, const FTransform& Pose) const;
 	void MarkSurface(const FHitResult& Hit, const FVector& Direction, double Energy, bool Wood);
 	void UpdateContact(double Dt);
-	void Impact(const FHitResult& Hit, const FVector& Velocity, const FTransform& Contact, bool bCutting);
+	void Impact(const FHitResult& Hit, const FVector& Velocity, const FTransform& Contact);
 	bool Parry(const FVector& A, const FVector& B, const FVector& Incoming, FVector& OnBlade, double FrameFraction = 1.);
 	void FinishPose(AFellWight& Target, double Seconds, const FTransform& Base);
 	void PlaceHands(float Dt, const FTransform& Base, double Step, double Gait);
@@ -86,7 +85,6 @@ private:
 	void Play(USoundWave* Clip, float Volume, float Pitch) const;
 	void SlideSound(double PreviousDraw);
 	bool Heavy() const { return Cut == ECut::HighCut || Cut == ECut::Rising; }
-	bool PointLeading() const { return Cut == ECut::Riposte && Elapsed >= .21; }
 
 	UPROPERTY() TObjectPtr<AFellwaterWalker> Walker;
 	UPROPERTY() TObjectPtr<UFellFire> Fire;
@@ -130,26 +128,12 @@ private:
 	bool bGrazed = false;
 	bool bShedLeaves = false;
 	bool bLinked = false;
-	bool bSeamless = false;
 	bool bFromInspection = false;
-	bool bUpperShift = false;
-	double ShiftDelay = 9.;
-	double ShiftTime = -1.;
-	double ContactPause = 0.;
 #if !UE_BUILD_SHIPPING
 	double EdgeErrorDegrees = -1.;
 #endif
-	double EntryTurn = 0.;
-	double LastElapsed = 0.;
-	FFellCutGrip CutGrip, EntryGrip;
-	double ReadyWeight = 0.;
 	FFellDigits Tension[2];
 	double Squeeze[2] = {};
-	FTransform LastGoal = FTransform::Identity;
-	bool bFollowKeys = false; // LastGoal comes from the previous step of this motion.
-	FTransform CutEntry = FTransform::Identity;
-	FQuat PalmRotation[2] = {FQuat::Identity, FQuat::Identity};
-	bool bPalmsSeated = false;
 
 	struct FCutContact
 	{

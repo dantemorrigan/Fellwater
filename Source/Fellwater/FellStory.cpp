@@ -701,7 +701,11 @@ void FFellStory::Pose(const FTransform& Base, FTransform& Right, FTransform& Lef
 	}
 	if (Handle && Blade.IsSheathed())
 	{
-		Blade.CastHand.Push(*Main,Right,Eye,House->HandContact(),House->Reach(),House->Flatten());
+		Blade.CastHand.Push(*Main,Right,Eye,House->HandContact(1.),1.,House->Reach(),House->Flatten());
+		if (Blade.CastingBlend() <= 0.)
+		{
+			Blade.CastHand.Push(*Off,Left,Eye,House->HandContact(-1.),-1.,House->Reach(),House->Flatten());
+		}
 	}
 	if (Handle) { return; }
 	const FTransform Cube = Storm->GetCube()->GetComponentTransform();

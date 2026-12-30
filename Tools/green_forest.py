@@ -31,7 +31,8 @@ def traveler():
     def channel(name,compression,y):
         destination = '/Game/Dale/Traveler'
         path = destination+'/'+name
-        if assets.does_asset_exist(path):
+        exists = assets.does_asset_exist(path)
+        if exists:
             tex = u.load_asset(path)
         else:
             task = u.AssetImportTask()
@@ -41,19 +42,39 @@ def traveler():
             u.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
             tex = next(t for t in task.get_objects() if isinstance(t,u.Texture2D))
         normal = compression == settings.TC_NORMALMAP
-        tex.set_editor_properties(dict(compression_settings=compression,srgb=name=='BaseColor',
-            virtual_texture_streaming=False,flip_green_channel=normal))
-        if not assets.save_loaded_asset(tex,False): raise RuntimeError(path)
+        options = dict(compression_settings=compression,srgb=name=='BaseColor',
+                       virtual_texture_streaming=False,flip_green_channel=normal)
+        if not exists or any(tex.get_editor_property(k) != v for k,v in options.items()):
+            tex.set_editor_properties(options)
+            if not assets.save_loaded_asset(tex,False): raise RuntimeError(path)
         return node(mat,'TextureSampleParameter2D',-1200,y,parameter_name=name,
                     texture=tex,sampler_type=sampler(tex,normal))
     base = channel('BaseColor',settings.TC_DEFAULT,-660)
     packed = channel('Surface',settings.TC_MASKS,-75)
     normal = channel('NormalMap',settings.TC_NORMALMAP,425)
     dye = node(mat,'VertexColor',-1200,-310)
-    color = custom(mat,'Leather dye','return Cloth.rgb*Tint.rgb;',dict(Cloth=base,Tint=dye),-490,-540)
-    wear = custom(mat,'Hide and denim','return max(.22,Map.g);',dict(Map=packed),-490,-190,True)
+    # The original atlas gives ~10 texels/cm at the shoulder. Reuse Rob
+    # Tuytel's Brown Leather scan at ~60 texels/cm in the same tangent frame.
+    uv = node(mat,'TextureCoordinate',-1580,950,u_tiling=6.,v_tiling=6.)
+    grain = sample(mat,u.load_asset('/Game/Dale/Coachwork/T_CoachFinish'),uv,-1200,770)
+    hide = sample(mat,u.load_asset('/Game/Dale/Coachwork/brown_leather_nor_dx_2k'),uv,-1200,1120,True)
+    jacket = custom(mat,'Jacket without lining or hardware',"""
+float brown = smoothstep(.001,.008,Cloth.r-Cloth.b) * (1.-smoothstep(.20,.36,Cloth.r));
+return (1.-Uncoated)*brown*(1.-smoothstep(.13,.7,Map.b));
+""",dict(Uncoated=dye,Cloth=base,Map=packed),-860,-310,True)
+    link(dye,jacket,'Uncoated','A')
+    color = custom(mat,'Leather dye',"""
+float pores = clamp(2.45*(Scan.r-.21),-.25,.28);
+return Cloth.rgb*Tint.rgb*(1.+Jacket*pores);
+""",dict(Cloth=base,Tint=dye,Jacket=jacket,Scan=grain),-490,-560)
+    wear = custom(mat,'Hide and denim','return clamp(Map.g+Jacket*.23*(Scan.g-.66),.22,1.);',
+                  dict(Map=packed,Jacket=jacket,Scan=grain),-490,-195,True)
+    relief = custom(mat,'Leather grain over the original creases',"""
+float3 combined = normalize(float3(Folds.xy + .46*Grain.xy*Folds.z, Folds.z));
+return lerp(Folds,combined,Jacket);
+""",dict(Folds=normal,Grain=hide,Jacket=jacket),-490,430)
     fittings = custom(mat,'Metal fittings','return Map.b;',dict(Map=packed),-490,90,True)
-    save(mat,{props.MP_BASE_COLOR:color,props.MP_ROUGHNESS:wear,props.MP_METALLIC:fittings,props.MP_NORMAL:normal})
+    save(mat,{props.MP_BASE_COLOR:color,props.MP_ROUGHNESS:wear,props.MP_METALLIC:fittings,props.MP_NORMAL:relief})
     u.log('TRAVELER MATERIAL SAVED')
 
 def hand_lamp():
@@ -784,6 +805,8 @@ if __name__ == '__main__':
         join_approach()
     elif '-LampMaterial' in u.SystemLibrary.get_command_line():
         hand_lamp()
+    elif '-JacketMaterial' in u.SystemLibrary.get_command_line():
+        traveler()
     elif '-TravelerMaterial' in u.SystemLibrary.get_command_line():
         traveler()
         hand_lamp()

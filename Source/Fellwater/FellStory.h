@@ -37,6 +37,10 @@ private:
 	void Focus(FVector Point, double Alpha);
 	void Stop();
 	void Review(APlayerController& Pad, float Dt);
+#if !UE_BUILD_SHIPPING
+	bool ReviewVillage(APlayerController& Pad);
+	int32 VillageFrame = 0;
+#endif
 	TSharedPtr<struct FFellBayReview> BayReview;
 	FKey Release;
 	TSet<FName> Frames;

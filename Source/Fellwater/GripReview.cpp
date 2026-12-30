@@ -145,7 +145,6 @@ void FFellGripReview::Sample(const AFellwaterWalker& Walker, const APlayerContro
 	else if (Sword.Draw < 1.) { Action = Sword.bDrawn ? TEXT("Draw") : TEXT("Stow"); }
 	else if (Sword.Guard > .01) { Action = TEXT("Guard"); }
 	else if (Sword.Recoil > 0.) { Action = TEXT("Recoil"); }
-	else if (Sword.ShiftTime >= 0.) { Action = TEXT("Regrip"); }
 	else if (Walker.Head.Gait > .05) { Action = Walker.Head.Gait > 1. ? TEXT("Run") : TEXT("Walk"); }
 	auto Flag = [&](FName Reason, double Value)
 	{

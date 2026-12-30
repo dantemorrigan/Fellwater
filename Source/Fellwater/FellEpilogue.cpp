@@ -261,6 +261,14 @@ double FFellEpilogue::GateLean() const
 	return Meet * (.80 + .20 * Load);
 }
 
+// The torso stays square to the gate. As the neck turns, the eyes travel
+// over the near shoulder and lift slightly clear of the gorget.
+static FVector GateGlance(double Yaw, double Lean)
+{
+	const double Side = FMath::Sin(FMath::DegreesToRadians(Yaw));
+	return FVector(0., 10. * Side, 2. * Side * Side) * Lean;
+}
+
 void FFellEpilogue::Camera(FMinimalViewInfo& View) const
 {
 	if (OutsideTime >= 0.f)
@@ -285,8 +293,10 @@ void FFellEpilogue::Camera(FMinimalViewInfo& View) const
 		const double Strain = Load*(1.-.53*Release);
 		// Let the eye follow a fraction of the shoulders' travel, along
 		// the gate normal even when looking down or over a shoulder.
-		View.Location.X += 8.6*GateLean();
+		const double Lean = GateLean();
+		View.Location.X += 8.6*Lean;
 		View.Location.Z -= 4.1*Strain+1.15*Catch;
+		View.Location += GateGlance(View.Rotation.Yaw, Lean);
 		View.PerspectiveNearClipPlane = 2.f;
 		View.Rotation.Pitch -= 4.8*Strain+.85*Catch;
 		View.Rotation.Roll += 1.8*Strain-1.3*Load*Release-.55*Catch;
@@ -299,6 +309,9 @@ void FFellEpilogue::Pose(FTransform& Left, UPoseableMeshComponent& Off, const FF
 	if (Inspect < 0.f && Reach <= 0.f) { return; }
 	FMinimalViewInfo View;
 	Knight.CalcCamera(0,View);
+	// Measure both the approach arc and the reach limit from the braced
+	// body so glancing aside cannot pull the far palm off the wood.
+	if (Reach > 0.f) { View.Location -= GateGlance(View.Rotation.Yaw, GateLean()); }
 	const FTransform Eye(View.Rotation,View.Location);
 	if (Inspect >= 0.f)
 	{
@@ -317,20 +330,14 @@ void FFellEpilogue::Pose(FTransform& Left, UPoseableMeshComponent& Off, const FF
 		const double Meet = FMath::SmoothStep(.51+.05*I,1.,double(Reach));
 		// Peel the heel away first if the player releases before the latch.
 		const double Flat = FMath::SmoothStep(.07*I,.58+.09*I,double(Opening))*FMath::SmoothStep(.65,1.,double(Reach));
-		const FVector Splay(.42-.21*Flat,-.41*Side,.89);
-		// The off-hand mesh already mirrors local Y. Reverse the frame's
-		// second axis too, so both palms face the oak.
-		const FQuat Flush = FRotationMatrix::MakeFromXY(Splay,-Side * FVector::ForwardVector).ToQuat();
-		const FQuat Lift = FRotator(41.,-35.*Side,30.*Side).Quaternion();
-		const FQuat Turn = FQuat::Slerp(Lift,Contact.GetRotation()*Flush,Meet);
+		const FTransform Target = Hands.PalmOnWood(Contact,Side,Meet,Flat);
 		const double Swing = FMath::Sin(UE_DOUBLE_PI*Raise);
 		const FVector Arc = View.Location + FVector(24.+10.*Reach,Side*(24.-7.*Reach+3.*Swing),-35.+20.*Reach+5.*Swing);
-		const FVector Touch = Contact.TransformPosition(FVector(-4.2+4.78*Flat,0,0));
-		const FVector Limit = Eye.GetLocation()+(Touch-Eye.GetLocation()).GetClampedToMaxSize(69.);
-		Hand.BlendWith(FTransform(Turn,FMath::Lerp(Arc,Limit,Meet),Hand.GetScale3D()),Raise);
+		const FVector Limit = Eye.GetLocation()+(Target.GetLocation()-Eye.GetLocation()).GetClampedToMaxSize(69.);
+		Hand.BlendWith(FTransform(Target.GetRotation(),FMath::Lerp(Arc,Limit,Meet),Hand.GetScale3D()),Raise);
 		Glove.SetWorldTransform(Hand);
-		Hands.Shape(Glove,Raise,.47+.44*Meet,.52*Meet+.48*Flat,.47+.48*Flat,Meet);
-		Hands.GripContact.Plane(Glove,Contact.GetLocation(),-Contact.GetUnitAxis(EAxis::X),Meet);
+		Hands.Shape(Glove,Raise,.72+.19*Meet,.52*Meet+.48*Flat,.47+.48*Flat,Meet);
+		Hands.GripContact.Plane(Glove,Contact.GetLocation(),-Contact.GetUnitAxis(EAxis::X),.19*Meet);
 		Hands.FinishPose(Glove);
 	};
 	Brace(Off,Left,0);

@@ -28,8 +28,9 @@ public:
 
 	void Pour(UPoseableMeshComponent& Glove, UFellFire& Fire, FTransform& Hand,
 		const FTransform& Eye, FVector Wick, double Seconds) const;
+	static FTransform PalmOnWood(const FTransform& Contact, double Side, double Meet, double Flat, double Roll = 0.);
 	void Push(UPoseableMeshComponent& Glove, FTransform& Hand, const FTransform& Eye,
-		const FTransform& Contact, double Reach, double Flatten) const;
+		const FTransform& Contact, double Side, double Reach, double Flatten) const;
 
 	// Apply the three hinge angles and knuckle spread in the glove's palm axes.
 	void BendFinger(UPoseableMeshComponent& Glove, double Weight, int32 Finger,

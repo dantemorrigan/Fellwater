@@ -34,9 +34,6 @@ namespace
 	struct FKeyPose
 	{
 		double Frame, X, Y, Z, Elevation, Yaw, Edge, Torso;
-		FFellCutGrip Hands{};
-
-		static constexpr int32 Channels = 23;
 
 		FTransform Pose() const
 		{
@@ -45,28 +42,13 @@ namespace
 		}
 	};
 
-	// Sample() reads a key as a row of doubles, from the frame to the last hand channel.
-	static_assert(sizeof(FKeyPose) == FKeyPose::Channels * sizeof(double));
-
 	#include "FellCuts.inl"
 	#include "FellFinish.inl"
 
-	const FKeyPose RunningPose{0,24,5,-18.4,25,22,-3,-6};
-	const FKeyPose RunningLow{0,22,13,-42,34,46,54,7};
-	// The Moonfall pickup ends on the original reverse-draw key.
-	const FKeyPose InspectionEnd{0,43,17,-24,39,4,83,2};
-	// Carry the point diagonally across the view. Pointing down along
-	// the right forearm forces the closed fist to fold back at the cuff.
-	const FKeyPose LowCarry{0,20,14,-45,37,44,55,9};
-	const FKeyPose CloseGuard{0,24,11,-14,70,51,-20,5};
-
-	FRotator SwordFrame(FRotator View)
-	{
-		// Keep cut entries and the simulation in the same limited frame.
-		// Spell aim and the camera still have the full range of the neck.
-		View.Pitch = FMath::Clamp(View.Pitch, -54., 42.);
-		return View;
-	}
+	constexpr FKeyPose RunningPose{0,35,20,-26,31,13,76,9};
+	constexpr FKeyPose DiagonalGuard{0,41,-30,-18,25,64,-27,-16};
+	constexpr FKeyPose LowCarry{0,14,24,-52,-22,12,78,28};
+	constexpr FKeyPose CloseGuard{0,22,19,-24,83,-4,78,5};
 
 	struct FStroke
 	{
@@ -76,12 +58,12 @@ namespace
 	};
 
 	const FStroke Strokes[] = {
-		{ Forehand,   .40, .60, .70, TEXT("Forehand") },
-		{ Backhand,   .30, .63, .65, TEXT("Backhand") },
-		{ Descending, .51, .75, .79, TEXT("Descending") },
-		{ HighCut,    .80, 1.06, 1.18, TEXT("HighCut") },
-		{ Rising,     .59, .92, .96, TEXT("Rising") },
-		{ Riposte,    .13, .355, .49, TEXT("Riposte") },
+		{ Forehand,   .36, .65, .66, TEXT("Forehand") },
+		{ Backhand,   .27, .57, .59, TEXT("Backhand") },
+		{ Descending, .42, .73, .80, TEXT("Descending") },
+		{ HighCut,    .78, 1.14, 1.17, TEXT("HighCut") },
+		{ Rising,     .52, .88, 1.01, TEXT("Rising") },
+		{ Riposte,    .13, .40, .61, TEXT("Riposte") },
 	};
 
 	constexpr double GuardZ = 14.1;
@@ -90,59 +72,48 @@ namespace
 	constexpr double Mass = 2.15; // kg
 	constexpr double SwordInertia = .48; // kg m² about the centre of the two hands
 
-	// Half widths of the sharpened edges in Bilateral fuller, measured from
-	// the guard. Local X is the flat, Y runs along the quillons, Z to the point.
-	double EdgeWidth(double Z)
+	FTransform Sample(const FStroke& Stroke, double Time, double& Turn)
 	{
-		constexpr double Profile[][2] = {
-			{0.,3.46}, {12.,3.03}, {26.,2.75}, {61.,2.28}, {76.,2.05},
-			{90.,1.66}, {99.,1.09}, {105.,.37}, {107.,0.}
-		};
-		const double H = Z - GuardZ;
-		for (int32 I = 1; I < UE_ARRAY_COUNT(Profile); ++I)
-		{
-			const auto& A = Profile[I-1];
-			const auto& B = Profile[I];
-			if (H <= B[0]) { return FMath::Lerp(A[1], B[1], (H-A[0]) / (B[0]-A[0])); }
-		}
-		return 0.;
-	}
-
-	// Continuous tangents stop at a reversal so a wrist cannot overshoot a hold.
-	FKeyPose Sample(TConstArrayView<FKeyPose> Keys, double Seconds)
-	{
-		const double Frame = Seconds * 100;
-		const int32 Last = Keys.Num() - 1;
+		const double Frame = Time * 100;
 		int32 I = 1;
-		while (I < Last && Keys[I].Frame < Frame) { ++I; }
-		const FKeyPose& A = Keys[I-1];
-		const FKeyPose& B = Keys[I];
-		const double Span = B.Frame - A.Frame;
-		const double T = FMath::Clamp((Frame - A.Frame) / Span, 0., 1.);
-		const auto Value = [&Keys](int32 Key, int32 Channel) { return reinterpret_cast<const double*>(&Keys[Key])[Channel]; };
-		// The hands ride the same curves as the steel, so a palm cannot jerk between two keys.
-		const auto Tangent = [&](int32 Key, int32 Channel)
-		{
-			if (Key == 0 || Key == Last) { return 0.; }
-			const double In = (Value(Key,Channel) - Value(Key-1,Channel)) / (Keys[Key].Frame - Keys[Key-1].Frame);
-			const double Out = (Value(Key+1,Channel) - Value(Key,Channel)) / (Keys[Key+1].Frame - Keys[Key].Frame);
-			return In * Out > 0. ? 2.*Span*In*Out / (In+Out) : 0.;
-		};
-		FKeyPose Result;
-		for (int32 Channel = 1; Channel < FKeyPose::Channels; ++Channel)
-		{
-			reinterpret_cast<double*>(&Result)[Channel] = FMath::CubicInterp(Value(I-1,Channel), Tangent(I-1,Channel),
-				Value(I,Channel), Tangent(I,Channel), T);
-		}
-		Result.Frame = Frame;
+		while (I + 1 < Stroke.Keys.Num() && Stroke.Keys[I].Frame < Frame) { ++I; }
+		const auto& A = Stroke.Keys[I-1];
+		const auto& B = Stroke.Keys[I];
+		const double T = FMath::Clamp((Frame - A.Frame) / (B.Frame - A.Frame), 0.0, 1.0);
+		Turn = FMath::Lerp(A.Torso, B.Torso, T);
+		FTransform Result;
+		Result.Blend(A.Pose(), B.Pose(), T);
 		return Result;
 	}
 
-	// The hands are already up when one cut follows another. Hurry through the
-	// turnaround and ease back to the authored clock before the edge can strike.
-	double LinkedPace(double Windup, bool bHeavy)
+	// The paired action bypasses the free sword's spring. Use continuous
+	// tangents here and stop at a reversal so a wrist cannot overshoot a hold.
+	FKeyPose ExecutionKey(double Seconds)
 	{
-		return 1. + (bHeavy ? .515 : .8) * (1. - FMath::SmoothStep(.5, 1., Windup));
+		const double Frame = Seconds * 100;
+		constexpr int32 Last = UE_ARRAY_COUNT(ExecutionStroke) - 1;
+		int32 I = 1;
+		while (I < Last && ExecutionStroke[I].Frame < Frame) { ++I; }
+		const FKeyPose& A = ExecutionStroke[I-1];
+		const FKeyPose& B = ExecutionStroke[I];
+		const double Span = B.Frame - A.Frame;
+		const double T = FMath::Clamp((Frame - A.Frame) / Span, 0., 1.);
+		const auto Curve = [&](double FKeyPose::*Value)
+		{
+			const auto Tangent = [&](int32 Index)
+			{
+				if (Index == 0 || Index == Last) { return 0.; }
+				const FKeyPose& P = ExecutionStroke[Index-1];
+				const FKeyPose& Q = ExecutionStroke[Index];
+				const FKeyPose& R = ExecutionStroke[Index+1];
+				const double In = (Q.*Value - P.*Value) / (Q.Frame - P.Frame);
+				const double Out = (R.*Value - Q.*Value) / (R.Frame - Q.Frame);
+				return In * Out > 0. ? 2.*Span*In*Out / (In+Out) : 0.;
+			};
+			return FMath::CubicInterp(A.*Value, Tangent(I-1), B.*Value, Tangent(I), T);
+		};
+		return {Frame, Curve(&FKeyPose::X), Curve(&FKeyPose::Y), Curve(&FKeyPose::Z),
+			Curve(&FKeyPose::Elevation), Curve(&FKeyPose::Yaw), Curve(&FKeyPose::Edge), Curve(&FKeyPose::Torso)};
 	}
 
 	template<class T>
@@ -281,11 +252,6 @@ void UFellSword::ResetView()
 	LastImpact = ECut::None;
 	CounterWindow = 0;
 	bFromInspection = false;
-	bPalmsSeated = false;
-	ContactPause = 0.;
-	ShiftTime = -1.;
-	ShiftDelay = 9.;
-	bFollowKeys = false;
 	if (Glove) { Glove->SetVisibility(false); }
 	bSnap = true;
 	bGuard = false;
@@ -333,16 +299,7 @@ void UFellSword::SlideSound(double PreviousDraw)
 void UFellSword::StartCut(ECut Next)
 {
 	bLinked = Cut != ECut::None;
-	// A return cut is keyed to carry on where the last one links. A late press misses that pose.
-	const bool bReturn = Next == ECut::Backhand || Next == ECut::Descending || Next == ECut::Rising;
-	bSeamless = bLinked && bReturn && Elapsed <= Strokes[int32(Cut)].Link + .02;
 	LastCut = Cut;
-	LastElapsed = Elapsed;
-	CutEntry = bSnap ? Forehand[0].Pose() : Grip.GetRelativeTransform(PreviousFrame);
-	EntryTurn = Twist;
-	EntryGrip = CutGrip;
-	bFollowKeys &= bLinked;
-	ShiftTime = -1.;
 	CutContact = {};
 	Cut = Next;
 	Queued = ECut::None;
@@ -574,7 +531,7 @@ void UFellSword::ReviewTreeContact()
 }
 #endif
 
-void UFellSword::Impact(const FHitResult& Hit, const FVector& Velocity, const FTransform& Contact, bool bCutting)
+void UFellSword::Impact(const FHitResult& Hit, const FVector& Velocity, const FTransform& Contact)
 {
 	const double Speed = Velocity.Size() * .01;
 	const double Energy = .5 * Mass * Speed * Speed;
@@ -599,7 +556,7 @@ void UFellSword::Impact(const FHitResult& Hit, const FVector& Velocity, const FT
 		Kick = .26;
 		return;
 	}
-	if ((bCutting || Victim) && Hit.GetActor() && (Speed > 1.5 || (Victim && PointLeading())))
+	if (Hit.GetActor() && Speed > 1.5)
 	{
 		UGameplayStatics::ApplyPointDamage(Hit.GetActor(), FMath::Clamp(Energy * .14, 1., 120.),
 			Direction, Hit, Walker->GetController(), Walker, UDamageType::StaticClass());
@@ -607,25 +564,20 @@ void UFellSword::Impact(const FHitResult& Hit, const FVector& Velocity, const FT
 	}
 	if (Victim && Hit.Item != int32(EWightSurface::Guard))
 	{
-		// Catch the edge at the crossing. Only the weapon clock pauses.
-		// Keep the queued input and most of the angular momentum on release.
-		Grip = Contact;
+		// Carry the stroke through flesh without stopping the weapon clock.
 		const double Load = 1. - FMath::Exp(-Energy / 134.);
-		ContactPause = (.009 + (bFlesh ? .011 : .020) * Load) * (Heavy() ? 1.23 : 1.);
-		Travel *= bFlesh ? .91 : .81;
-		Spin *= bFlesh ? .89 : .76;
 		CutContact.Victim = Victim;
 		CutContact.bBleeding = bFlesh;
 		CutContact.Bone = Hit.BoneName;
 		CutContact.LocalPoint = Victim->BoneLocal(Hit.BoneName, Hit.ImpactPoint);
 		CutContact.Direction = Direction;
-		Kick = .17 + (bFlesh ? .48 : .67) * Load;
+		Kick = .26 + .71 * Load;
 		if (Walker->bPadInput) { Walker->Pulse(.12f + .24f*float(Load), bFlesh ? .14f : .32f, .063f); }
 		return;
 	}
 	Grip = Contact;
 	Bind = {};
-	Bind.Wood = bTree && bCutting && Speed > 2. && !Walker->GetCharacterMovement()->IsFalling();
+	Bind.Wood = bTree && Speed > 2. && !Walker->GetCharacterMovement()->IsFalling();
 	Bind.Entry = Contact;
 	Bind.BodyYaw = Walker->GetControlRotation().Yaw;
 	Bind.Point = Hit.ImpactPoint;
@@ -634,11 +586,11 @@ void UFellSword::Impact(const FHitResult& Hit, const FVector& Velocity, const FT
 	Bind.Strike = (Direction - Bind.Normal * .42).GetSafeNormal();
 	Bind.Strength = 1. - FMath::Exp(-Energy / 134.);
 	Bind.Depth = .82 + Bind.Strength * (Bind.Wood ? 4.35 : 2.38);
-	if (!Victim && bCutting) { MarkSurface(Hit, Direction, Energy, bWood); }
+	if (!Victim) { MarkSurface(Hit, Direction, Energy, bWood); }
 	Bind.Victim = Victim;
 	Bind.Duration = Victim ? .269 + (Heavy() ? .035 : 0.) : .326 + (Heavy() ? .08 : 0.);
 	Recoil = Bind.Duration;
-	Kick = .54 + Bind.Strength * .91;
+	Kick = .86 + Bind.Strength * 1.24;
 	Travel = Spin = FVector::ZeroVector;
 	LastImpact = Cut;
 	Cut = ECut::None;
@@ -884,15 +836,9 @@ void UFellSword::SeparateFrom(const AFellWight& Enemy)
 void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt, bool bStrike)
 {
 	constexpr double Start = GuardZ + .5;
-	// A short-edge counter clears the near line before the point drives forward.
-	const bool Thrust = bStrike && PointLeading();
-	const FVector Middle(0,0,GuardZ+69.);
-	const FVector SweepDelta = Next.TransformPosition(Middle) - Old.TransformPosition(Middle);
-	const double Side = !bStrike || Thrust ? 0. : (SweepDelta.Dot(Next.GetUnitAxis(EAxis::Y)) > 0. ? 1. : -1.);
-	const auto Edge = [Side](double Z) { return FVector(0, Side * EdgeWidth(Z), Z); };
-	const FVector A = Old.TransformPosition(Edge(Start));
+	const FVector A = Old.TransformPosition(FVector(0,0,Start));
 	const FVector B = Old.TransformPosition(FVector(0,0,TipZ));
-	const FVector C = Next.TransformPosition(Edge(Start));
+	const FVector C = Next.TransformPosition(FVector(0,0,Start));
 	const FVector D = Next.TransformPosition(FVector(0,0,TipZ));
 	FHitResult Best;
 	AFellWight* Enemy = Walker->Opponent;
@@ -900,31 +846,11 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 		FVector::DistSquared2D(A, Enemy->GetActorLocation()) < FMath::Square(219.));
 	if (NearEnemy && (Cut == ECut::None || (bStrike && CutContact.Victim.Get() != Enemy)))
 	{
-		if (!bStrike)
+		// A cut can start inside a closing opponent's reach. A stationary
+		// overlap instead belongs to the post-animation separation pass.
+		if (Enemy->SweepBlade(A,B,C,D,Best,bStrike) && !bStrike && Best.Time <= 0.f)
 		{
-			if (Enemy->SweepBlade(A,B,C,D,Best,false) && Best.Time <= 0.f) { Best = FHitResult(); }
-		}
-		else if (Thrust)
-		{
-			// Only the last two centimetres may pierce, and only on the advance.
-			const FVector Point(0,0,TipZ-2.);
-			const FVector Drive = D-B;
-			if (Drive.Dot(Next.GetUnitAxis(EAxis::Z)) > .72 * Drive.Size())
-			{
-				Enemy->SweepBlade(Old.TransformPosition(Point),B,Next.TransformPosition(Point),D,Best,true);
-			}
-		}
-		else
-		{
-			// Split at the change of taper. Test both pieces in the same time interval.
-			const FVector Shoulder = Edge(GuardZ+90.);
-			const FVector P = Old.TransformPosition(Shoulder), Q = Next.TransformPosition(Shoulder);
-			FHitResult Point;
-			Enemy->SweepBlade(A,P,C,Q,Best,true);
-			if (Enemy->SweepBlade(P,B,Q,D,Point,true) && (!Best.bBlockingHit || Point.Time < Best.Time))
-			{
-				Best = Point;
-			}
+			Best = FHitResult();
 		}
 	}
 
@@ -960,16 +886,11 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 			Best.Time = 1.f;
 		}
 	}
-	else
-	{
-		const FVector Shoulder = Next.TransformPosition(Edge(GuardZ+90.));
-		Trace(C, Shoulder, true);
-		Trace(Shoulder, D, true);
-	}
+	else { Trace(C, D, true); }
 	for (int32 I = 0; I <= Samples; ++I)
 	{
-		const FVector Local = Edge(FMath::Lerp(Start,TipZ,double(I)/Samples));
-		Trace(Old.TransformPosition(Local), Next.TransformPosition(Local), false);
+		const double T = double(I)/Samples;
+		Trace(FMath::Lerp(A,B,T), FMath::Lerp(C,D,T), false);
 	}
 	if (bStrike && !bShedLeaves && Branch.bBlockingHit && (!Best.bBlockingHit || Branch.Time <= Best.Time))
 	{
@@ -979,7 +900,7 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 		{
 			const UStaticMesh* Mesh = CastChecked<UStaticMeshComponent>(Branch.GetComponent())->GetStaticMesh();
 			const double Reach = FMath::Clamp(Old.InverseTransformPosition(Branch.ImpactPoint).Z, Start, TipZ);
-			const FVector Local = Edge(Reach);
+			const FVector Local(0,0,Reach);
 			Leaves->StrikeBranch(*Mesh, Branch.ImpactPoint, (Next.TransformPosition(Local) - Old.TransformPosition(Local))/Dt);
 		}
 	}
@@ -988,17 +909,10 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 	FTransform Contact;
 	Contact.Blend(Old,Next,Best.Time);
 	const double Z = FMath::Clamp(Contact.InverseTransformPosition(Best.ImpactPoint).Z, Start, TipZ);
-	const FVector Local = Edge(Z);
+	const FVector Local(0,0,Z);
 	const FVector Velocity = (Next.TransformPosition(Local) - Old.TransformPosition(Local))/Dt;
 	const double Speed = Velocity.Size() * .01;
-	const FVector Across = Contact.InverseTransformVectorNoScale(Velocity);
-	const bool Flat = !Thrust && FMath::Abs(Across.X) > .58 * FMath::Abs(Across.Y);
-	if (Flat && Enemy && Best.GetActor() == Enemy && Best.Item != int32(EWightSurface::Guard))
-	{
-		if (!Enemy->IsDead()) { Resist(Best, 1.25); }
-		return;
-	}
-	if (Enemy && Best.GetActor() == Enemy && Speed <= (Thrust ? .65 : 1.5))
+	if (Enemy && Best.GetActor() == Enemy && Speed <= 1.5)
 	{
 		if (Enemy->IsDead()) { return; }
 		// A brush can leave a single scratch without stopping the cut.
@@ -1014,39 +928,12 @@ void UFellSword::Sweep(const FTransform& Old, const FTransform& Next, double Dt,
 	// Correct only the chord error from interpolating the rotating edge.
 	const FVector Error = Best.ImpactPoint - Contact.TransformPosition(Local);
 	Contact.AddToTranslation(Error.GetClampedToMaxSize(.55));
-	const bool Cutting = Thrust ? Z >= TipZ-2. && Across.Z > .72 * Velocity.Size() : !Flat;
-	Impact(Best, Velocity, Contact, Cutting);
+	Impact(Best, Velocity, Contact);
 }
 
-void UFellSword::UpdateGripShift(double Dt, double Gait, bool bInterrupted)
-{
-	if (bInterrupted || !bDrawn || Draw < 1. || Guard > 0. || Cut != ECut::None ||
-		Recoil > 0. || Wall > .05 || Gait > 1.05 || Fire->Blend() > 0. || Walker->GetCharacterMovement()->IsFalling())
-	{
-		ShiftTime = -1.;
-		ShiftDelay = FMath::Max(ShiftDelay, 4.);
-		return;
-	}
-	if (ShiftTime >= 0.)
-	{
-		ShiftTime += Dt;
-		if (ShiftTime > (bUpperShift ? .78 : .93)) { ShiftTime = -1.; }
-	}
-	else if ((ShiftDelay -= Dt) <= 0.)
-	{
-		bUpperShift = !bUpperShift;
-		ShiftTime = 0.;
-		ShiftDelay = FMath::FRandRange(10.f, 19.f);
-	}
-}
-
-void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Carry, const FQuat& BodyTurn,
-	double Phase, double Gait)
+void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Carry, double Phase, double Gait)
 {
 	Time += Dt;
-#if !UE_BUILD_SHIPPING
-	EdgeErrorDegrees = -1.;
-#endif
 	const double PreviousDraw = Draw;
 	const double DrawPace = bDrawn ? 1. : -FFellScabbard::StowPace(Draw);
 	Draw = FMath::Clamp(Draw + DrawPace * Dt / FFellScabbard::Duration, 0., 1.);
@@ -1055,19 +942,12 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	Guard = FMath::Clamp(Guard + (bGuard ? Dt : -Dt) / .22, 0., 1.);
 	Kick *= FMath::Exp(-10 * Dt);
 	CounterWindow = FMath::Max(0., CounterWindow - Dt);
-	if (ContactPause > 0.)
-	{
-		ContactPause = FMath::Max(0., ContactPause - Dt);
-		Grip.AddToTranslation(Carry);
-		return;
-	}
 	if (Recoil > 0.)
 	{
 		if (IsLodged() || Recoil > .146)
 		{
 			if (Bind.Victim.IsValid()) { Bind.Entry.AddToTranslation(Carry); }
 			UpdateContact(Dt);
-			bFollowKeys = false;
 			return;
 		}
 		Recoil = FMath::Max(0., Recoil - Dt);
@@ -1079,36 +959,16 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	}
 	bool bDanger = false;
 	double RestWeight = 1. - FMath::SmoothStep(0., 1., Guard);
-	const double Run = Cut == ECut::None ? FFellHarness::RunBlend(Gait) : 0.;
-	const FKeyPose& Rest = bFromInspection ? InspectionEnd : Forehand[0];
-	double Turn = Rest.Torso;
-	FTransform Local = Rest.Pose();
-	double Entry = 0.;
-	const double Omega = Heavy() ? 27.0 : (Cut == ECut::None ? 23. : 35.);
-	FFellCutGrip Hands = Forehand[0].Hands;
+	double Turn = Forehand[0].Torso;
+	FTransform Local = Forehand[0].Pose();
 	if (Cut != ECut::None)
 	{
 		const FStroke& Stroke = Strokes[int32(Cut)];
-		Elapsed += Dt * (bLinked ? LinkedPace(Elapsed / Stroke.Start, Heavy()) : 1.);
-		const FKeyPose Key = Sample(Stroke.Keys, Elapsed);
-		Local = Key.Pose();
-		Turn = Key.Torso;
-		Hands = Key.Hands;
-		Entry = 1. - FMath::SmoothStep(0., FMath::Min(bLinked ? .26 : .15, .65 * Stroke.Start), Elapsed);
-		if (bLinked)
-		{
-			if (!bSeamless)
-			{
-				// Let the last cut play on beneath the new one. The blade keeps
-				// moving through a late press or a switch from light to heavy.
-				LastElapsed += Dt;
-				const FKeyPose Tail = Sample(Strokes[int32(LastCut)].Keys, LastElapsed);
-				Local.BlendWith(Tail.Pose(), Entry);
-				Turn = FMath::Lerp(Turn, Tail.Torso, Entry);
-				Hands.BlendWith(Tail.Hands, Entry);
-			}
-			Entry = 0.;
-		}
+		// Keep the authored arc and its damage speed. Only compress the
+		// turnaround while the hands are already up on the previous cut.
+		const double Rate = bLinked && Elapsed < Stroke.Start ? (Heavy() ? 1.43 : 1.72) : 1.;
+		Elapsed += Dt * Rate;
+		Local = Sample(Stroke, Elapsed, Turn);
 		RestWeight = bLinked ? 0. : 1. - FMath::SmoothStep(0., Stroke.Start, Elapsed);
 		if (Queued == ECut::None) { RestWeight += FMath::SmoothStep(Stroke.End, Stroke.Keys.Last().Frame * .01, Elapsed); }
 		bDanger = Elapsed >= Stroke.Start && Elapsed <= Stroke.End;
@@ -1126,78 +986,41 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	}
 	else
 	{
-		if (ShiftTime >= 0.)
-		{
-			const FKeyPose Shift = bUpperShift ? Sample(ShiftGrip, ShiftTime) : Sample(SettleGrip, ShiftTime);
-			Local = Shift.Pose();
-			Turn = Shift.Torso;
-			Hands = Shift.Hands;
-		}
+		const double Run = FMath::Clamp((Gait - 1) / .85, 0., 1.);
+		const double Cover = FMath::SmoothStep(0.,1.,Guard);
 		Local.BlendWith(RunningPose.Pose(), Run);
 		Turn = FMath::Lerp(Turn, RunningPose.Torso, Run);
-		if (Guard > 0.)
-		{
-			const FKeyPose Cover = Sample(RaiseGuard, bGuard ? .22*Guard : .87 - .22*Guard);
-			const double Weight = FMath::SmoothStep(0., .45, Guard);
-			Local.BlendWith(Cover.Pose(), Weight);
-			Turn = FMath::Lerp(Turn, Cover.Torso, Weight);
-			Hands.BlendWith(Cover.Hands, Weight);
-		}
+		Local.BlendWith(DiagonalGuard.Pose(), Cover);
+		Turn = FMath::Lerp(Turn, DiagonalGuard.Torso, Cover);
 	}
 
 	const double Pitch = Frame.Rotator().Pitch;
-	const double Down = FMath::SmoothStep(22., 54., -Pitch);
-	const double Walk = FMath::Min(1., Gait) * (1. - Run) * RestWeight;
-	FVector Motion = Run * RestWeight * FVector(1.65 * FMath::Cos(Phase - .2), -1.4 * FMath::Sin(Phase),
-		1.1 * FMath::Sin(Phase * 2. - .35));
-	if (Run > 0.)
-	{
-		// The point is slow to follow the hands as they bounce with the stride.
-		const FRotator Trail(-1.8 * FMath::Cos(Phase * 2. - .6), 1.5 * FMath::Cos(Phase - .25), 0.);
-		Local.SetRotation((Trail * (Run * RestWeight)).Quaternion() * Local.GetRotation());
-	}
-	if (Walk > 0.)
-	{
-		const double Cycle = Phase / (2. * UE_DOUBLE_PI);
-		const FKeyPose Step = Sample(WalkingGrip, Cycle - FMath::FloorToDouble(Cycle));
-		const FTransform Offset = Step.Pose();
-		const FTransform Neutral = Forehand[0].Pose();
-		Motion += Walk * (Offset.GetLocation() - Neutral.GetLocation());
-		const FQuat Tilt = FQuat::Slerp(FQuat::Identity, Offset.GetRotation()*Neutral.GetRotation().Inverse(), Walk);
-		Local.SetRotation(Tilt * Local.GetRotation());
-		Turn += Walk * (Step.Torso - Forehand[0].Torso);
-		Hands.Add(Forehand[0].Hands, Step.Hands, Walk);
-	}
+	const double Down = FMath::SmoothStep(26., 78., -Pitch);
+	const double Sway = Gait * FMath::Sin(Phase);
+	const FVector Motion(.48 * Sway, -1.28 * Sway, .91 * Gait * FMath::Cos(Phase*2 - .53));
 	Local.AddToTranslation(Motion + FVector(0, 4. * Down * Draw, Down * 1.5) * (1. - RestWeight));
 	const FQuat Facing = FRotator(0, Frame.Rotator().Yaw, 0).Quaternion();
-	// Hold the resting blade relative to the chest. Looking up must not
-	// swing the point back over the eyes. Low carry takes over below.
-	const double Free = Fire->Blend();
-	const double AtRest = bFromInspection ? 0. : RestWeight * FMath::SmoothStep(.82, .98, Draw) * (1. - Free);
-	const double ArmPitch = FMath::Max(Pitch, FMath::Lerp(-48., -20., RestWeight))
-		* (1. - .78 * Run * RestWeight) * (1. - AtRest);
+	// The shoulders do not follow the head all the way down when looking at the boots.
+	const double ArmPitch = FMath::Clamp(Pitch,-48.,52.);
 	const double EdgePitch = FMath::Clamp(Pitch - ArmPitch,-32.,20.) * (1.-RestWeight);
 	const FQuat ArmFrame = Facing * FRotator(ArmPitch, 0, 0).Quaternion();
 	FTransform Goal(ArmFrame * FRotator(EdgePitch,0,0).Quaternion() * Local.GetRotation(), Frame.GetLocation() + ArmFrame.RotateVector(Local.GetLocation()));
 	// Reach the low grip before both hands close. Keep it in front of the
 	// breastplate even during a draw with the head fully tilted down.
 	const double CarryWeight = RestWeight * FMath::SmoothStep(0., .5, Draw);
-	const double Relax = FMath::SmoothStep(16., 52., -Pitch) * CarryWeight;
+	const double Relax = FMath::SmoothStep(24., 60., -Pitch) * CarryWeight;
 	// Lean past the two-handed grip with the head, independently of the
 	// shoulders. Smooth quick changes of pitch and stay inside the capsule.
 	const double Drawing = FMath::SmoothStep(.14,.30,Draw) * (1.-FMath::SmoothStep(.79,.95,Draw));
-	const double HeadDown = -Walker->GetControlRotation().GetNormalized().Pitch;
-	const FVector LowLook = FMath::Lerp(FVector(16., -7., -2.), FVector(24., -6., -6.), FMath::SmoothStep(71.,88.,HeadDown));
+	const FVector LowLook = FMath::Lerp(FVector(16., -7., -2.), FVector(24., -6., -6.), FMath::SmoothStep(71.,88.,-Pitch));
 	const FVector Lean = FMath::Lerp(LowLook * FMath::SmoothStep(.25,.95,Draw),
-		FVector(11.,-9.,1.), Drawing) * FMath::SmoothStep(36.,72.,HeadDown);
-	const FVector HandLean = FMath::Lerp(Lean, FVector(22.,-5.,-4.) * FMath::SmoothStep(39.,80.,HeadDown), Fire->Blend());
+		FVector(11.,-9.,1.), Drawing) * FMath::SmoothStep(36.,72.,-Pitch);
+	const FVector HandLean = FMath::Lerp(Lean, FVector(22.,-5.,-4.) * FMath::SmoothStep(39.,80.,-Pitch), Fire->Blend());
 	LookPastGrip = bSnap ? HandLean : FMath::Lerp(LookPastGrip, HandLean, 1. - FMath::Exp(-17. * Dt));
 	FTransform Low = LowCarry.Pose();
-	Low.BlendWith(RunningLow.Pose(), Run);
 	Low.AddToTranslation(Motion);
 	Goal.BlendWith(Low * FTransform(Facing, Frame.GetLocation()), Relax);
-	Turn = FMath::Lerp(Turn, FMath::Lerp(LowCarry.Torso, RunningLow.Torso, Run), Relax);
-	double Crowded = 0.;
+	Turn = FMath::Lerp(Turn, LowCarry.Torso, Relax);
 	if (Draw > .55 && Wall > .001)
 	{
 		double Gather = 1.;
@@ -1210,44 +1033,15 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 			if (Queued == ECut::None) { Gather += FMath::SmoothStep(Stroke.End, Stroke.Keys.Last().Frame * .01, Elapsed); }
 		}
 		const FTransform Close = CloseGuard.Pose() * FTransform(Facing, Frame.GetLocation());
-		Crowded = Gather * Wall * (1. - Guard) * (1. - Down);
-		Goal.BlendWith(Close, Crowded);
+		Goal.BlendWith(Close, Gather * Wall * (1. - Guard) * (1. - Down));
 	}
 	// Both fists follow the same simulated hilt. Suppress drift on cuts and near walls.
 	const double Loose = (Cut == ECut::None ? 1.-.42*Guard : RestWeight)*(1.-Wall)*(1.-.23*Gait);
-	const FTransform Breath = FellHandMotion::Sway(Time,.36*Loose);
+	const FTransform Breath = FellHandMotion::Sway(Time,.86*Loose);
 	Goal.AddToTranslation(Facing.RotateVector(Breath.GetLocation()));
 	Goal.SetRotation(Facing * Breath.GetRotation() * Facing.Inverse() * Goal.GetRotation());
-	if (Entry > 0.)
-	{
-		// Enter from the actual last pose, including mixed links and a late block.
-		Goal.BlendWith(CutEntry * Frame, Entry);
-		Turn = FMath::Lerp(Turn, EntryTurn, Entry);
-	}
-	// Both palms are keyed on the hilt in the two-handed stances. Hand the arms
-	// back to the fitted pose wherever no action was authored for them.
-	Hands.Keyed = bFromInspection ? 0. :
-		(1.-Relax) * (1.-.65*Crowded) * (1.-Free) * FMath::SmoothStep(.82,.98,Draw);
-	ReadyWeight = RestWeight * Hands.Keyed;
-	Hands.UpperHold = FMath::Max(Hands.UpperHold, FMath::Max3(.86*Run, Free, 1.-FMath::SmoothStep(.74,1.,Draw)));
-	Hands.LowerHold = FMath::Max(Hands.LowerHold, .82*Run);
-	const double Support = CutGrip.LowerSlide;
-	if (Cut != ECut::None)
-	{
-		CutGrip = Hands;
-		CutGrip.BlendWith(EntryGrip, Entry);
-	}
-	else { CutGrip.BlendWith(Hands, bSnap ? 1. : 1. - FMath::Exp(-22. * Dt)); }
-	if (!bSnap)
-	{
-		// A mixed link may skip the return of the supporting palm. Keep
-		// the same maximum speed along the leather at any substep rate.
-		CutGrip.LowerSlide = Support + FMath::Clamp(CutGrip.LowerSlide-Support, -7.*Dt, 7.*Dt);
-	}
-	if (!bFromInspection)
-	{
-		FFellHarness::LimitGrip(Goal, FTransform(Facing,Frame.GetLocation()), Turn, Down, &CutGrip);
-	}
+	FFellHarness::LimitGrip(Goal, FTransform(Facing,Frame.GetLocation()), Turn, Down);
+	const double Free = Fire->Blend();
 	if (Draw >= .999 && Free > 0.)
 	{
 		// The fingers open around a still hilt before the sword swings aside. On the
@@ -1271,93 +1065,38 @@ void UFellSword::Simulate(double Dt, const FTransform& Frame, const FVector& Car
 	{
 		Grip = Goal;
 		Travel = Spin = FVector::ZeroVector;
-		bSnap = bFollowKeys = false;
+		bSnap = false;
 		return;
 	}
-
-	// Speed of the keys themselves, without the stride or the turning view. With it
-	// the blade passes through the authored poses instead of trailing behind them.
-	const FTransform Posed = Goal.GetRelativeTransform(FTransform(ArmFrame, Frame.GetLocation()));
-	FVector Flow = FVector::ZeroVector, Whirl = FVector::ZeroVector;
-	if (Cut != ECut::None && bFollowKeys)
-	{
-		FQuat Step = Posed.GetRotation() * LastGoal.GetRotation().Inverse();
-		Step.EnforceShortestArcWith(FQuat::Identity);
-		Flow = ArmFrame.RotateVector((Posed.GetLocation() - LastGoal.GetLocation()) / Dt).GetClampedToMaxSize(900.);
-		Whirl = ArmFrame.RotateVector(Step.ToRotationVector() / Dt).GetClampedToMaxSize(60.);
-	}
-	LastGoal = Posed;
-	bFollowKeys = true;
 
 	// Drive the hands with a limited force and the blade with a separate torque.
 	// Angular velocity survives key changes, including the turn into a return cut.
 	const FTransform Before = Grip;
-	// Carry the shoulder pivot through a fast turn instead of taking the
-	// straight chord through the eyes. The sweep still begins at Before.
-	const FVector Pivot = Frame.GetLocation();
-	Grip.SetLocation(Pivot + BodyTurn.RotateVector(Grip.GetLocation() + Carry - Pivot));
-	Grip.SetRotation(BodyTurn * Grip.GetRotation());
-	Travel = BodyTurn.RotateVector(Travel);
-	Spin = BodyTurn.RotateVector(Spin);
+	// Work in the moving shoulder frame so sprint speed cannot pull the grip
+	// behind the eyes. The contact sweep still covers the full world motion.
+	Grip.AddToTranslation(Carry);
+	const double Omega = Heavy() ? 27.0 : (Cut == ECut::None ? 23. : 35.);
 	const FVector Delta = Goal.GetLocation() - Grip.GetLocation();
-	const FVector Accel = Delta * (Omega * Omega) - (Travel - Flow) * (1.84 * Omega);
+	const FVector Accel = Delta * (Omega * Omega) - Travel * (1.84 * Omega);
 	Travel += Accel.GetClampedToMaxSize(16500. / Mass) * Dt;
-
-	// A blade is a thin rod. Its inertia resists the swing of the point and hardly any
-	// of it the roll, so the wrists can turn the edge sooner than the arms move the steel.
-	const FVector Rod = Grip.GetUnitAxis(EAxis::Z);
-	const FVector GoalRod = Goal.GetUnitAxis(EAxis::Z);
-	double Twirl = Spin.Dot(Rod);
-	FVector Swing = Spin - Rod * Twirl;
-	const double TwirlAhead = Whirl.Dot(GoalRod);
-	const FVector SwingAhead = Whirl - GoalRod * TwirlAhead;
 	FQuat Error = Goal.GetRotation() * Grip.GetRotation().Inverse();
 	Error.EnforceShortestArcWith(FQuat::Identity);
-	FQuat SwingError, RollError;
-	Error.ToSwingTwist(Rod, SwingError, RollError);
-	SwingError.EnforceShortestArcWith(FQuat::Identity);
-	const FVector Torque = (SwingError.ToRotationVector() * (Omega * Omega) - (Swing - SwingAhead) * (1.72 * Omega)) * SwordInertia;
-	Swing += Torque.GetClampedToMaxSize(Heavy() ? 69. : 84.) * (Dt / SwordInertia);
-	const double Wrists = 2.2 * Omega;
-	const double RollPull = Error.GetTwistAngle(Rod) * Wrists * Wrists - (Twirl - TwirlAhead) * (1.9 * Wrists);
-	Twirl += FMath::Clamp(RollPull, -1500., 1500.) * Dt;
+	const FVector Torque = (Error.ToRotationVector() * (Omega * Omega) - Spin * (1.72 * Omega)) * SwordInertia;
+	Spin += Torque.GetClampedToMaxSize(Heavy() ? 69. : 84.) * (Dt / SwordInertia);
 	Grip.AddToTranslation(Travel * Dt);
-	Grip.SetRotation((FQuat::MakeFromRotationVector((Swing + Rod * Twirl) * Dt) * Grip.GetRotation()).GetNormalized());
-	const FVector Turned = Grip.GetUnitAxis(EAxis::Z);
-	Spin = FVector::VectorPlaneProject(Swing, Turned) + Turned * Twirl;
-	// Protect the near plane during a reversal or a steep look past the pommel.
-	const FVector Eye = Pivot + Facing.RotateVector(LookPastGrip);
-	const FVector Shaft = Grip.GetUnitAxis(EAxis::Z);
-	const double Along = FMath::Clamp((Eye-Grip.GetLocation()).Dot(Shaft), -18., TipZ);
-	const FVector Gap = Grip.GetLocation() + Shaft*Along - Eye;
-	if (Gap.SizeSquared() < FMath::Square(12.))
-	{
-		const FVector Out = Gap.GetSafeNormal(UE_SMALL_NUMBER, Facing.GetAxisX());
-		Grip.AddToTranslation(Out * (12. - Gap.Size()));
-		Travel -= Out * FMath::Min(0., Travel.Dot(Out));
-	}
-	if (bDanger && !PointLeading())
-	{
-		// Keep the nearest of the two edges in the actual plane of travel.
-		// Correct roll only, without changing the point's path or flipping the wrists.
-		const FVector Mid(0,0,GuardZ+69.);
-		const FVector DeltaEdge = Grip.TransformPosition(Mid) - Before.TransformPosition(Mid);
-		const FVector V = Grip.InverseTransformVectorNoScale(DeltaEdge);
-		if (V.SizeSquared2D() > FMath::Square(180. * Dt))
-		{
-			const double Sign = V.Y < 0. ? -1. : 1.;
-			const double Roll = FMath::Atan2(-V.X * Sign, FMath::Abs(V.Y));
-			// Guide the edge hardest during the accelerating part. On reversal the
-			// nearest edge changes sides, so never snap the flats through 180 degrees.
-			const double Speed = V.Size2D() / Dt;
-			const double Limit = FMath::Lerp(4., 9., FMath::SmoothStep(240., 760., Speed)) * Dt;
-			const double Correction = FMath::Clamp(Roll, -Limit, Limit);
-			Grip.SetRotation(Grip.GetRotation() * FQuat(FVector::UpVector, Correction));
+	Grip.SetRotation((FQuat::MakeFromRotationVector(Spin * Dt) * Grip.GetRotation()).GetNormalized());
 #if !UE_BUILD_SHIPPING
-			EdgeErrorDegrees = FMath::RadiansToDegrees(FMath::Abs(Roll - Correction));
-#endif
+	// Measure the original edge path without steering it during a stroke.
+	if (bDanger && Cut != ECut::Riposte)
+	{
+		const FVector Mid(0,0,GuardZ+69.);
+		const FVector TravelLocal = Grip.InverseTransformVectorNoScale(Grip.TransformPosition(Mid) - Before.TransformPosition(Mid));
+		if (TravelLocal.SizeSquared2D() > FMath::Square(180. * Dt))
+		{
+			EdgeErrorDegrees = FMath::RadiansToDegrees(FMath::Atan2(FMath::Abs(TravelLocal.X),FMath::Abs(TravelLocal.Y)));
 		}
 	}
+#endif
 	const FTransform Proposed = Grip;
 	Sweep(Before, Proposed, Dt, bDanger);
 	if (Cut != ECut::None)
@@ -1423,7 +1162,7 @@ void UFellSword::FinishPose(AFellWight& Target, double Seconds, const FTransform
 			((Finish.Slide + TravelOnMask) * FMath::Exp(-(10.+29.*Clamp)*Dt)).GetClampedToMaxSize(1.6);
 		Finish.Cheek = Cheek;
 	}
-	const FKeyPose Key = Sample(ExecutionStroke, Seconds);
+	const FKeyPose Key = ExecutionKey(Seconds);
 	FTransform Pose = Key.Pose();
 	Twist = Key.Torso;
 
@@ -1570,8 +1309,7 @@ void UFellSword::Advance(float Dt, const FSwordInput& Input, const FVector& Eye,
 		// Let the weapon settle from the last recovery key, retaining its world pose.
 		ResetView();
 		bSnap = false;
-		CutGrip.Keyed = 0.;
-		PreviousFrame = FTransform(SwordFrame(Walker->GetControlRotation().GetNormalized()), Eye);
+		PreviousFrame = FTransform(Walker->GetControlRotation().GetNormalized(), Eye);
 	}
 	GuardStartWeight = bSnap || FVector::DistSquared(Eye, PreviousFrame.GetLocation()) > FMath::Square(85.) ? -1. : Guard;
 	GuardStartGrip = Grip;
@@ -1583,11 +1321,8 @@ void UFellSword::Advance(float Dt, const FSwordInput& Input, const FVector& Eye,
 		CounterWindow = 0.;
 	}
 	else { Read(Input); }
-	const FRotator Look = Walker->bPushingGate ? FRotator::ZeroRotator : SwordFrame(Walker->GetControlRotation().GetNormalized());
+	const FRotator Look = Walker->bPushingGate ? FRotator::ZeroRotator : Walker->GetControlRotation().GetNormalized();
 	const FTransform Frame(Look, Eye);
-	const bool Turning = !bSnap && Frame.GetRotation().AngularDistance(PreviousFrame.GetRotation()) > 1.2 * Dt;
-	UpdateGripShift(Dt, Gait, Turning || Input.Light || Input.Heavy || Input.Block || Input.Draw ||
-		Input.MagicPressed || Input.MagicHeld || FMath::Abs(Look.Pitch) > 30.);
 	const double Brace = Bind.Wood ? FMath::SmoothStep(0., .15, Recoil) : 0.;
 	const double BodyYaw = Look.Yaw + Brace * FMath::FindDeltaAngleDegrees(Look.Yaw, Bind.BodyYaw);
 	const FTransform Base(FRotator(0,BodyYaw,0), Walker->GetActorLocation() - FVector(0,0,90));
@@ -1615,14 +1350,11 @@ void UFellSword::Advance(float Dt, const FSwordInput& Input, const FVector& Eye,
 	}
 
 	const FVector Carry = (Eye - PreviousFrame.GetLocation()) * (.93 / Count);
-	const double Yaw = FMath::FindDeltaAngleDegrees(PreviousFrame.Rotator().Yaw, Look.Yaw);
-	const double Lag = FMath::Clamp(.18 * Yaw, -50. * Delta, 50. * Delta);
-	const FQuat BodyTurn(FVector::UpVector, FMath::DegreesToRadians((Yaw-Lag) / Count));
 	for (int32 I = 1; I <= Count; ++I)
 	{
 		FTransform Substep;
 		Substep.Blend(PreviousFrame, Frame, double(I) / Count);
-		Simulate(Delta / Count, Substep, Carry, BodyTurn, Step * UE_DOUBLE_PI, Gait);
+		Simulate(Delta / Count, Substep, Carry, Step * UE_DOUBLE_PI, Gait);
 	}
 	PreviousFrame = Frame;
 	FTransform BodyBase = Base;
@@ -1643,7 +1375,7 @@ void UFellSword::TightenGrip(double Dt)
 	const double Away = FMath::SmoothStep(0., .2, CastingBlend());
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		const double Keyed = Side ? CutGrip.LowerHold * (1. - Away) : CutGrip.UpperHold;
+		const double Keyed = Side ? 1. - Away : 1.;
 		// Both fists clench on a blow and round a regained hilt, then ease off.
 		Squeeze[Side] *= FMath::Exp(-2.6 * Dt);
 		const double Hold = Executing() ? .95 : FMath::Max(Keyed, Squeeze[Side] * (1. - (Side ? Away : 0.)));
@@ -1683,28 +1415,9 @@ void UFellSword::PlaceHands(float Dt, const FTransform& Base, double Step, doubl
 	if (Glove) { Glove->SetVisibility(bCasting || (bVisible && bReaching)); }
 	Blade->SetWorldTransform(FTransform(FVector(0,0,GuardZ)) * Grip);
 	Blood.Advance(Blade->GetComponentTransform(), FMath::Min(double(Dt), .1), Finish.Penetration);
-	const double Combat = bFromInspection ? 0. : FMath::SmoothStep(.82, .98, Draw) * (1. - CastingBlend());
-	const FFellCutGrip* Hands = Executing() ? nullptr : &CutGrip;
 	TightenGrip(Dt);
-	FTransform UpperHand = FFellHarness::GrippingHand(Grip, Base, false, Combat, Hands);
-	FTransform LowerHand = FFellHarness::GrippingHand(Grip, Base, true, Combat, Hands);
-	if (bVisible && bSupport && !Executing())
-	{
-		const double StepLimit = FMath::Lerp(6., 20., CutGrip.Keyed) * Dt;
-		// Limit pronation in hilt space. The sockets themselves follow the
-		// steel immediately, even when the camera turns between substeps.
-		for (int32 Side = 0; Side < 2; ++Side)
-		{
-			FTransform& Hand = Side ? LowerHand : UpperHand;
-			const FQuat Target = Grip.GetRotation().Inverse() * Hand.GetRotation();
-			FQuat& Palm = PalmRotation[Side];
-			const double Angle = Palm.AngularDistance(Target);
-			Palm = bPalmsSeated && Angle > StepLimit ? FQuat::Slerp(Palm, Target, StepLimit / Angle) : Target;
-			Hand.SetRotation(Grip.GetRotation() * Palm);
-		}
-		bPalmsSeated = true;
-	}
-	else { bPalmsSeated = false; }
+	FTransform UpperHand = FFellHarness::GrippingHand(Grip, Base, false);
+	FTransform LowerHand = FFellHarness::GrippingHand(Grip, Base, true);
 	if (bReaching) { LowerHand = ReachHead(LowerHand, Base); }
 	Scabbard.Pose(Rig, Base, Step*UE_DOUBLE_PI, Gait, Draw, Grip.GetRotation(), UpperHand, LowerHand, bCasting);
 	const auto CloseHand = [&](UPoseableMeshComponent& Hand, int32 Side, double Contact)
@@ -1744,9 +1457,8 @@ void UFellSword::PlaceHands(float Dt, const FTransform& Base, double Step, doubl
 	}
 	if (Walker->Story) { Walker->Story->Pose(Base, UpperHand, LowerHand); }
 	const bool bOnHilt = bVisible && !bFromInspection;
-	const FQuat Hilt = Grip.GetRotation();
 	Rig.Pose(Dt, Base, Step, Gait, Walker->GetVelocity(), Walker->GetCharacterMovement()->IsFalling(),
-		Twist, Idle, Guard, CastingBlend(), UpperHand, LowerHand, Hands, bOnHilt ? &Hilt : nullptr, bReaching, ReadyWeight);
+		Twist, Idle, Guard, CastingBlend(), UpperHand, LowerHand, bOnHilt, bReaching);
 	Right->SetWorldTransform(UpperHand);
 	Left->SetWorldTransform(LowerHand);
 	if (bVisible)

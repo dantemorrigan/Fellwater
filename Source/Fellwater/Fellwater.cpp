@@ -107,6 +107,8 @@ AFellwaterWalker::AFellwaterWalker()
 	Soundscape = CreateDefaultSubobject<UFellSoundscape>(TEXT("Soundscape"));
 	Sword = CreateDefaultSubobject<UFellSword>(TEXT("Swordsmanship"));
 	Armour = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("Black plate"));
+	// Ground detail and footprint decals must not project onto the sabatons.
+	Armour->SetReceivesDecals(false);
 	Weapon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Longsword"));
 	StrongHand = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Right gauntlet"));
 	WeakHand = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Left gauntlet"));
@@ -392,7 +394,9 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 		Warmup.Reset();
 		Player->FlushPressedKeys();
 		if (bAtTitle) { OpenMenu(*Player,true); }
-		else if (Settings) { FramesBeforeInterpolation = 3; }
+		// On Hearth the first live view can still lack the cottages after
+		// streaming is idle. Render two live frames under the loading canvas.
+		else if (Settings) { FramesBeforeInterpolation = bHearth ? 5 : 3; }
 #if !UE_BUILD_SHIPPING
 		if (!bAtTitle && !Story && (bMoonfall || bHearth) && GetWorld()->WorldType == EWorldType::Game
 			&& FParse::Param(FCommandLine::Get(), TEXT("InterfaceReview")))

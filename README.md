@@ -40,11 +40,17 @@ postdate the local package.
   and thorn mark exposed ground. The crossing and trails stay open.
 - The crescent moon and castle appear during loading. Watch the
   reflection move below the island while the next location opens.
+  In Hearth the loading screen stays up for the first two live frames
+  while the cottages appear. Two visible frames follow before frame
+  generation can resume.
 - Change **Resolution** under **Settings → Display**. Choose **Keep
   Changes** within 15 seconds or the previous size returns.
-- Chain three regular cuts or two heavy cuts. Each cut has its own load,
-  path and follow-through. The palms and elbows are keyed with the sword.
-  The fists loosen in the load and clench before the contact.
+- Look right from the driver's seat to inspect the seams around the seats
+  and headrests. Outside the car, the spruces use their authored bark,
+  moss and needle normals without extra amplification.
+- Chain three regular cuts or two heavy cuts. The knight holds the blade
+  to the right of the sight. The six combat actions, guard and attack
+  timing are back on the 0.8.0 controls from 28 December.
 - Tap **Q** with the sword drawn. The left hand opens finger by finger
   and leaves the hilt. Tap **Q** again to bring it back.
 - Draw and sheathe the sword with the same field of view. At the limits of
@@ -486,6 +492,9 @@ carries broader moving patches of colour. Shrubs and trees remain separate
 meshes. In play, 35 local mist banks drift and vary in density. The level
 uses a neutral mip bias and a wider temporal AA filter to reduce shimmer.
 Leaving Hearth Vale restores the previous filter settings.
+At entry the loading canvas stays up for the first two live views, then
+two unobstructed views precede frame generation. This addresses the first
+view with missing cottages. Intermittent flicker in play remains under review.
 
 The cottage mesh keeps the full window frames at close range. Below a
 screen size of 0.24 the second mesh LOD omits the thin internal bars.
@@ -609,8 +618,9 @@ torch behind the building with a charged fireball. The knight turns his
 left wrist over the wick and lets the flame catch. As he draws his hand
 back, the palm turns up and the thumb relaxes toward the index finger.
 Return to the door. Walk against either side to push it. With his sword
-sheathed the knight raises his right hand, touches the wood with the
-fingertips and presses his palm flat. The door swings to the right as you
+sheathed and both hands free, the knight raises both hands, touches the
+wood with his fingertips and presses his palms flat. The lift follows
+the plank orientation, including when he looks past the jamb. The door swings to the right as you
 enter. Push from the other side to reverse it. You can stop, back away
 or change direction. Pushing near the free edge gives more leverage.
 The camera stays under player control at the door. A recessed lining seals
@@ -622,7 +632,8 @@ the scripted encounter. When control returns, walk back out through
 the door. Turn the returning cube until its star faces you. Explore
 Hearth Vale at night and follow the road uphill. Walk into the gates of
 Blackspire between the rings and keep pressing forward with both hands
-planted. Once braced, you can look around while pushing. Releasing forward
+planted. Once braced, turning the head moves the eyes around the neck
+while both hands follow the gates. Releasing forward
 before the bar lifts lets the doors settle back. The screen cuts to black as
 the doors begin to move.
 Confirm at the end card to return to the title. Leaving early restarts
@@ -657,6 +668,11 @@ movements inside the dead zone leave the current icons in place.
 #### On foot
 
 Turning in place alternates planted boots and short steps, with surface sounds.
+The knight samples the ground under the heel, midfoot and ball of each
+foot. Grass bends under the sole. Road decals no longer project onto
+the armour. Small decorative stones without collision can still clip a boot.
+With the sword sheathed, the right hand swings wider on the way back
+to clear the thigh plate. The left hangs outside the scabbard.
 Xbox feedback uses the two main XInput motor channels for landings, thunder,
 the cube, steel, fire, the latch and impacts. No trigger motors are required.
 The camera uses a soft vignette, highlight bloom and fine grain weighted
@@ -927,6 +943,11 @@ after changing either survey. The suspension still samples the original road.
 Dust drifts past the glass. Occasional insects leave a brief trace on
 the curved windscreen.
 
+The piping and stitching in `ArtSource/Drive/Saloon.blend` follow the
+smoothed upholstery on both seats, the bench and all four headrests.
+Only the leather geometry changed in `Content/Drive/Sedan.bin`. The
+forty part animations and the rest of the interior are unchanged.
+
 The same character stays in GreenForest throughout the exit. The driver
 releases the key, the image fades out over 0.54 seconds, and the closed
 car stays put while the walk capsule is enabled beside the driver's door.
@@ -940,6 +961,22 @@ the boundary. The original [Blackwater survey](Tools/blackwater_survey.py)
 remains available for exploration. Green Forest loads a low-detail spruce
 belt over the ridge. At entry it fills gaps between existing instances,
 avoids the pull-off and stag, and staggers the distant cutoffs in the fog.
+GreenForest shares a material instance for each spruce finish at runtime.
+Negative flatness values on the bark, moss, branch and leaf normals are
+clamped to zero. Overly glossy needles use the neighbouring spruce's
+specular and roughness values. Only the elevated moss on the arches
+uses neutral albedo controls and a normal strength of 1.2. These overrides
+are local to the map.
+
+The traveller's jacket retains the original 2K colour and surface maps.
+The shoulders, sleeves and lapels also use the existing [Brown Leather
+scan by Rob Tuytel](https://polyhaven.com/a/brown_leather) under
+[CC0](https://polyhaven.com/license) for fine pores and roughness.
+The new detail samples the coachwork textures at six times the atlas
+frequency. The garment mesh, stitching layout and hand rig are unchanged.
+The original seam can still look soft in extreme close-up. See
+[the source notes](ArtSource/Drive/README.md) and the `-JacketMaterial`
+option in `Tools/green_forest.py`.
 Two extra instance groups cover the rising ground on both sides of the
 highway. They use shorter spruce and full fir silhouettes without collision
 or shadow casting. The pull-off reuses the verge meshes around its edges,
@@ -1141,21 +1178,9 @@ from one object to the next.
 
 ## Swordplay
 
-The raised guard, revised cuts and new contact response are part of the
-0.9.0 source and Windows playtest builds.
-
-The current source revises the poses, the transitions and the display
-confirmation described above. These changes postdate the 0.9.0 download.
-For a regular chain, watch the
-hilt load at the right shoulder and sweep across to the left. The second
-cut comes down steeply from over the left shoulder. The finish drops
-straight from the crown. The heavy opener coils further back and falls
-diagonally from the right. Its return dips forward and to the left, then
-climbs to the right. A linked cut takes over the moving blade, even after
-a late press or a switch between light and heavy. Damage follows the
-cutting part of each arc. The forehand and high cut finish cutting before
-the recovery roll. The descending and rising cuts build speed before the
-edge can bite. The input buffer still accepts a single follow-up.
+The current source uses the early combat controls from `650b98a`.
+The 0.9.0 Windows playtest download has a different sword revision.
+The source retains the newer story, gauntlet and equipment interactions.
 
 In free exploration the knight starts with the sword drawn in the valley
 and sheathed at the other three destinations. Press once per cut. Tap again as
@@ -1165,9 +1190,8 @@ return form the slower heavy sequence. You can switch attack types during
 a chain. A single follow-up can be queued through the end of any cut,
 including a riposte or finisher. The hands stay up and the next wind-up
 is shorter. Hold guard to cancel the queued cut.
-A successful parry opens a brief window for a short-edge counter. The
-near cut clears the line and the point drives forward. Only the advancing
-tip can pierce during this second phase. Both phases share one hit.
+A successful parry opens a short window for a riposte from the guard.
+The point leads, then the grip rolls through the return.
 An attack input with the sword stowed starts the draw. The scabbard
 hangs from two leather straps on the left hip. Each strap connects a brass
 ring on the fitted belt to an eye on the scabbard. The belt moves with the
@@ -1176,36 +1200,17 @@ as the right hand draws the blade. Press R or X again to reverse the
 1.48-second motion. On the way in, the point slows at the mouth of the
 scabbard and again before the blade is home.
 
-In the low ready pose the grip centre sits 24.5 cm forward, 1 cm
-left and 21.3 cm below the eyes. The resting blade leans 2.1° forward
-from world vertical along the player's heading and 9.3° to the right.
-Looking up leaves the sword in the low stance. Looking down past 16°
-eases the grip into low carry, reaching it at 52°.
-At 78° and 16:9 the guard sits near the lower edge of the view,
-with the supporting hand normally below the picture. The shoulders turn
-into the grip to keep both elbows bent. The extra bend eases out as
-the blade extends for an attack or rises into guard.
-The glove centres sit 13.32 cm apart at rest. The left palm slides
-towards the pommel for leverage. The spacing grows to 13.61 cm in the
-forehand and backhand and 13.90 cm in the descending finish and both
-heavy cuts. With the arms extended, the hilt
-lies diagonally across both palms. Each finger has its own tension. The
-little and ring fingers clamp first and let go last. The hands absorb the
-walking stride together. During quiet stretches one hand at a time
-loosens, shifts on the leather and closes again.
-Turning quickly, running or starting a combat action interrupts the motion.
-Looking down brings the low grip in front of the right hip. The left
-shoulder rolls forward, the elbow clears the breastplate and the head
-leans past the hands. Holding guard moves both hands to the lower left
-and angles the blade up across the centre. The palms and elbows are keyed
-for the cuts, guard, counter and walk. Running keeps the two sockets on
-the wrap while the blade trails the stride. As a wrist approaches its
-limit, the elbow and cuff guide a turn around the same contact point.
-Arm reach constrains the shared hilt before the blade sweep. The camera
-does not push the weapon forward to fit the cuffs on screen. The wrist
-solver limits the final socket turn after elbow adjustment, relative to
-the moving handle. The guard uses the original interception line.
-The low carry and the one-handed carry use the reach of the arm.
+At eye level the ready key puts the grip centre 43 cm forward, 17 cm
+right and 24 cm below the eyes. The blade points 39° above horizontal.
+At 78° FOV the hilt stays on the right. Looking down from 24° to 60°
+brings the grip into low carry. Holding guard moves both hands to the
+lower left and angles the blade across the view. The palm centres sit
+12.38 cm apart. The arms follow the simulated grip and the fingers
+fit the wrap at runtime. Running, walking and breathing move the hands
+with the blade. The lower hilt can enter the picture during attacks.
+Some loads take the hands outside the frame. Check visibility during
+the backhand and the high cut in particular. The last Play check
+predates the return to the original elbow calculation for the sword.
 
 Look along the fuller in guard to see the small brass orb and cross on
 each face. The fuller runs out into a central ridge towards the point.
@@ -1216,17 +1221,16 @@ the end of the fluted pear pommel.
 The blade is 107 cm long from guard to point. The weapon follows a two-hand
 grip with a simulated 2.15 kg mass, limited torque and angular damping.
 Movement slows during a cut. The camera and torso follow the turn slightly.
-The white centre point helps with aim. The forehand, return and high
-cuts align the leading edge with its actual swing. The sweep follows
-the taper from the guard to the point. A flat brush cannot cut the wight.
+The white centre point helps with aim. The sweep follows the blade from
+just above the guard to the point. Edge alignment is a diagnostic value.
 The blade uses a kinematic collider for loose physics bodies. During free
 movement a contact constraint shifts and turns the grip at obstacles.
 As the wight closes in, the knight draws the hilt back and raises the point.
 At rest and in guard, the hands clear the wight's moving armour. During a
 cut the edge sweeps the animated surface and scores one damaging contact
 per stroke. Loose rags and belts let the edge reach the surface beneath
-them. A cutting brush up to 1.5 m/s can leave a scratch. Flesh and armour
-briefly check the weapon before the follow-through. The player can still
+them. A slow brush can leave a scratch. A damaging
+hit on flesh or armour carries through the target. The player can still
 queue a cut during contact. Blood follows the edge out
 of a wound. An intercept by the wight's weapon can stop the strike.
 Scenery constrains the blade throughout the swing. A committed
@@ -1244,21 +1248,9 @@ contact determines the reaction. A hit below the blade can get through.
 Step right into the meadow for a clear swing. Close to the starting wall,
 the end of a forehand can hit stone before a second cut starts.
 
-The CloseGuard Development capture recorded a parry at 211.4 cm,
-a riposte hit, six hits in total and an execution. The later LowGuard
-stance check recorded all five crossings, a full guard and the return
-to rest at 78°. It did not include another live duel. The edge can turn
-late on the backhand and the support wrist still needs review during
-the descending cut. See the
-[combat review](ROADMAP.md#hands-and-two-handed-sword-revision).
-
-Forehand and Backhand adapt motion from the two-handed attack in
-[Kevin Iglesias's Human Melee Animations FREE](https://kevdev.itch.io/human-melee-animatons-free).
-The other actions use the Fellwater rig and custom keys. The local study
-`Saved/GripWork/Knight2H.blend` includes the source strike and idle.
-Original clips are excluded from source control. Obtain them directly
-from the author and observe the
-[asset terms](https://www.keviniglesias.com/assets/megaAnimationsPack.html).
+The six action tables and the matching Blender file are the original
+Fellwater sources from the 0.8.0 playtest. See the
+[current review](ROADMAP.md#greenforest-hearth-and-sword-review).
 
 ### The wight
 
@@ -1604,7 +1596,23 @@ of `-IdleOnly` with the same Development flags and a fresh run name.
 The camera moves from level to −88°, back to level, then to +88° and
 back. The log records the camera pitch, FOV, forward blade lean along
 the player and torso headings, and arm segment lengths at seven poses.
-The review exits before any attacks.
+The pitch check exits before any attacks.
+
+For a Development check of both doors, start at
+`/Game/Moonfall/Moonfall?Story -game -PolishReview -Closeups -DoorReview`.
+This goes from the chapel sword and torch to Blackspire by checkpoint.
+Start at `/Game/Blackwater/GreenForest?Story` to include the jacket and
+the tree arch first, or at `/Game/Hearth/Hearth?Story` to start at
+the gate checkpoint. See `Saved/Screenshots/DoorReview` and the
+`DoorReview` log lines. A negative back.X means the back of the glove
+faces away from the wood. Origin.X is the glove pivot in plank space,
+not fingertip clearance. Adjacent triggers can share a frame.
+Add `-VillageReview` in standalone to compare the same turn before
+the gate with the player's settings, without frame generation, without
+instance occlusion and with native TAA. Passes 2 and 3 use pass 1 as
+their baseline. The test restores the original settings before the
+gate and writes `Saved/Screenshots/VillageReview`. Add `-SwordReview`
+to continue to the valley after the gate.
 
 The full review writes `Saved/Logs/GripReview.csv` at the end. Use
 `-GripRun=CloseGuard` to name the CSV and its matching screenshot folder.
@@ -1641,8 +1649,7 @@ Options for `-SwordReview -WindupReview` include the following.
   after the duel.
 - `-HeavyReview` with `-ChainReview` follows the counter with a high cut
   and a rising return. The log distinguishes a queued return from a hit.
-- `-MixedReview` adds a light to heavy to light sequence and both idle
-  grip adjustments before the duel.
+- `-MixedReview` adds a light to heavy to light sequence before the duel.
 - `-GripRun=Pass01` uses `Saved/Logs/Pass01.csv` and saves the sword and
   duel images in `Saved/Screenshots/Pass01`. Pick a fresh name each time.
 - `-HandReview` needs `-ChainReview`. After the duel it continues in the
@@ -2045,47 +2052,16 @@ and materials. Other encounters still use `SK_Hollow`.
   `BloodTransfer4K` if the asset already exists. Run `Tools/wight_fx.py`
   via the Unreal Python commandlet with `-RefreshBlood` to rebuild the two
   blood shaders. This leaves the spark material alone.
-- `ArtSource/Knight/Fellwater.blend` opens through **Game view**, which
-  matches the 78° lens of the game. **Knight eye** covers 102° from the
-  same height of 163 cm. **Sword study** is a five-slot Blender preview of
-  the grip, two glove sockets and two elbow guides. The trunk and arms of
-  the armature follow these controls.
-  Scrub the timeline markers for the stride, light and heavy chains,
-  guard and counter. Crossing markers show the blade passing the aim line.
-  Check the two-hand loads at frames 140, 194, 263, 448 and 532.
-  The study previews linked timing. The in-game simulation also accounts
-  for attack speed, resistance and queued inputs. Edit the individual actions
-  for the original key times before the game accelerates the transitions.
-  To put one on the controls, set `NAME` in the text block
-  `Preview action.py` and press Alt+P.
-  Each action has five slots. **Grip centre** moves the hilt. Its `torso`
-  property turns the trunk. **Upper socket** and **Lower socket** turn the
-  palms around the wrap and tilt them along it. Their keyed ready heights
-  are +6.36 and −6.96 cm relative to the grip centre. The exporter records
-  slide relative to the original +6.14 and −4.46 cm attachment points.
-  The `hold` property on each socket sets the finger tension from 0 to 1.
-  **Right elbow** and **Left elbow** guide the bend of the arms.
-  Scrub frames 162, 215, 284, 479 and 561 to inspect the crossing poses.
-  Collision, finger seating and the final elbow solve run in Unreal.
-  The lower glove is a mirrored, linked copy. Each
-  fluted plate, rolled cuff and rivet is a separate mesh island within
-  `FellHarness`. Each follows its forearm bone. Unhide the armature
-  to edit the armour. The full source model is in `Harness.glb`. The original
-  static glove is the fallback. Both hands now use `SK_Gauntlet` from
-  `Cast.blend` with a mirrored lower grip. In its **Hand workshop** scene,
-  **Regrip | Upper** and **Settle | Lower** are finger studies of the two
-  grip adjustments. The game takes the finger tension from `hold`.
-  The ten 100 fps source actions in `Fellwater.blend` cover the five cuts,
-  riposte, diagonal guard, walk and two grip adjustments.
-  After editing them, save the file and run this from the project root.
-  `blender --background ArtSource/Knight/Fellwater.blend --python Tools/sword_cuts.py`
-  The script samples the curves into `Source/Fellwater/FellCuts.inl` in
-  centimetres and degrees. Then rebuild FellwaterEditor. Do not edit the
-  table by hand. The export stops if a palm rolls on its fingers or if an
-  action other than **Walk** does not end in the resting hold. It also
-  checks both socket heights around the three chain hand-offs at source
-  frames 70, 65 and 118.
-  `FellSword.cpp` drives the blade and `FellHarness.cpp` solves arms and feet.
+- `ArtSource/Knight/Fellwater.blend` contains the original sword study.
+  The five cuts and riposte use 100 fps. Keep the grip and torso keys
+  in `Source/Fellwater/FellCuts.inl` in sync with the study. The eight
+  columns are frame, three coordinates in cm, elevation, yaw, edge
+  rotation and torso turn in degrees. `FellSword.cpp` sets the guard,
+  carry and timing. `FellHarness.cpp` fits the two wrists and solves
+  the arms and legs. The five-slot exporter `Tools/sword_cuts.py`
+  belongs to the later rig and cannot export this study.
+  The game retains the mirrored `SK_Gauntlet` hands from `Cast.blend`
+  and the existing armour. See `Harness.glb` for the full model.
 - For `SM_Longsword.fbx`, export evaluated copies of the **Longsword**
   collection in guard space. Strip the grip parent and the 14.1 cm Z offset
   from the copies. Join with **Bilateral fuller** active, triangulate faces

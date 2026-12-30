@@ -38,6 +38,8 @@ public:
 	bool WalkToGate(APlayerController& Pad, float Dt);
 	float InspectTime() const { return Inspect; }
 	float OpeningTime() const { return Opening; }
+	float GateReach() const { return Reach; }
+	const FTransform& GateContact(bool bLeft) const { return Contacts[bLeft ? 0 : 1]; }
 	void AlignStar() { Spin = FRotator::ZeroRotator; }
 #endif
 

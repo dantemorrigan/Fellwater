@@ -7,9 +7,59 @@
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 namespace RoadCanopy
 {
+	// MA_Summer wires these controls to FlattenNormal. Negative flatness
+	// extrapolates past the sampled normal (11x on the half_02 needles)
+	// and can turn it below the surface. Zero keeps the authored normal map.
+	void SpruceDetail(UMaterialInstanceDynamic& Surface)
+	{
+		for (const FName Parameter : { FName(TEXT("Bark Normal")), FName(TEXT("Moss Normal")),
+			FName(TEXT("Branch Normal")), FName(TEXT("Leaf Normal")) })
+		{
+			float Flatness;
+			if (Surface.Parent->GetScalarParameterValue(Parameter, Flatness) && Flatness < 0.f)
+			{
+				Surface.SetScalarParameterValue(Parameter, 0.f);
+			}
+		}
+		// Match the half_01 needles on the glossy half_02 and young spruce.
+		float Specular;
+		if (Surface.Parent->GetScalarParameterValue(TEXT("Leaf Specular"), Specular) && Specular > 1.f)
+		{
+			Surface.SetScalarParameterValue(TEXT("Leaf Specular"), .66f);
+			Surface.SetScalarParameterValue(TEXT("Leaf Roughness"), .95f);
+		}
+	}
+
+	void FitSpruce(UWorld& World)
+	{
+		// Share one instance per material across the road, slopes and trail.
+		TMap<UMaterialInterface*, UMaterialInstanceDynamic*> Surfaces;
+		for (TActorIterator<AActor> It(&World); It; ++It)
+		{
+			TInlineComponentArray<UInstancedStaticMeshComponent*> Batches(*It);
+			for (auto* Batch : Batches)
+			{
+				if (!Batch->GetStaticMesh() || !Batch->GetStaticMesh()->GetName().StartsWith(TEXT("spruce_"))) { continue; }
+				for (int32 Slot = 0; Slot < Batch->GetNumMaterials(); ++Slot)
+				{
+					UMaterialInterface* Base = Batch->GetMaterial(Slot);
+					if (!Base || !Base->GetName().StartsWith(TEXT("spruce_"))) { continue; }
+					auto*& Surface = Surfaces.FindOrAdd(Base);
+					if (!Surface)
+					{
+						Surface = UMaterialInstanceDynamic::Create(Base, &World);
+						SpruceDetail(*Surface);
+					}
+					Batch->SetMaterial(Slot, Surface);
+				}
+			}
+		}
+	}
+
 	struct FPlant
 	{
 		FName Mesh;
@@ -372,6 +422,17 @@ void FellRoadCanopy(UWorld& World, TConstArrayView<FVector3f> Road, UStaticMeshC
 			int32 Start, End;
 			Batch->GetCullDistances(Start, End);
 			if (Start == End * 3 / 4) { Bay.Find(*Batch,End); }
+			// The arch fringe shares its mesh with ground moss (2300 cm).
+			// Keep the scan's albedo and match the fallen fir's normal strength.
+			if (End == 4100 && Batch->GetStaticMesh()->GetFName() == TEXT("SM_IcelandicMossClusters_02"))
+			{
+				if (auto* Moss = Batch->CreateDynamicMaterialInstance(0))
+				{
+					Moss->SetScalarParameterValue(TEXT("ALBEDO_Contrast"), 1.f);
+					Moss->SetScalarParameterValue(TEXT("ALBEDO_Intensity"), 1.f);
+					Moss->SetScalarParameterValue(TEXT("NORMAL_Strength"), 1.2f);
+				}
+			}
 			for (auto& Plant : Plants)
 			{
 				if (Plant.Mesh != Batch->GetStaticMesh()->GetFName() ||
@@ -478,4 +539,5 @@ void FellRoadCanopy(UWorld& World, TConstArrayView<FVector3f> Road, UStaticMeshC
 		UE_LOG(LogTemp, Warning, TEXT("Highway: missing hill planting mesh, sapling=%s fir=%s"),
 			*GetNameSafe(Sapling), *GetNameSafe(Plants[Fir].Group));
 	}
+	FitSpruce(World);
 }

@@ -136,8 +136,19 @@ void FFellCastHand::Pour(UPoseableMeshComponent& Glove, UFellFire& Fire, FTransf
 	}
 }
 
+FTransform FFellCastHand::PalmOnWood(const FTransform& Contact, double Side, double Meet, double Flat, double Roll)
+{
+	// Aim the pads at the plank throughout the lift. The left mesh mirrors Y.
+	const FVector Back = -Side * FVector::ForwardVector;
+	const FQuat Lift = FRotationMatrix::MakeFromXY(FVector(.80,-.46*Side,.72),Back).ToQuat();
+	const FQuat Flush = FRotationMatrix::MakeFromXY(FVector(.42-.21*Flat+Roll,-.41*Side,.89),Back).ToQuat();
+	// From fingertip contact to the heel of the glove, fitted to the padded mesh in cm.
+	const double Depth = FMath::CubicInterp(-3.41,5.07,.36,1.56,Flat)-9.*Roll;
+	return FTransform(FQuat::Slerp(Lift,Flush,Meet),FVector(Depth,0,0))*Contact;
+}
+
 void FFellCastHand::Push(UPoseableMeshComponent& Glove, FTransform& Hand, const FTransform& Eye,
-	const FTransform& Contact, double Reach, double Flatten) const
+	const FTransform& Contact, double Side, double Reach, double Flatten) const
 {
 	const FVector Toward = Contact.GetLocation()-Eye.GetLocation();
 	const double Facing = Eye.GetUnitAxis(EAxis::X).Dot(Toward.GetSafeNormal());
@@ -152,17 +163,13 @@ void FFellCastHand::Push(UPoseableMeshComponent& Glove, FTransform& Hand, const 
 	// so turning the head cannot slide the fingers across the grain.
 	// Rock about the contact, keeping a planted fingertip stationary on the plank.
 	const double Roll = .014*FMath::Sin(1.69*Glove.GetWorld()->GetTimeSeconds())*Follow;
-	const FVector UpLeft(.42-.21*Press+Roll,-.46,.89);
-	const FQuat Flush = FRotationMatrix::MakeFromXY(UpLeft,-FVector::ForwardVector).ToQuat();
-	const FVector Touch = Contact.TransformPosition(FVector(-4.2+4.78*Press-9.*Roll,0.,0.));
-	const FVector Arc = Eye.TransformPosition(FVector(28.+11.*Reach,23.-10.*Reach,-23.+16.*Reach));
-	const FQuat Lift = Eye.GetRotation()*FRotator(41.,-35.,30.).Quaternion();
-	const FQuat Turn = FQuat::Slerp(Lift,Contact.GetRotation()*Flush,Approach);
-	const FVector ReachLimit = Eye.GetLocation()+(Touch-Eye.GetLocation()).GetClampedToMaxSize(51.);
+	const FTransform Target = PalmOnWood(Contact,Side,Approach,Press,Roll);
+	const FVector Arc = Eye.TransformPosition(FVector(28.+11.*Reach,Side*(23.-10.*Reach),-23.+16.*Reach));
+	const FVector ReachLimit = Eye.GetLocation()+(Target.GetLocation()-Eye.GetLocation()).GetClampedToMaxSize(51.);
 	const FVector Palm = FMath::Lerp(Arc,ReachLimit,Follow);
-	Hand.BlendWith(FTransform(Turn,Palm,Hand.GetScale3D()),Raise);
+	Hand.BlendWith(FTransform(Target.GetRotation(),Palm,Hand.GetScale3D()),Raise);
 	Glove.SetWorldTransform(Hand);
-	Shape(Glove,Raise,.47+.44*Approach,.52*Approach+.48*Press,.47+.48*Press,FMath::SmoothStep(.56,.98,Reach));
-	GripContact.Plane(Glove,Contact.GetLocation(),-Contact.GetUnitAxis(EAxis::X),Follow*Raise);
+	Shape(Glove,Raise,.72+.19*Approach,.52*Approach+.48*Press,.47+.48*Press,FMath::SmoothStep(.56,.98,Reach));
+	GripContact.Plane(Glove,Contact.GetLocation(),-Contact.GetUnitAxis(EAxis::X),.19*Follow*Raise);
 	FinishPose(Glove);
 }

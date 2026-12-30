@@ -21,33 +21,10 @@ namespace
 	constexpr double SoleClearance = 0.6;
 	// The rolled rim of SM_Grip is bevelled six degrees in the palm frame.
 	constexpr double CuffBevel = 6.1;
-	// SK_Harness bind lengths after scaling the shoulder-to-hip span.
-	constexpr double ArmSpan[] = {53.15, 51.80};
-	// Where the closed palms sit on the leather, from the middle of the hilt.
-	constexpr double UpperPalm = 6.14;
-	constexpr double LowerPalm = -4.46;
 }
 
 // The wrist ends inside the rim, with enough overlap for a bent elbow.
 const FVector FFellHarness::Cuff(-9.4, 3.8, -.9);
-
-// Apply a share of the change between two keyed poses. Keeping it relative
-// lets a stride move the palms without replacing the pose they stand in.
-void FFellCutGrip::Add(const FFellCutGrip& From, const FFellCutGrip& To, double Share)
-{
-	// Each Blender action unwraps its own angles. Follow the short arc at a link.
-	UpperYaw += FMath::FindDeltaAngleDegrees(From.UpperYaw, To.UpperYaw) * Share;
-	LowerYaw += FMath::FindDeltaAngleDegrees(From.LowerYaw, To.LowerYaw) * Share;
-	UpperPitch += (To.UpperPitch - From.UpperPitch) * Share;
-	LowerPitch += (To.LowerPitch - From.LowerPitch) * Share;
-	RightElbow += (To.RightElbow - From.RightElbow) * Share;
-	LeftElbow += (To.LeftElbow - From.LeftElbow) * Share;
-	UpperSlide += (To.UpperSlide - From.UpperSlide) * Share;
-	LowerSlide += (To.LowerSlide - From.LowerSlide) * Share;
-	UpperHold += (To.UpperHold - From.UpperHold) * Share;
-	LowerHold += (To.LowerHold - From.LowerHold) * Share;
-	Keyed += (To.Keyed - From.Keyed) * Share;
-}
 
 void FFellHarness::Initialize(UPoseableMeshComponent& Body, AFellLeafContact* Contact)
 {
@@ -133,42 +110,11 @@ void FFellHarness::Place(int32 Index, const FTransform& Transform)
 	Mesh->BoneSpaceTransforms[Index] = Transform.GetRelativeTransform(Parent);
 }
 
-FTransform FFellHarness::GrippingHand(const FTransform& Grip, const FTransform& Base, bool bLeft,
-	double Combat, const FFellCutGrip* Cut)
-{
-	if (!Cut || Cut->Keyed <= 0.) { return FittedHand(Grip, Base, bLeft, Combat); }
-	FTransform Hand = KeyedHand(Grip, Base, bLeft, *Cut);
-	if (Cut->Keyed < 1.) { Hand.BlendWith(FittedHand(Grip, Base, bLeft, Combat), 1. - Cut->Keyed); }
-	return Hand;
-}
-
-// The palm keeps the angle it was given in Blender. Only a wrist about to fold
-// past its joint turns the glove about the leather, and only by the excess.
-FTransform FFellHarness::KeyedHand(const FTransform& Grip, const FTransform& Base, bool bLeft, const FFellCutGrip& Cut)
+FTransform FFellHarness::GrippingHand(const FTransform& Grip, const FTransform& Base, bool bLeft)
 {
 	const double Sign = bLeft ? -1. : 1.;
-	const double Height = bLeft ? LowerPalm + Cut.LowerSlide : UpperPalm + Cut.UpperSlide;
-	const FQuat Palm = FRotator(bLeft ? Cut.LowerPitch : Cut.UpperPitch, bLeft ? Cut.LowerYaw : Cut.UpperYaw, 0).Quaternion();
-	FTransform Hand(Grip.GetRotation() * Palm, Grip.TransformPosition(FVector(0, 0, Height)), FVector(1, Sign, 1));
-
-	const FVector Elbow = Base.TransformPosition(bLeft ? Cut.LeftElbow : Cut.RightElbow);
-	const FVector Forearm = Hand.InverseTransformVectorNoScale(Hand.TransformPosition(Cuff) - Elbow);
-	const double Flexion = FMath::RadiansToDegrees(FMath::Atan2(Forearm.Y * Sign, Forearm.X)) - CuffBevel;
-	const double Excess = FMath::Clamp(Flexion - FMath::Clamp(Flexion, -50., 24.), -40., 40.);
-	const FQuat Give(FVector::UpVector, FMath::DegreesToRadians(Excess * Sign));
-	Hand.SetRotation(Grip.GetRotation() * Give * Palm);
-	return Hand;
-}
-
-// No key poses the hands on the run, in the low carry, against a wall or with a
-// single hand on the hilt. Fit each palm to the reach of its arm instead.
-FTransform FFellHarness::FittedHand(const FTransform& Grip, const FTransform& Base, bool bLeft, double Combat)
-{
-	const double Sign = bLeft ? -1. : 1.;
-	// Keep the pickup and scabbard positions until the support hand seats.
-	const double Height = bLeft ? FMath::Lerp(-6.24, LowerPalm, Combat) : UpperPalm;
-	const FVector Anchor = Grip.TransformPosition(FVector(0, 0, Height));
 	const double Wrap = bLeft ? -62. : -103.;
+	const FVector Anchor = Grip.TransformPosition(FVector(0, 0, bLeft ? -6.24 : 6.14));
 	const FQuat Neutral = Grip.GetRotation() * FRotator(0, Wrap, 0).Quaternion();
 	FTransform Hand(Neutral, Anchor, FVector(1, Sign, 1));
 
@@ -178,27 +124,16 @@ FTransform FFellHarness::FittedHand(const FTransform& Grip, const FTransform& Ba
 	const FVector Reach = Hand.TransformPosition(Cuff) - Shoulder;
 	const FVector Axis = Reach.GetSafeNormal();
 	const FVector Pole = Base.TransformVectorNoScale(FVector(-.82, Sign, -.95));
-	// Keep a bend at full reach. A square-root falloff here used to snap
-	// the wrist as the cuff crossed the straight-arm distance.
-	const double Relaxed = FMath::Sqrt(FMath::Max(0., 1. - Reach.SizeSquared() / FMath::Square(53.)));
-	const double Flex = FMath::Lerp(Relaxed, 1. - .81 * FMath::SmoothStep(25., 53., Reach.Size()), Combat);
+	const double Flex = FMath::Sqrt(FMath::Max(0., 1. - Reach.SizeSquared() / FMath::Square(53.)));
 	const FVector Forearm = (Axis - FVector::VectorPlaneProject(Pole, Axis) * Flex).GetSafeNormal();
 	const FQuat Rim = Neutral * FRotator(0, Sign * CuffBevel, 0).Quaternion();
 	const FVector Aim = Rim.UnrotateVector(Forearm);
 
 	// Turn around the centre of the closed fingers. Limit the rake so the
 	// hilt stays inside the fist, even as the blade passes through vertical.
-	// The lower hand wraps farther round the leather in the right guard.
-	// Keep the angular reference on the same side of the atan2 seam.
-	const double Swivel = FMath::RadiansToDegrees(FMath::Atan2(Aim.Y, FMath::Max(bLeft ? .5-.2*Combat : .5, Aim.X)));
-	const double Rake = FMath::Lerp(19., 7., Combat);
-	const double Pitch = FMath::Clamp(42. * Aim.Z, -Rake, Rake);
-	// As the flat faces down in a lateral cut, separate the cuffs on
-	// opposite sides of the tang before the blade crosses the sight line.
-	const double Across = FMath::SmoothStep(.45, .93, -Grip.GetUnitAxis(EAxis::X).Dot(Base.GetUnitAxis(EAxis::Z)));
-	const double RestYaw = Wrap + FMath::Clamp(Swivel, bLeft ? 20. : -18., bLeft ? 66. : 28.);
-	const double FightingYaw = FMath::Lerp(RestYaw, bLeft ? 40. : -100., Across);
-	const FRotator Palm(Pitch, FMath::Lerp(Wrap + FMath::Clamp(Swivel,-28.,28.), FightingYaw, Combat), 0);
+	const double Swivel = FMath::RadiansToDegrees(FMath::Atan2(Aim.Y, FMath::Max(.5, Aim.X)));
+	const double Pitch = FMath::Clamp(42. * Aim.Z, -19., 19.);
+	const FRotator Palm(Pitch, Wrap + FMath::Clamp(Swivel, -28., 28.), 0);
 	Hand.SetRotation(Grip.GetRotation() * Palm.Quaternion());
 	return Hand;
 }
@@ -236,43 +171,41 @@ void FFellHarness::BlendRunningHand(FTransform& Hand, int32 Side, double Phase, 
 	Hand.BlendWith(Pose, Weight);
 }
 
-void FFellHarness::LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down, const FFellCutGrip* Cut)
+void FFellHarness::LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down)
 {
-	// Constrain the shared hilt before the sweep. Re-evaluate both cuffs
-	// after the first correction because each palm swivels with its reach.
-	FTransform Local = Goal.GetRelativeTransform(Eye);
+	if (Down <= 0.) { return; }
+	// Project the two cuff sockets as a pair before the blade is simulated.
+	// The sweep and both hand transforms keep the same rigid hilt.
+	const FTransform Local = Goal.GetRelativeTransform(Eye);
 	const FRotator Torso(0, Turn, 0);
 	const FTransform Feet(FVector(0, 0, -163.));
-	const double Clearance = FMath::Lerp(2., 4., Down);
-	for (int32 Pass = 0; Pass < 2; ++Pass)
+	FVector Center = Local.GetLocation();
+	for (int32 I = 0; I < 2; ++I)
 	{
-		bool bMoved = false;
-		for (int32 I = 0; I < 2; ++I)
-		{
-			const FVector Wrist = GrippingHand(Local, Feet, I == 1, 1., Cut).TransformPosition(Cuff);
-			const FVector Shoulder = FVector(-17,0,-18) + Torso.RotateVector(FVector(0,I ? -22 : 22,0));
-			const FVector Arm = Wrist - Shoulder;
-			// The clavicle and upper back can still reach four centimetres
-			// beyond the forward shoulder estimate during a committed cut.
-			FVector Shift = Arm.GetClampedToMaxSize(ArmSpan[I] + 4.) - Arm;
-			Shift.X = FMath::Max(Shift.X, Clearance - Wrist.X);
-			Local.AddToTranslation(Shift);
-			bMoved |= !Shift.IsNearlyZero();
-		}
-		if (!bMoved) { break; }
+		const FTransform Hand = GrippingHand(Local, Feet, I == 1);
+		const FVector Offset = Hand.TransformPosition(Cuff) - Local.GetLocation();
+		const FVector Shoulder = FVector(-17,0,-18) + Torso.RotateVector(FVector(0,I ? -22 : 22,0));
+		const FVector Arm = Center + Offset - Shoulder;
+		Center += Arm.GetClampedToMaxSize(63.) - Arm;
+		// A downward return must pass in front of the breastplate.
+		Center.X = FMath::Max(Center.X, 4. - Offset.X);
 	}
-	Goal.SetLocation(Eye.TransformPosition(Local.GetLocation()));
+	Goal.SetLocation(Eye.TransformPosition(FMath::Lerp(Local.GetLocation(), Center, Down)));
 }
 
-void FFellHarness::Solve(const FLimb& Limb, FVector Target, const FVector& Pole, bool bArm)
+void FFellHarness::Solve(const FLimb& Limb, FVector Target, const FVector& Pole, bool bArm, bool bHolding)
 {
 	const FVector Upper = Rest[Limb.Lower].GetLocation() - Rest[Limb.Upper].GetLocation();
 	const FVector Lower = Rest[Limb.End].GetLocation() - Rest[Limb.Lower].GetLocation();
 	const FVector Root = Joints[Limb.Upper].GetLocation();
 	const FVector Axis = (Target - Root).GetSafeNormal();
 	const double Reach = (Target - Root).Size();
-	const double A = Upper.Size();
-	const double B = Lower.Size();
+	// A little sleeve travel keeps the wrist inside the gauntlet at full extension.
+	const double UpperLength = Upper.Size();
+	const double LowerLength = Lower.Size();
+	const double Stretch = bHolding ? FMath::Clamp(Reach / (UpperLength + LowerLength) + 0.008, 1.0, 1.065) : 1.0;
+	const double A = UpperLength * Stretch;
+	const double B = LowerLength * Stretch;
 	const double Distance = FMath::Clamp(Reach, FMath::Abs(A - B) + 0.1, A + B - 0.2);
 	const double Along = (A * A + Distance * Distance - B * B) / (2.0 * Distance);
 	FVector Bend = FVector::VectorPlaneProject(Pole, Axis);
@@ -298,16 +231,38 @@ void FFellHarness::Solve(const FLimb& Limb, FVector Target, const FVector& Pole,
 	Place(Limb.End, End);
 }
 
-bool FFellHarness::FindFloor(FSide& Side, const FTransform& Base, const FVector& Foot, double Blend, bool bAirborne, FHitResult& Hit)
+bool FFellHarness::FindFloor(FSide& Side, const FTransform& Base, const FVector& Sole, const FVector& Toe,
+	double Blend, bool bAirborne, FHitResult& Hit)
 {
-	const FVector Sample = Base.TransformPosition(FVector(Foot.X, Foot.Y, 0));
-	const FCollisionQueryParams Probe(SCENE_QUERY_STAT(HarnessSole), false, Mesh->GetOwner());
-	const bool bSupport = !bAirborne && Mesh->GetWorld()->LineTraceSingleByChannel(Hit,
-		Sample + FVector(0, 0, 42), Sample - FVector(0, 0, 50), ECC_Visibility, Probe) && Hit.ImpactNormal.Z > 0.62;
-	const double Floor = bSupport ? FMath::Clamp(Hit.ImpactPoint.Z - Sample.Z, -28.0, 32.0) : 0.0;
-	const FVector Normal = bSupport ? Base.InverseTransformVectorNoScale(Hit.ImpactNormal) : FVector::UpVector;
+	const FVector Sample = Base.TransformPosition(Sole);
+	const FCollisionQueryParams Probe(SCENE_QUERY_STAT(HarnessSole), true, Mesh->GetOwner());
+	auto Trace = [&](const FVector& At, FHitResult& Contact)
+	{
+		return Mesh->GetWorld()->LineTraceSingleByChannel(Contact, At + FVector(0,0,42),
+			At - FVector(0,0,50), ECC_Visibility, Probe) && Contact.ImpactNormal.Z > .62;
+	};
+	const bool bSupport = !bAirborne && Trace(Sample, Hit);
+	double Floor = bSupport ? Hit.ImpactPoint.Z - Sample.Z : 0.;
+	FVector Normal = bSupport ? Base.InverseTransformVectorNoScale(Hit.ImpactNormal) : FVector::UpVector;
+	if (bSupport)
+	{
+		// Fit pitch to the heel and forefoot, retaining the cross-slope under
+		// the arch. Do not bridge a high step or a drop with a twisted boot.
+		const FVector Span = Base.TransformVectorNoScale(Toe) * 13.;
+		FHitResult Heel, Ball;
+		if (Trace(Sample - Span, Heel) && Trace(Sample + Span, Ball))
+		{
+			const double Rise = Ball.ImpactPoint.Z - Heel.ImpactPoint.Z;
+			if (FMath::Abs(Rise) < 18.)
+			{
+				Normal = (Normal - Toe * (Normal.Dot(Toe) + Normal.Z * Rise / 26.)).GetSafeNormal();
+				Floor = FMath::Max(Floor, .5 * (Ball.ImpactPoint.Z + Heel.ImpactPoint.Z) - Sample.Z);
+			}
+		}
+	}
+	Floor = FMath::Clamp(Floor, -28., 32.);
 	Side.FloorNormal = FMath::Lerp(Side.FloorNormal, Normal, Blend).GetSafeNormal();
-	Side.FloorHeight += (Floor - Side.FloorHeight) * Blend;
+	Side.FloorHeight += (Floor - Side.FloorHeight) * (bSupport && Floor > Side.FloorHeight ? FMath::Min(1., 2. * Blend) : Blend);
 	return bSupport;
 }
 
@@ -368,36 +323,9 @@ int32 FFellHarness::UpdateTurn(double Dt, double Yaw, bool bStanding, bool bWarp
 	return Landed;
 }
 
-// Only the two rotations of the palm socket are free. Find their neutral angles
-// from the actual elbow, keeping the palm centre seated and the cuff bevel intact.
-static bool EaseWrist(FTransform& Hand, const FQuat& Hilt, const FVector& Elbow)
-{
-	const FVector Wrist = Hand.TransformPosition(FFellHarness::Cuff);
-	const FVector Palm = Hand.GetLocation();
-	const double Bend = FMath::RadiansToDegrees(FMath::Acos(
-		(Wrist - Elbow).GetSafeNormal().Dot((Palm - Wrist).GetSafeNormal())));
-	if (Bend <= 28.) { return false; }
-	const FVector Axis = Hilt.UnrotateVector((Palm - Elbow).GetSafeNormal());
-	const FVector Rim = -FFellHarness::Cuff * Hand.GetScale3D();
-	const double Radius = FMath::Sqrt(Rim.X*Rim.X + Rim.Z*Rim.Z);
-	const double Tilt = FMath::Asin(FMath::Clamp(Axis.Z * Rim.Size() / Radius, -1., 1.));
-	const double Pitch = FMath::RadiansToDegrees(Tilt - FMath::Atan2(Rim.Z,Rim.X));
-	const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Axis.Y,Axis.X) - FMath::Atan2(Rim.Y,Radius*FMath::Cos(Tilt)));
-	FRotator Socket = (Hilt.Inverse() * Hand.GetRotation()).Rotator();
-	const double Give = .92 * FMath::SmoothStep(28.,55.,Bend);
-	const double Swivel = FMath::Lerp(32.,95.,FMath::SmoothStep(44.,105.,Bend));
-	// A forearm parallel to the handle gives no reliable swivel direction.
-	const double DirectionWeight = FMath::SmoothStep(.12,.45,Axis.Size2D());
-	Socket.Yaw += DirectionWeight * Give * FMath::Clamp(FMath::FindDeltaAngleDegrees(Socket.Yaw,Yaw), -Swivel,Swivel);
-	Socket.Pitch = FMath::Lerp(Socket.Pitch,FMath::Clamp(Pitch,-3.,33.),Give);
-	Socket.Roll = 0.;
-	Hand.SetRotation(Hilt * Socket.Quaternion());
-	return true;
-}
-
 void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double Gait, const FVector& Velocity,
 	bool bAirborne, double Twist, double AtEase, double Guard, double Casting,
-	FTransform& UpperHand, FTransform& LowerHand, const FFellCutGrip* Cut, const FQuat* Hilt, bool bReaching, double ReadyWeight)
+	const FTransform& UpperHand, const FTransform& LowerHand, bool bOnHilt, bool bReaching)
 {
 	UPoseableMeshComponent* Body = Mesh.Get();
 	if (!Body || !Body->GetSkinnedAsset() || Body->BoneSpaceTransforms.Num() != Rest.Num()) { return; }
@@ -449,7 +377,7 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 	double ToePitch[2];
 	const auto* Walker = InAir > .001 ? Cast<AFellwaterWalker>(Body->GetOwner()) : nullptr;
 	const bool FreeJump = Walker && Walker->IsExploringSheathed() && AtEase >= .999
-		&& !Hilt && !bReaching && Guard < .001 && Casting < .001;
+		&& !bOnHilt && !bReaching && Guard < .001 && Casting < .001;
 	double PelvisDrop = 1.25 + Walk * (3.9 + 1.3 * FMath::Cos(Phase * 2.0));
 	if (FreeJump && !bAirborne) { PelvisDrop += 5.5 * InAir; }
 	for (int32 I = 0; I < 2; ++I)
@@ -478,12 +406,19 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 		Foot = FMath::Lerp(Foot, AirFoot, InAir);
 		Foot = FRotator(0, Side.TurnYaw, 0).RotateVector(Foot);
 
+		// Measured from each SK_Harness ankle to the centre of its 34.55 cm sole.
+		const FRotator Shoe(0., Side.TurnYaw + Sign * 16., 0.);
+		const FVector Toe = Shoe.Vector();
+		const FVector Offset = Shoe.RotateVector(FVector(I ? 6.84 : 13.27, I ? -1.8 : -1.4, -RestFoot.Z));
+		const FVector Sole(Foot.X + Offset.X, Foot.Y + Offset.Y, 0.);
 		FHitResult Hit;
 		const int32 Lifted = Relaxed ? RelaxedTurn.Swing : SwingFoot;
-		const bool bSupport = FindFloor(Side, Base, Foot, bStanding && I != Lifted ? 1. : Blend, bAirborne, Hit);
-		const FVector Ground = Base.TransformPosition(FVector(Foot.X, Foot.Y, Side.FloorHeight));
+		const bool bSupport = FindFloor(Side, Base, Sole, Toe, bStanding && I != Lifted ? 1. : Blend, bAirborne, Hit);
 		const double Raised = Lift * (10.0 + Run * 13.0) + Side.TurnLift;
-		const float Load = bAirborne ? 0.f : float(1. - FMath::SmoothStep(.5, 6., Raised));
+		// Brush contact spans -5..15 cm in the body's forward direction.
+		// Its vertical response is 55% per unit of pressure.
+		const FVector Ground = Base.TransformPosition(Sole + FVector(-5., 0., Side.FloorHeight));
+		const float Load = bSupport ? float(1.55 * (1. - FMath::SmoothStep(.5, 6., Raised))) : 0.f;
 		Soles[I] = FLinearColor(Ground.X, Ground.Y, Ground.Z, Load);
 		// Stamp once as the boot settles. Use the actual triangle hit, not
 		// the smoothed ankle height or the capsule centre from last frame.
@@ -494,12 +429,16 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 			Side.bLoaded = true;
 			if (AFellLeafContact* ContactFX = GroundContact.Get())
 			{
-				const FVector Heading = Base.TransformVectorNoScale(FRotator(0., Side.TurnYaw, 0.).Vector());
-				ContactFX->PlantBoot(Hit, Heading, I == 1, float(FMath::Max(Run, InAir)));
+				ContactFX->PlantBoot(Hit, Base.TransformVectorNoScale(Toe), I == 1, float(FMath::Max(Run, InAir)));
 			}
 		}
-		Foot.Z += Side.FloorHeight + SoleClearance + Lift * (10.0 + Run * 13.0) + Side.TurnLift;
+		// The left heel shares 52% of its weight with the shin. Counter its
+		// measured drop on extension by rocking about the planted toe.
+		const double Heel = I == 1 && bSupport ? FMath::Clamp((Foot.X + 14.) * .04, 0., 1.12) * (1. - InAir) : 0.;
+		Foot += Offset - FQuat::FindBetweenNormals(FVector::UpVector, Side.FloorNormal).RotateVector(Offset);
+		Foot.Z += Side.FloorHeight + SoleClearance + Raised + Heel;
 		ToePitch[I] = Side.TurnPitch + InAir * AirPitch - Lift * (14.0 + Run * 26.0) * FMath::Cos(Swing * UE_DOUBLE_PI);
+		ToePitch[I] -= FMath::RadiansToDegrees(Heel / 23.);
 		Ankles[I] = Foot;
 
 		const FVector Hip = Rest[Side.Leg.Upper].GetLocation();
@@ -519,9 +458,9 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 	const FVector Wrists[] = {Base.InverseTransformPosition(UpperHand.TransformPosition(Cuff)),
 		Base.InverseTransformPosition(LowerHand.TransformPosition(Cuff))};
 	const double ReachDown = 1. - FMath::SmoothStep(98., 132., FMath::Min(Wrists[0].Z, Wrists[1].Z));
-	// Move the upper back into an extended cut before asking the clavicles
-	// for the last few centimetres. Keep the belt and casting poses independent.
-	const double Drive = (1. - AtEase) * (1. - Casting) * FMath::SmoothStep(30., 45., FMath::Max(Wrists[0].X, Wrists[1].X));
+	// Keep the forward lean for reaching the boards. The cuts already turn the torso.
+	const double Drive = bOnHilt ? 0. : (1. - AtEase) * (1. - Casting)
+		* FMath::SmoothStep(30., 45., FMath::Max(Wrists[0].X, Wrists[1].X));
 	const double Lean = FMath::Lerp(4. - Walk * (4. + Run * 3.) - 8. * ReachDown, 1., StandingRest) - 10. * Drive;
 	for (int32 I = 0; I < Joints.Num(); ++I)
 	{
@@ -562,6 +501,7 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 			}
 		}
 
+		const bool bHolding = bOnHilt && (I == 0 || (Casting <= 0. && !bReaching));
 		const FLimb& Arm = Side.Arm;
 		FTransform Socket = Joints[Arm.Upper];
 		const FVector& Wrist = Wrists[I];
@@ -584,18 +524,13 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 		const FVector Collar = Socket.GetLocation() - Clavicle.GetLocation();
 		// Rotate the collar before allowing the shoulder pad to travel. Moving
 		// the entire socket with the target used to pull it out of the cuirass.
-		const FQuat Protract = FQuat::FindBetweenVectors(Collar, Collar + Shift.GetClampedToMaxSize(15.));
+		const FQuat Protract = FQuat::FindBetweenVectors(Collar, Collar + Shift.GetClampedToMaxSize(bHolding ? 13. : 15.));
 		Clavicle.SetRotation(Protract * Clavicle.GetRotation());
 		const FVector Pivot = Clavicle.GetLocation() + Protract.RotateVector(Collar);
 		const FVector Residual = Wrist - Pivot;
-		// Let the collar follow a low, close grip rather than locking the
-		// leading elbow at its reach limit. Release the reserve on extension.
-		const double Gather = Cut && Hilt && !bReaching ? ReadyWeight : 0.;
-		const double Reserve = 1. + 2.6 * Gather;
-		const FVector Slide = Residual - Residual.GetClampedToMaxSize(Length - Reserve);
-		FTransform& Hand = I == 0 ? UpperHand : LowerHand;
-		FQuat Glove = Base.GetRotation().Inverse() * Hand.GetRotation();
-		Clavicle.AddToTranslation(Slide);
+		const FVector Slide = Residual - Residual.GetClampedToMaxSize(bHolding ? Length * 1.04 : Length - 1.);
+		const FQuat Glove = Base.GetRotation().Inverse() * (I == 0 ? UpperHand : LowerHand).GetRotation();
+		Clavicle.AddToTranslation(bHolding ? Slide * .44 : Slide);
 		Place(Side.Shoulder, Clavicle);
 		Socket.SetLocation(Pivot + Slide);
 		Place(Arm.Upper, Socket);
@@ -615,141 +550,40 @@ void FFellHarness::Pose(float Dt, const FTransform& Base, double Steps, double G
 		// independently as a spell or a story interaction lifts its hand.
 		const double Relax = AtEase * (1. - FMath::SmoothStep(104., 124., Wrist.Z));
 		Pole = FMath::Lerp(Pole, FVector(-1., Sign * .12, 0.), Relax);
-		// The running glove already points along the forearm. Keep the elbow
-		// behind its cuff, releasing the left arm as the spell takes over.
-		Pole = FMath::Lerp(Pole, -CuffAxis, I == 0 ? Pump : Pump * (1. - Casting));
-		const double Keyed = Cut ? Cut->Keyed : 0.;
-		if (Keyed > 0.)
-		{
-			const FVector Guide = I == 0 ? Cut->RightElbow : Cut->LeftElbow;
-			const FVector Bend = FVector::VectorPlaneProject(Guide - Socket.GetLocation(), Line).GetSafeNormal();
-			Pole = FMath::Lerp(FVector::VectorPlaneProject(Pole, Line).GetSafeNormal(), Bend, Keyed);
-		}
-		// Transport the bend plane through a reversal without delaying the
-		// hand. Only the elbow can lag when a cut changes direction abruptly.
-		const FVector Previous = FVector::VectorPlaneProject(Side.ElbowPole, Line).GetSafeNormal();
-		Side.ElbowPole = FVector::VectorPlaneProject(Pole, Line).GetSafeNormal();
-		if (!bWarp && !Previous.IsNearlyZero())
-		{
-			const double Angle = FMath::Atan2(Line.Dot(FVector::CrossProduct(Previous, Side.ElbowPole)),
-				Previous.Dot(Side.ElbowPole));
-			const double Limit = FMath::Lerp(11., 18., Keyed) * Dt;
-			Side.ElbowPole = FQuat(Line, FMath::Clamp(Angle, -Limit, Limit)).RotateVector(Previous);
-		}
-		Solve(Arm, Wrist, Side.ElbowPole, true);
-		const bool bHolding = Hilt && (I == 0 || (Casting <= 0. && !bReaching));
-		const bool bContinuous = bHolding && Side.bGripping && !bWarp;
-		bool bRefit = bHolding && EaseWrist(Hand, *Hilt, Base.TransformPosition(Joints[Arm.Lower].GetLocation()));
+		// The original cuts solve the elbow directly from the current wrist.
+		// A second shoulder offset can push the left elbow through the camera.
 		if (bHolding)
 		{
-			// Limit the final socket after elbow compensation. Keep the hand seated
-			// while the blade and camera turn, with no roll across the fingers.
-			FRotator Palm = (Hilt->Inverse() * Hand.GetRotation()).Rotator();
-			if (bContinuous && Cut && Cut->Keyed > 0.)
-			{
-				const FRotator Delta = (Palm - Side.PalmOnHilt).GetNormalized();
-				const double Travel = FMath::Sqrt(Delta.Yaw * Delta.Yaw + Delta.Pitch * Delta.Pitch);
-				const double Step = FMath::RadiansToDegrees(13. * Dt);
-				if (Travel > Step)
-				{
-					Palm = Side.PalmOnHilt + Delta * (Step / Travel);
-					Palm.Roll = 0.;
-					Hand.SetRotation(*Hilt * Palm.Quaternion());
-					bRefit = true;
-				}
-			}
-			Side.PalmOnHilt = Palm.GetNormalized();
+			Side.ElbowPole = Pole;
 		}
-		if (bRefit)
+		else
 		{
-			// Re-seat the vambrace after the small turn. Preserve the elbow plane,
-			// using the clavicle only if the new wrist is outside reach.
-			const FVector Target = Base.InverseTransformPosition(Hand.TransformPosition(Cuff));
-			const FVector Extension = Target - Socket.GetLocation();
-			const FVector Extra = Extension - Extension.GetClampedToMaxSize(Length - .5 - 3.1 * Gather);
-			if (!Extra.IsNearlyZero())
+			// The running glove already points along the forearm. Keep the elbow
+			// behind its cuff, releasing the left arm as the spell takes over.
+			Pole = FMath::Lerp(Pole, -CuffAxis, I == 0 ? Pump : Pump * (1. - Casting));
+			// Transport the bend plane through a reversal without delaying the
+			// hand. Only the elbow can lag when a cut changes direction abruptly.
+			const FVector Previous = FVector::VectorPlaneProject(Side.ElbowPole, Line).GetSafeNormal();
+			Side.ElbowPole = FVector::VectorPlaneProject(Pole, Line).GetSafeNormal();
+			if (!bWarp && !Previous.IsNearlyZero())
 			{
-				Clavicle.AddToTranslation(Extra);
-				Socket.AddToTranslation(Extra);
-				Place(Side.Shoulder, Clavicle);
-				Place(Arm.Upper, Socket);
+				const double Angle = FMath::Atan2(Line.Dot(FVector::CrossProduct(Previous, Side.ElbowPole)),
+					Previous.Dot(Side.ElbowPole));
+				const double Limit = 11. * Dt;
+				Side.ElbowPole = FQuat(Line, FMath::Clamp(Angle, -Limit, Limit)).RotateVector(Previous);
 			}
-			Solve(Arm, Target, Side.ElbowPole, true);
-			Glove = Base.GetRotation().Inverse() * Hand.GetRotation();
 		}
-		// The final wrist fit can move the hinge past the pole's angular
-		// limit. Ease the actual hinge in body space, then recover both lengths.
-		const double ArmDt = FMath::Max(.001, double(Dt));
-		if (bHolding)
-		{
-			const FVector Target = Joints[Arm.End].GetLocation();
-			const FVector PalmPoint = Base.InverseTransformPosition(Hand.GetLocation());
-			FVector Hinge = Joints[Arm.Lower].GetLocation();
-			if (I == 0 && Cut)
-			{
-				const double AcrossView = FMath::SmoothStep(0.,12.,-PalmPoint.Y) *
-					FMath::SmoothStep(146.,161.,Hinge.Z) * (1.-Guard);
-				Hinge += FVector(0,7,-12)*AcrossView;
-			}
-			if (bContinuous)
-			{
-				const FVector DesiredSpeed = (Hinge-Side.LastElbow)/ArmDt;
-				const FVector Change = (DesiredSpeed-Side.ElbowVelocity).GetClampedToMaxSize(11500.*ArmDt);
-				Hinge = Side.LastElbow + (Side.ElbowVelocity+Change).GetClampedToMaxSize(360.)*ArmDt;
-			}
-			if (I == 1)
-			{
-				const FLimb& Other = Sides[0].Arm;
-				FVector A, B;
-				FMath::SegmentDistToSegmentSafe(Hinge, Target, Joints[Other.Lower].GetLocation(),
-					Joints[Other.End].GetLocation(), A, B);
-				const FVector Gap = A-B;
-				const double Penetration = 7.5-Gap.Size();
-				if (Penetration > 0.) { Hinge += Gap.GetSafeNormal(UE_SMALL_NUMBER,FVector(0,-1,0))*Penetration*1.8; }
-			}
-			const FVector Aim = (PalmPoint-Target).GetSafeNormal();
-			FVector SleeveAxis = (Target-Hinge).GetSafeNormal();
-			const double Bend = FMath::Acos(SleeveAxis.Dot(Aim));
-			const double Limit = FMath::DegreesToRadians(48.);
-			if (Bend > Limit)
-			{
-				const FQuat Swing = FQuat::FindBetweenNormals(Aim,SleeveAxis);
-				SleeveAxis = FQuat::Slerp(FQuat::Identity,Swing,Limit/Bend).RotateVector(Aim);
-			}
-			Hinge = Target-SleeveAxis*LowerLength;
-			const FVector Upper = Hinge-Socket.GetLocation();
-			const FVector ShiftHinge = Upper-Upper.GetSafeNormal()*UpperLength;
-			Clavicle.AddToTranslation(ShiftHinge);
-			Socket.AddToTranslation(ShiftHinge);
-			Place(Side.Shoulder,Clavicle);
-			Place(Arm.Upper,Socket);
-			Solve(Arm,Target,Hinge-Socket.GetLocation(),true);
-		}
-		const FVector Solved = Joints[Arm.Lower].GetLocation();
-		Side.ElbowVelocity = bContinuous ? (Solved-Side.LastElbow)/ArmDt : FVector::ZeroVector;
-		Side.LastElbow = Solved;
-		const FVector Axis = (Joints[Arm.End].GetLocation() - Solved).GetSafeNormal();
+		Solve(Arm, Wrist, Side.ElbowPole, true, bHolding);
+		const FVector Axis = (Joints[Arm.End].GetLocation() - Joints[Arm.Lower].GetLocation()).GetSafeNormal();
 		const FVector Palm = FVector::VectorPlaneProject(Glove.GetAxisY() * Sign, Axis);
 		const FVector Outside = FVector::VectorPlaneProject(FVector(0,Sign,0), Axis);
+		const double Alignment = FVector::DotProduct(Outside,Palm);
 		const double Roll = FMath::Clamp(FMath::Atan2(FVector::DotProduct(Axis,FVector::CrossProduct(Outside,Palm)),
-			FMath::Max(.3, FVector::DotProduct(Outside,Palm))), -.66, .66);
-		double& Sleeve = Side.ForearmRoll;
+			bHolding ? Alignment : FMath::Max(.3, Alignment)), -.66, .66);
+		double& Sleeve = Sides[I].ForearmRoll;
 		Sleeve += (Roll - Sleeve) * Blend;
 		FTransform Elbow = Joints[Arm.Lower];
-		const FQuat Neutral = Elbow.GetRotation();
-		Elbow.SetRotation(FQuat(Axis, Sleeve) * Neutral);
-		if (Side.bGripping && bHolding && !bWarp)
-		{
-			// Let the vambrace turn with a rapid pronation. Measure relative
-			// rotation so turning the player cannot add twist to the wrist.
-			const FQuat Delta = Elbow.GetRotation().Inverse() * Glove * Side.PalmInSleeve.Inverse();
-			const double TwistStep = Delta.GetTwistAngle(Neutral.UnrotateVector(Axis));
-			const double FreeRoll = 15.*Dt;
-			Sleeve = FMath::Clamp(Sleeve + TwistStep - FMath::Clamp(TwistStep,-FreeRoll,FreeRoll), -1.2, 1.2);
-			Elbow.SetRotation(FQuat(Axis, Sleeve) * Neutral);
-		}
-		Side.PalmInSleeve = Elbow.GetRotation().Inverse() * Glove;
-		Side.bGripping = bHolding;
+		Elbow.SetRotation(FQuat(Axis, Sleeve) * Elbow.GetRotation());
 		Place(Arm.Lower, Elbow);
 		Place(Arm.End, Joints[Arm.End]);
 		Body->BoneSpaceTransforms[Arm.End].SetScale3D(FVector::ZeroVector);

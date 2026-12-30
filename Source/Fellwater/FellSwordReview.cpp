@@ -802,10 +802,6 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		Press(36.86, EKeys::Gamepad_RightTrigger);
 		Shot(36.40, TEXT("LightToHeavy"));
 		Shot(37.38, TEXT("HeavyToLight"));
-		// Exercise both idle adjustments without waiting for the random delay.
-		if (At(39.) || At(40.2)) { Walker.Sword->ShiftDelay = 0.; }
-		Shot(39.48, TEXT("UpperRegrip"));
-		Shot(40.68, TEXT("LowerRegrip"));
 	}
 	if (At(Surfaces ? 40.1 : Mixed ? 41.5 : Windups ? 35. : 20.2))
 	{

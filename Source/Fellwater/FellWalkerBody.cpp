@@ -165,8 +165,11 @@ bool FFellWalkerBody::Load(UProceduralMeshComponent& Mesh)
 			// the same aged brass finish in bind space, including the bevel.
 			const float Snap = I == 0 ? 1.f-FMath::SmoothStep(.97f,1.36f,
 				FVector3f::Distance(V.Position,FVector3f(10.35f,13.46f,148.6f))) : 0.f;
+			// M_Traveler also shades the driver's separate hands. Reserve
+			// alpha 255 for those meshes and the clothing below the hem.
+			const float Jacket = I == 0 ? FMath::SmoothStep(98.f,103.f,V.Position.Z)*(1.f-Snap) : 1.f;
 			Colors.Emplace(uint8(V.R*(1.f-.89f*Snap)),uint8(V.G*(1.f-.91f*Snap)),
-				uint8(V.B*(1.f-.94f*Snap)),255);
+				uint8(V.B*(1.f-.94f*Snap)),uint8(255.f*(1.f-Jacket)));
 		}
 		Mesh.CreateMeshSection(I,Part.Positions,Triangles,Part.Normals,UV,Colors,Part.Tangents,false);
 		Mesh.SetMaterial(I,Leather);
