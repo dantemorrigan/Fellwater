@@ -136,11 +136,12 @@ sealed class CacheView : FrameworkElement
 
         // Share the game's atlas. Only the water changes between frames.
         var atlas = Picture("Canvas/Loading", 0);
-        if (atlas.PixelWidth != 1120 || atlas.PixelHeight != 1120) return;
-        island = new CroppedBitmap(atlas, new Int32Rect(0, 0, 384, 256));
+        if (atlas.PixelWidth != 1800 || atlas.PixelHeight != 1552) return;
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+        island = new CroppedBitmap(atlas, new Int32Rect(0, 0, 640, 400));
         reflections = new CroppedBitmap[90];
         for (int i = 0; i < reflections.Length; ++i)
-            reflections[i] = new CroppedBitmap(atlas, new Int32Rect(i % 5 * 224, 256 + i / 5 * 48, 224, 48));
+            reflections[i] = new CroppedBitmap(atlas, new Int32Rect(i % 5 * 360, 400 + i / 5 * 64, 360, 64));
     }
 
     static BitmapImage Picture(string name, int width)
@@ -195,10 +196,10 @@ sealed class CacheView : FrameworkElement
         if (island != null && !Progress.Failed)
         {
             int frame = (int)(clock.ElapsedMilliseconds / FrameMilliseconds % reflections.Length);
-            double scale = Width / 1600;
+            double scale = Width / 2560;
             dc.DrawRectangle(night, null, bounds);
-            dc.DrawImage(island, new Rect(608 * scale, 322 * scale, 384 * scale, 256 * scale));
-            dc.DrawImage(reflections[frame], new Rect(688 * scale, 456 * scale, 224 * scale, 48 * scale));
+            dc.DrawImage(island, new Rect(960 * scale, 520 * scale, 640 * scale, 400 * scale));
+            dc.DrawImage(reflections[frame], new Rect(1100 * scale, 738 * scale, 360 * scale, 64 * scale));
             return;
         }
         dc.DrawImage(forest, bounds);

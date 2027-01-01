@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="600 325 400 250">
+  <title>Fellwater loading screen</title>
+  <!-- Coordinates follow the original 1600 by 900 composition. -->
+  <rect x="600" y="325" width="400" height="250" fill="#0a1012"/>
+  <path id="moon" fill="#696d66"
+        d="M821 337 A31 31 0 1 1 829.8 391 A32.9 32.9 0 0 0 821 337Z"/>
+  <g fill="#b6b9ab">
+    <path id="island" fill-rule="evenodd" d="
+      M677 461 Q719 455 729 436 L747 431 776 406 782 407.5
+      787 391 792 392 792 378 795 378 798 351 801 378
+      806 379 807 389 812 388 817 406 829 403 832 414
+      844 418 865 444 883 446 896 456 925 461
+      858 456 833 448 812 447 797 440 772 448 756 448 732 456 Z
+      M794.5 392 798 390 798 408 794 405 Z
+      M810 404 813 418 808 416 Z
+      M749 439 777 416 771 430 792 423 760 442 770 433 Z
+      M823 428 842 435 851 446 Z"/>
+    <path id="shore" d="M721 461 756 459 839 460 856 461Z"/>
+  </g>
+  <text x="800.325" y="544" dx="-1.05 0 0 0 1.05" text-anchor="middle"
+        font-family="Alegreya SC" font-size="36" font-weight="500"
+        letter-spacing="1.5" fill="#efe4cf">Preparing Graphics</text>
+</svg>

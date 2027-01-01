@@ -23,3 +23,7 @@ Report each unresolved finding with the action, time, film frame when available
 and supporting measurement. Distinguish a warning from a visible defect.
 Report missing coverage explicitly. Keep the reviewed Blender actions and
 their exported tables together.
+
+## Shared Codex weekly budget
+
+- Across all chats combined, aim for 14.2 percentage points of the total weekly allowance per day, never per chat. Check actual remaining usage and reset time before starting tasks. Distribute the remaining allowance minus the 2-point reserve over the days left (14.0 points/day for a full seven-day window). Respect shorter usage windows if shown. Carry forward unused budget; never rely on early resets. At the daily budget, save work and defer new heavy tasks. At 5% remaining finish the critical path; at 2% stop heavy work and save. Preserve quality and necessary checks.

@@ -1,0 +1,19 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Fellwater: Play",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "preLaunchTask": "Fellwater: Build",
+            "program": "${workspaceFolder}\\Binaries\\Win64\\FellwaterCache.exe",
+            "args": [
+                "E:\\UE5\\UE_5.9\\Engine\\Binaries\\Win64\\UnrealEditor.exe",
+                "--play",
+                "-windowed", "-ResX=2560", "-ResY=1440", "-ForceRes"
+            ],
+            "cwd": "${workspaceFolder}",
+            "internalConsoleOptions": "neverOpen"
+        }
+    ]
+}

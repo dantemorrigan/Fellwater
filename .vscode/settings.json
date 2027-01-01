@@ -1,0 +1,4 @@
+{
+    "task.saveBeforeRun": "always",
+    "debug.onTaskErrors": "abort"
+}
