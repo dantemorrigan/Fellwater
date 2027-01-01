@@ -1,0 +1,17 @@
+#include "/Engine/Private/Common.ush"
+
+Texture2D SourceColor;
+SamplerState SourceSampler;
+float3 Calibration;
+
+float4 CalibratePS(noperspective float4 UVAndScreenPos : TEXCOORD0) : SV_Target0
+{
+	// The SDR tonemapper has already encoded the display signal.
+	float4 source = SourceColor.SampleLevel(SourceSampler, UVAndScreenPos.xy, 0);
+	float3 x = pow(saturate(source.rgb), 220.0 / Calibration.z);
+	float3 oneMinusX = 1.0 - x;
+	float3 dark = oneMinusX * oneMinusX;
+	float3 bright = x * x;
+	float3 weight = Calibration.x * dark * dark + Calibration.y * bright * bright;
+	return float4(x + 0.075 * x * oneMinusX * weight, source.a);
+}

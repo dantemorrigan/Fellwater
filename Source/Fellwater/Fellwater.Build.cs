@@ -7,6 +7,12 @@ public class Fellwater : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
+		PrivateDependencyModuleNames.Add("FellCalibration");
+		if (Target.Configuration != UnrealTargetConfiguration.Shipping)
+		{
+			// Read the chosen temporal upscaler in the standalone picture review.
+			PrivateDependencyModuleNames.AddRange(new[] { "Renderer", "ImageCore" });
+		}
 		PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "PhysicsCore", "RenderCore", "RHI", "Slate", "SlateCore", "MoviePlayer", "ProceduralMeshComponent" });
 		// Keep the hand and flashlight credits readable alongside a packaged build.
 		RuntimeDependencies.Add("$(ProjectDir)/ArtSource/Drive/Hands/SOURCES.md", StagedFileType.NonUFS);

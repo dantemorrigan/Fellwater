@@ -4,6 +4,7 @@
     "Category": "Games",
     "Description": "An upland pasture and a limestone beck.",
     "Modules": [
+        { "Name": "FellCalibration", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
         { "Name": "Fellwater", "Type": "Runtime", "LoadingPhase": "Default" },
         { "Name": "FellwaterTools", "Type": "Editor", "LoadingPhase": "Default" }
     ],
