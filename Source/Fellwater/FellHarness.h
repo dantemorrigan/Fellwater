@@ -44,7 +44,7 @@ public:
 	static void LimitGrip(FTransform& Goal, const FTransform& Eye, double Turn, double Down);
 	void Pose(float Dt, const FTransform& Base, double Steps, double Gait, const FVector& Velocity,
 		bool bAirborne, double Twist, double AtEase, double Guard, double Casting,
-		FTransform& UpperHand, FTransform& LowerHand, bool bOnHilt, bool bReaching);
+		FTransform& UpperHand, FTransform& LowerHand, bool bOnHilt, bool bReaching, bool FitGrip = false);
 
 private:
 	struct FLimb
@@ -58,6 +58,8 @@ private:
 		FLimb Arm, Leg;
 		FVector FloorNormal = FVector::UpVector;
 		FVector ElbowPole = FVector::ZeroVector;
+		FVector GripAxis = FVector::ZeroVector;
+		FVector HiltAxis = FVector::ZeroVector;
 		double FloorHeight = 0.0;
 		double ForearmRoll = 0.0;
 		double TurnYaw = 0.0;
@@ -67,6 +69,7 @@ private:
 	};
 
 	void FitDuelArms(const FTransform& Base, FTransform& UpperHand, FTransform& LowerHand, FVector (&Wrists)[2]);
+	void FitTrialHand(int32 Index, const FTransform& Base, const FVector& Hilt, FTransform& Hand, double Dt, bool Warp);
 	void Solve(const FLimb& Limb, FVector Target, const FVector& Pole, bool bArm, bool bHolding = false);
 	double ArmSwing(double Phase) const;
 	void Place(int32 Index, const FTransform& Transform);

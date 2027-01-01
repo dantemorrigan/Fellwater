@@ -48,6 +48,7 @@ public:
 		bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
 	bool GoToView(FName Tag);
 	bool IsExploringSheathed() const;
+	bool IsKitDuel() const { return bKitDuel; }
 	void ExecutionFeedback(double Before, double Now);
 
 private:
@@ -57,6 +58,8 @@ private:
 	void TrackOpponent(APlayerController& Player, float Dt);
 	void ToggleLock();
 	bool bArena = false;
+	bool bKitDuel = false;
+	FString DuelOptions(bool bPad, bool bSwitchMode = false) const;
 	bool bLocked = false;
 	float SightLost = 0.f;
 	float BoutTime = 0.f;
@@ -66,10 +69,18 @@ private:
 	float BreathDelay = 0.f;
 	bool bExhausted = false;
 	void SpendStamina(float Cost);
+	bool TryDuelStep(const FVector2D& Input);
+	void AdvanceDuelStep();
+	static constexpr float DuelStepDuration = .32f;
+	int32 DuelStepIndex = 0;
+	FVector DuelStepDirection = FVector::ZeroVector;
+	float DuelStepLeft = 0.f;
+	float DuelStepCooldown = 0.f;
 	enum EDuelLesson : uint8
 	{
 		LearnLock = 1, LearnLight = 2, LearnHeavy = 4,
-		LearnGuard = 8, LearnRiposte = 16, LearnFire = 32
+		LearnGuard = 8, LearnRiposte = 16, LearnFire = 32,
+		LearnStep = 64, LearnCharge = 128
 	};
 	// Keep completed lessons through a rematch, without touching story saves.
 	inline static uint8 DuelLessons = 0;
@@ -82,13 +93,16 @@ private:
 	friend class FFellWorldBoundary;
 	friend class FFellEpilogue;
 	friend class FGreatHall;
-	friend class FTitanCliff;
 	friend class FFellSedan;
 	friend class FFellWarmup;
 	TSharedPtr<class FFellStory> Story;
 	TSharedPtr<class FFellEpilogue> ExplorationDoors;
 	TSharedPtr<class FGreatHall> GreatHall;
-	TSharedPtr<class FTitanCliff> Cliff;
+	bool bStillreach = false;
+#if !UE_BUILD_SHIPPING
+	friend struct FStillreachReview;
+	TSharedPtr<struct FStillreachReview> StillreachReview;
+#endif
 	void EnterRift();
 	float RiftVeil = 0.f;
 	bool bCrossingRift = false;
@@ -176,6 +190,7 @@ private:
 	TWeakObjectPtr<class AHearthResidents> Residents;
 	bool bFriendlyInSight = false;
 	bool bTriggerDown = false;
+	bool bGuardDown = false;
 	bool bInitializedView = false;
 	uint8 FramesBeforeInterpolation = 0;
 	bool bMoonfall = false;
@@ -183,8 +198,8 @@ private:
 	bool bGreatHall = false;
 	bool bBlackwater = false;
 	TSharedPtr<struct FValeMist> ValeMist;
-	bool IsExplorationOnly() const { return bHearth || bBlackwater || bGreatHall || Cliff.IsValid(); }
-	bool IsNight() const { return bMoonfall || bHearth || bGreatHall || Cliff.IsValid(); }
+	bool IsExplorationOnly() const { return bHearth || bBlackwater || bGreatHall || bStillreach; }
+	bool IsNight() const { return bMoonfall || bHearth || bGreatHall || bStillreach; }
 	FName ViewTag(int32 Index) const;
 #if !UE_BUILD_SHIPPING
 	friend struct FFellAuditRoute;

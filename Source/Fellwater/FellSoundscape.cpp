@@ -262,7 +262,7 @@ void UFellSoundscape::FindHabitats()
 		{
 			UStaticMeshComponent* Part = Surface->GetStaticMeshComponent();
 			const FName Name = Part->GetStaticMesh() ? Part->GetStaticMesh()->GetFName() : NAME_None;
-			if (Name == TEXT("SM_Beck") || Name == TEXT("SM_BeckCrater"))
+			if (Name == TEXT("SM_Beck") || Name == TEXT("SM_BeckCrater") || Name == TEXT("SM_Shallows"))
 			{
 				WaterSurface = Part;
 			}
@@ -542,11 +542,11 @@ void UFellSoundscape::BeginPlay()
 	bBlackwater = FellLevel::IsBlackwater(GetWorld());
 	bGreenForest = bBlackwater && GetWorld()->URL.HasOption(TEXT("Story"));
 	bHearth = FellLevel::IsHearth(GetWorld());
-	bTitanCliff = FellLevel::IsTitanCliff(GetWorld());
+	bStillreach = FellLevel::IsStillreach(GetWorld());
 	if (bHearth) { HallOrigin = FGreatHall::HearthOrigin; }
 	bInHall = FellLevel::IsGreatHall(GetWorld());
 	if (bInHall) { OpenHall(); }
-	bNight = bBlackwater || bHearth || bTitanCliff || HallReverb || FellLevel::IsMoonfall(GetWorld()) || FellLevel::IsDuel(GetWorld());
+	bNight = bBlackwater || bHearth || bStillreach || HallReverb || FellLevel::IsMoonfall(GetWorld()) || FellLevel::IsDuel(GetWorld());
 #if !UE_BUILD_SHIPPING
 	bReview = FParse::Param(FCommandLine::Get(), TEXT("FellAudioReview")) && GetWorld()->WorldType == EWorldType::Game;
 	bTraceAudio = bReview || FParse::Param(FCommandLine::Get(), TEXT("FellProfile")) ||
@@ -710,7 +710,7 @@ void UFellSoundscape::UpdateBeds(const FVector& Listener, float Dt)
 	}
 	if (bNight)
 	{
-		Level(Wind, bTitanCliff ? .29 + .13 * Open + .065 * Gust : .072 + .042 * Open + .012 * Gust);
+		Level(Wind, bStillreach ? .24 + .11 * Open + .085 * Gust : .072 + .042 * Open + .012 * Gust);
 		Level(Canopy, Crowns.IsEmpty() ? 0.0 : .165 + .045 * Gust);
 		if (bGreenForest)
 		{
@@ -802,7 +802,15 @@ void UFellSoundscape::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 
 UFellSoundscape::EGround UFellSoundscape::GroundAt(const FVector& Point) const
 {
-	if (bTitanCliff) { return EGround::Soil; }
+	if (bStillreach)
+	{
+		const UStaticMeshComponent* Water = WaterSurface.Get();
+		if (Water && Water->Bounds.GetBox().IsInsideXY(Point) && Point.Z < Water->Bounds.Origin.Z + 1.)
+		{
+			return EGround::Water;
+		}
+		return EGround::Soil;
+	}
 	const double X = Point.X / 100.;
 	const double Y = Point.Y / 100.;
 	const double Z = Point.Z / 100.;
@@ -940,11 +948,10 @@ void UFellSoundscape::Footfall(float Intensity, const FVector& Foot, const FHitR
 	if (bInHall) { HallStep(Contact, Force, Pitch); }
 	else if (bWet) { Play(Splash, 0.49f * Force, Pitch); }
 	else if (bStone) { Play(Boots, 0.46f * Force, Pitch); }
-	else if (bTitanCliff)
+	else if (bStillreach)
 	{
-		// Damped foot strike, with the short crunch of a broken ice crust.
-		Play(Earth, .36f * Force, .84f * Pitch);
-		Play(Gravel, .22f * Force, 1.16f * Pitch);
+		Play(Earth, .42f * Force, .92f * Pitch);
+		Play(Gravel, .14f * Force, .95f * Pitch);
 	}
 	else if (Terrain == EGround::Shingle) { Play(Gravel, .46f * Force, Pitch); }
 	else if (Terrain == EGround::Soil) { Play(Earth, .54f * Force, Pitch); }

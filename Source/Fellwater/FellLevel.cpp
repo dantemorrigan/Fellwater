@@ -26,9 +26,9 @@ bool FellLevel::IsGreatHall(const UWorld* World)
 	return UGameplayStatics::GetCurrentLevelName(World, true) == TEXT("GreatHall");
 }
 
-bool FellLevel::IsTitanCliff(const UWorld* World)
+bool FellLevel::IsStillreach(const UWorld* World)
 {
-	return UGameplayStatics::GetCurrentLevelName(World, true) == TEXT("TitanCliff");
+	return UGameplayStatics::GetCurrentLevelName(World, true) == TEXT("Stillreach");
 }
 
 bool FellLevel::IsBlackwater(const UWorld* World)
@@ -44,5 +44,5 @@ bool FellLevel::IsTerrain(const UStaticMeshComponent* Mesh)
 	return Name == TEXT("SM_Dale") || Name == TEXT("SM_DaleCrater") || Name == TEXT("SM_Moonfall")
 		|| Name == TEXT("SM_HearthVale") || Name == TEXT("SM_Blackwater")
 		|| Name == TEXT("SM_GreenThreshold") || Name == TEXT("SM_GreenHighway")
-		|| (Name == TEXT("Glacier") && Mesh->ComponentHasTag(TEXT("TitanTrail")));
+		|| Name == TEXT("SM_Outwash");
 }

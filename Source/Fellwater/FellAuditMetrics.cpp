@@ -137,8 +137,10 @@ namespace
 		{
 			// A single audit crosses worlds and may create a new metrics object after each travel.
 			static bool bStarted = false;
-			const FString Path = FPaths::ProjectSavedDir() / (FParse::Param(FCommandLine::Get(), TEXT("AuditRestart"))
-				? TEXT("GraphicsFollowup.csv") : TEXT("GraphicsAudit.csv"));
+			const TCHAR* File = FParse::Param(FCommandLine::Get(), TEXT("AuditRestart"))
+				? TEXT("GraphicsFollowup.csv") : TEXT("GraphicsAudit.csv");
+			if (FParse::Param(FCommandLine::Get(), TEXT("StillreachEffects"))) { File = TEXT("StillreachEffects.csv"); }
+			const FString Path = FPaths::ProjectSavedDir() / File;
 			FString Text = bStarted ? FString() : Header + LINE_TERMINATOR;
 			Text += Values + LINE_TERMINATOR;
 			if (FFileHelper::SaveStringToFile(Text, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,

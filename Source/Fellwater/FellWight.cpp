@@ -44,7 +44,7 @@ namespace
 	}
 
 	// The narrow strip of meadow between the lambing fold and the beck.
-	const FVector Patrol[] = { {456, 96, 0}, {755, 347, 0}, {1480, 305, 0}, {850, 190, 0} };
+	const FVector WightPatrol[] = { {456, 96, 0}, {755, 347, 0}, {1480, 305, 0}, {850, 190, 0} };
 	constexpr EWightMove Sequence[] = {
 		EWightMove::Stab, EWightMove::Feint, EWightMove::DoubleCut, EWightMove::Chop,
 		EWightMove::Slash, EWightMove::Stab, EWightMove::DoubleCut, EWightMove::Slash, EWightMove::Feint
@@ -116,10 +116,10 @@ TSharedPtr<FStreamableHandle> AFellWight::PreloadEncounter(UWorld* World)
 AFellWight* AFellWight::Spawn(AFellwaterWalker& Player, TOptional<FVector> SpawnPoint)
 {
 	UWorld* World = Player.GetWorld();
-	const FVector Facing = SpawnPoint.IsSet() ? Player.GetActorLocation() : Patrol[0];
+	const FVector Facing = SpawnPoint.IsSet() ? Player.GetActorLocation() : WightPatrol[0];
 	if (!SpawnPoint)
 	{
-		const FVector Mark = Patrol[UE_ARRAY_COUNT(Patrol) - 1];
+		const FVector Mark = WightPatrol[UE_ARRAY_COUNT(WightPatrol) - 1];
 		FHitResult Floor;
 		const FVector Up(0, 0, 500);
 		if (!World->LineTraceSingleByChannel(Floor, Mark + Up, Mark - Up, ECC_Visibility,
@@ -355,12 +355,12 @@ FVector AFellWight::Decide(float Dt)
 	if (Lost > 2.8f || Range > 2400.) { bAlert = false; }
 	if (!bAlert)
 	{
-		if (Pause <= 0 && FVector::Dist2D(Here, Patrol[Waypoint]) < 12.)
+		if (Pause <= 0 && FVector::Dist2D(Here, WightPatrol[Waypoint]) < 12.)
 		{
-			Waypoint = (Waypoint + 1) % UE_ARRAY_COUNT(Patrol);
+			Waypoint = (Waypoint + 1) % UE_ARRAY_COUNT(WightPatrol);
 			Pause = 2.5f;
 		}
-		return Pause > 0 ? FVector::ZeroVector : Travel(Patrol[Waypoint], Dt, false);
+		return Pause > 0 ? FVector::ZeroVector : Travel(WightPatrol[Waypoint], Dt, false);
 	}
 	if (bSeen && Range < CloseRange && RetreatTime <= 0.f && RetreatCooldown <= 0.f && Pause <= 0.f)
 	{

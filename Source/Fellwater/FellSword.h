@@ -22,11 +22,13 @@ struct FSwordInput
 {
 	bool Light = false;
 	bool Heavy = false;
+	bool HeavyHeld = false;
 	bool Block = false;
 	bool Draw = false;
 	bool MagicPressed = false;
 	bool MagicHeld = false;
 	bool Imbue = false;
+	FVector2D Direction = FVector2D::ZeroVector;
 };
 
 UCLASS()
@@ -43,6 +45,9 @@ public:
 	bool HasCounter() const { return CounterWindow > 0.; }
 	bool IsAttacking() const { return Cut != ECut::None; }
 	bool IsHeavyBlow() const { return Heavy() || Cut == ECut::Riposte; }
+	bool RaisingHighCut() const;
+	bool Charged() const { return Cut == ECut::HighCut && bCharged; }
+	float ChargeMeter() const;
 	static FTransform DuelStroke(int32 Index, double Seconds, double& Turn);
 	void SetStoryWeapon(bool bAcquired);
 	double CastingBlend() const;
@@ -70,10 +75,16 @@ private:
 	friend class FFellFinale;
 	friend class FFellSwordReview;
 	friend class FFellGripReview;
+	friend struct FDuelReview;
 	friend class FWightReview;
 	friend class FFellFireReview;
 	enum class ECut : uint8 { Forehand, Backhand, Descending, HighCut, Rising, Riposte, None };
-	void StartCut(ECut Next);
+	enum class EDrive : uint8 { Neutral, Light, Heavy };
+	void StartCut(ECut Next, EDrive Drive = EDrive::Neutral);
+	ECut ChooseCut(const FSwordInput& Input, ECut Previous, EDrive& Drive) const;
+	bool UsePack() const;
+	void AdvanceHighCut(double Dt);
+	FTransform KitStance(double& Turn) const;
 	void Read(const FSwordInput& Input);
 	void Simulate(double Dt, const FTransform& Frame, const FVector& Carry, double Phase, double Gait);
 	void Sweep(const FTransform& Old, const FTransform& Next, double Dt, bool bStrike);
@@ -93,7 +104,8 @@ private:
 	FTransform ReachHead(const FTransform& Hilt, const FTransform& Base);
 	void Play(USoundWave* Clip, float Volume, float Pitch) const;
 	void SlideSound(double PreviousDraw);
-	bool Heavy() const { return Cut == ECut::HighCut || Cut == ECut::Rising; }
+	bool Heavy() const { return Cut != ECut::None && (Power == EDrive::Heavy ||
+		(Power == EDrive::Neutral && (Cut == ECut::HighCut || Cut == ECut::Rising))); }
 
 	UPROPERTY() TObjectPtr<AFellwaterWalker> Walker;
 	UPROPERTY() TObjectPtr<UFellFire> Fire;
@@ -124,6 +136,9 @@ private:
 	ECut Queued = ECut::None;
 	ECut LastImpact = ECut::None;
 	ECut LastCut = ECut::None;
+	EDrive Power = EDrive::Neutral;
+	EDrive QueuedPower = EDrive::Neutral;
+	bool LastPack = false;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Bark;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Stone;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Earth;
@@ -134,6 +149,9 @@ private:
 	bool bGuard = false;
 	bool bSnap = true;
 	bool bSwingSound = false;
+	bool bWinding = false;
+	bool bCharged = false;
+	double LoadTime = 0.;
 	bool bGrazed = false;
 	bool bShedLeaves = false;
 	bool bLinked = false;
@@ -154,6 +172,7 @@ private:
 	bool bSecondSwing = false;
 	double Draw = 1;
 	double Guard = 0;
+	double ParryLeft = 0.;
 	double Elapsed = 0;
 	double Time = 0;
 	double Twist = 0;

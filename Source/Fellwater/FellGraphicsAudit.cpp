@@ -140,6 +140,10 @@ void FFellGraphicsAudit::Capture(int32 Width, int32 Height, const TArray<FColor>
 
 bool FFellGraphicsAudit::Tick(AFellwaterWalker& Walker, APlayerController& Player, const FString& Scene)
 {
+	if (Scene == TEXT("Stillreach") && FParse::Param(FCommandLine::Get(), TEXT("StillreachEffects")))
+	{
+		return InspectStillreach(Walker, Player);
+	}
 	const double Now = FPlatformTime::Seconds();
 	if (Cases.IsEmpty())
 	{

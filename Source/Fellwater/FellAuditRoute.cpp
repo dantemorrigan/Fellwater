@@ -26,7 +26,7 @@
 
 namespace FellAudit
 {
-	enum EStop { Valley, Highway, DayForest, NightForest, House, Village, Castle, Crypt, Cliff };
+	enum EStop { Valley, Highway, DayForest, NightForest, House, Village, Castle, Crypt, Stillreach };
 	struct FPoint
 	{
 		const TCHAR* Name;
@@ -42,7 +42,7 @@ namespace FellAudit
 		{ TEXT("Village"), FellLevel::Hearth, TEXT("Village") },
 		{ TEXT("Castle"), FellLevel::Hearth, TEXT("Gate") },
 		{ TEXT("Crypt"), FellLevel::Hearth },
-		{ TEXT("Cliff"), FellLevel::TitanCliff, TEXT("Pass") }
+		{ TEXT("Stillreach"), FellLevel::Stillreach, TEXT("Strand") }
 	};
 
 	// Croft 02 in hearth_survey.py. Use its final mesh transform for the door.

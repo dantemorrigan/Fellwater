@@ -13,13 +13,16 @@ using System.Xml;
 
 sealed class CacheProgress
 {
-    public string Title = "Preparing Fellwater", Detail = "Starting Unreal Engine";
+    const string Loading = "Loading";
+    const string Graphics = "Preparing Graphics";
+    public string Title = Loading, Detail = "Starting Unreal Engine";
     public int Done, Total;
     public bool Finished, Failed, LaunchingGame;
 
     readonly HashSet<string> packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    int batch;
-    bool waiting;
+    int batch, packageCount;
+    enum Batch { None, Assets, Shaders, Pipelines }
+    Batch waitingFor;
 
     public void Stage(string title, string detail, int done = 0, int total = 0)
     {
@@ -31,22 +34,31 @@ sealed class CacheProgress
 
     public void Read(string line)
     {
-        if (line.Contains("Building Assets For WindowsEditor"))
-            Stage("Preparing Fellwater", "Opening the local cache");
         if (LaunchingGame)
         {
-            if (line.Contains("LogShaderCompilers: Display: Compiling shader autogen file"))
-                Stage("Preparing shaders", "Loading the shader cache");
-            if (line.Contains("Missing cached shadermap") || line.Contains("Compiling global shaders"))
-                Stage("Compiling shaders", "Preparing materials for this PC");
-            if (line.Contains("LogLoad: LoadMap:")) Stage("Loading the landscape", "Entering Fellwater");
+            // The autogen header check also runs on a warm cache. Only explicit
+            // compile events indicate work, and the launch log has no live total.
+            if ((line.Contains("Missing cached shadermap") && line.Contains(", compiling.")) ||
+                line.Contains("Compiling global shaders") || line.Contains("recompiling all global shaders") ||
+                line.Contains("Recompiling global shaders"))
+                Stage(Graphics, "Compiling shaders");
+            else if (line.Contains("FShaderPipelineCache starting pipeline cache") &&
+                Regex.IsMatch(line, @"enqueued [1-9]\d* tasks for precompile"))
+                Stage(Graphics, "Preparing graphics pipelines");
+            else if (line.Contains("LogLoad: LoadMap:") || line.Contains(" to LoadMap(") ||
+                line.Contains("Game Engine Initialized.") || line.Contains("FinishAllCompilation ") ||
+                (line.Contains("ShaderPipelineCache") && (line.Contains("precompile complete.") ||
+                    line.Contains("Finished, no jobs remaining.") || line.Contains(" completed "))))
+                Stage(Loading, "Entering Fellwater");
             if (line.Contains("Engine is initialized. Leaving FEngineLoop::Init")) Finished = true;
             return;
         }
-        if (waiting && line.Contains("FellCache: "))
+        if (line.Contains("Building Assets For WindowsEditor"))
+            Stage(Loading, "Opening the local cache");
+        if (waitingFor == Batch.Shaders && line.Contains("FellCache: "))
         {
             Match jobs = Regex.Match(line, @"FellCache: (\d+) shader jobs remaining");
-            if (jobs.Success && Title == "Compiling shaders") ShowBatch(int.Parse(jobs.Groups[1].Value), true);
+            if (jobs.Success) ShowBatch(int.Parse(jobs.Groups[1].Value));
             return;
         }
         const string marker = "LogDerivedDataCacheCommandlet: Display: ";
@@ -57,39 +69,62 @@ sealed class CacheProgress
         // The total excludes engine dependencies, so count project packages only.
         Match count = Regex.Match(text, @"^(\d+) packages to load from command line");
         if (count.Success)
-            Stage("Preparing assets", "Reading maps and materials", 0, int.Parse(count.Groups[1].Value));
+        {
+            packageCount = int.Parse(count.Groups[1].Value);
+            Stage(Loading, "Reading maps and materials", 0, packageCount);
+        }
         else if (text.StartsWith("Processing /Game/"))
         {
             packages.Add(text.Substring("Processing ".Length));
-            Done = packages.Count;
-            Detail = string.Format("{0} of {1} project packages", Done, Total);
+            if (waitingFor == Batch.None)
+            {
+                int done = packages.Count;
+                if (done <= packageCount)
+                    Stage(Loading, string.Format("{0} of {1} project packages", done, packageCount), done, packageCount);
+                else
+                    Stage(Loading, string.Format("{0} project packages", done));
+            }
         }
         else if (text.StartsWith("Waiting for "))
         {
             Match pending = Regex.Match(text, @"^Waiting for (\d+) (.+) to finish");
             if (!pending.Success) return;
             int left = int.Parse(pending.Groups[1].Value);
-            bool shaders = Regex.IsMatch(pending.Groups[2].Value, "shader|шейдер", RegexOptions.IgnoreCase);
             // UE can enqueue several batches. A later batch is not a regression.
-            if (!waiting) { Total = left; ++batch; }
-            waiting = true;
-            ShowBatch(left, shaders);
+            if (waitingFor == Batch.None)
+            {
+                string kind = pending.Groups[2].Value;
+                waitingFor = Regex.IsMatch(kind, "PSO|pipeline", RegexOptions.IgnoreCase) ? Batch.Pipelines :
+                    Regex.IsMatch(kind, "shader|шейдер", RegexOptions.IgnoreCase) ? Batch.Shaders : Batch.Assets;
+                ++batch;
+                Done = 0;
+                Total = left;
+            }
+            ShowBatch(left);
         }
         else if (text.StartsWith("Done waiting for "))
         {
-            waiting = false;
-            Stage("Finishing the batch", "Checking for remaining work");
+            waitingFor = Batch.None;
+            Stage(Loading, "Checking for remaining work");
         }
         else if (text.StartsWith("BeginCacheTime="))
-            Stage("Saving the cache", "Verifying the project files");
+            Stage(Loading, "Saving the cache");
     }
 
-    void ShowBatch(int left, bool shaders)
+    void ShowBatch(int left)
     {
-        Total = Math.Max(Total, left);
-        Stage(shaders ? "Compiling shaders" : "Preparing assets",
+        string title = waitingFor != Batch.Assets && left > 0 ? Graphics : Loading;
+        string units = waitingFor == Batch.Shaders ? "shaders" : waitingFor == Batch.Pipelines ? "pipelines" : "assets";
+        // A growing queue invalidates the initial total for the rest of this batch.
+        if (Total == 0 || left > Total - Done)
+        {
+            Stage(title, string.Format(CultureInfo.InvariantCulture, "Batch {0}   ·   {1:N0} {2} remaining",
+                batch, left, units));
+            return;
+        }
+        Stage(title,
             string.Format(CultureInfo.InvariantCulture, "Batch {0}   ·   {1:N0} of {2:N0} {3}",
-                batch, Total - left, Total, shaders ? "shaders" : "assets"), Total - left, Total);
+                batch, Total - left, Total, units), Total - left, Total);
     }
 
     public void Verify(int exitCode, string log)
@@ -123,6 +158,8 @@ sealed class CacheView : FrameworkElement
     readonly Typeface book = Face("Alegreya", FontStyles.Normal);
 
     readonly Brush night = new SolidColorBrush(Color.FromRgb(10, 16, 18));
+    readonly Brush caption = new SolidColorBrush(Color.FromRgb(239, 228, 207));
+    readonly Brush track = new SolidColorBrush(Color.FromRgb(80, 72, 59));
     readonly CroppedBitmap island;
     readonly CroppedBitmap[] reflections;
     public const int FrameMilliseconds = 40;
@@ -138,7 +175,8 @@ sealed class CacheView : FrameworkElement
         var atlas = Picture("Canvas/Loading", 0);
         if (atlas.PixelWidth != 1800 || atlas.PixelHeight != 1552) return;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-        island = new CroppedBitmap(atlas, new Int32Rect(0, 0, 640, 400));
+        // Leave the caption area below the island to WPF, including with legacy atlases.
+        island = new CroppedBitmap(atlas, new Int32Rect(0, 0, 640, 290));
         reflections = new CroppedBitmap[90];
         for (int i = 0; i < reflections.Length; ++i)
             reflections[i] = new CroppedBitmap(atlas, new Int32Rect(i % 5 * 360, 400 + i / 5 * 64, 360, 64));
@@ -193,13 +231,19 @@ sealed class CacheView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         Rect bounds = new Rect(0, 0, Width, Height);
+        double pulse = 0.5 - 0.5 * Math.Cos(clock.Elapsed.TotalSeconds * Math.PI / 1.6);
         if (island != null && !Progress.Failed)
         {
             int frame = (int)(clock.ElapsedMilliseconds / FrameMilliseconds % reflections.Length);
             double scale = Width / 2560;
             dc.DrawRectangle(night, null, bounds);
-            dc.DrawImage(island, new Rect(960 * scale, 520 * scale, 640 * scale, 400 * scale));
+            dc.DrawImage(island, new Rect(960 * scale, 520 * scale, 640 * scale, 290 * scale));
             dc.DrawImage(reflections[frame], new Rect(1100 * scale, 738 * scale, 360 * scale, 64 * scale));
+            Label(dc, Progress.Title, caps, caption, 46 * scale, 851 * scale);
+            const double segment = 360 * 0.24;
+            dc.DrawRectangle(track, null, new Rect(1100 * scale, 904 * scale, 360 * scale, 4 * scale));
+            dc.DrawRectangle(gold, null, new Rect((1100 + pulse * (360 - segment)) * scale,
+                904 * scale, segment * scale, 4 * scale));
             return;
         }
         dc.DrawImage(forest, bounds);
@@ -209,7 +253,6 @@ sealed class CacheView : FrameworkElement
         Label(dc, Progress.Title, caps, ivory, 39, 292);
         Label(dc, Progress.Detail, italic, gold, 23, 340);
 
-        double pulse = 0.5 - 0.5 * Math.Cos(clock.Elapsed.TotalSeconds * Math.PI / 1.6);
         bool known = Progress.Total > 0;
         double fraction = known ? Math.Min(1, (double)Progress.Done / Progress.Total) : pulse;
         if (!Progress.Failed)

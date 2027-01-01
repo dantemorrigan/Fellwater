@@ -249,7 +249,8 @@ void FFellStory::Review(APlayerController& Pad,float Dt,bool& Use)
 	const bool Canopy = Threshold && FParse::Param(FCommandLine::Get(),TEXT("CanopyReview"));
 	const bool Playtest = Polish || FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview"));
 	const bool Journey = Playtest || FParse::Param(FCommandLine::Get(),TEXT("JourneyReview"));
-	const bool Exchange = Playtest || (Journey && FParse::Param(FCommandLine::Get(),TEXT("ExchangeReview")));
+	const bool Handoff = Journey && FParse::Param(FCommandLine::Get(),TEXT("HandoffReview"));
+	const bool Exchange = Playtest || Handoff || (Journey && FParse::Param(FCommandLine::Get(),TEXT("ExchangeReview")));
 	const bool Cabin = Exchange || (Journey && FParse::Param(FCommandLine::Get(),TEXT("CabinReview")));
 	const bool Mirrors = Cabin || (Journey && FParse::Param(FCommandLine::Get(),TEXT("MirrorReview")));
 	const bool Bay = Mirrors || (Journey && FParse::Param(FCommandLine::Get(),TEXT("BayReview")));
@@ -258,7 +259,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt,bool& Use)
 	const bool DriverHands = Cabin && TrailReview;
 	const bool CheckMix = DriverHands && FParse::Param(FCommandLine::Get(),TEXT("JourneyMix"));
 	const bool ApproachReview = TrailReview && FParse::Param(FCommandLine::Get(),TEXT("ApproachReview"));
-	const bool TurnOnly = (ApproachReview || Exchange) && FParse::Param(FCommandLine::Get(),TEXT("TurnOnly"));
+	const bool TurnOnly = Handoff || ((ApproachReview || Exchange) && FParse::Param(FCommandLine::Get(),TEXT("TurnOnly")));
 	const bool ChangesOnly = Journey && FParse::Param(FCommandLine::Get(),TEXT("JourneyChanges"));
 	const bool Gestures = !HandReview && FParse::Param(FCommandLine::Get(),TEXT("GestureReview"));
 	const bool CubeOnly = !HandReview && FParse::Param(FCommandLine::Get(),TEXT("CubeReview"));
@@ -283,7 +284,15 @@ void FFellStory::Review(APlayerController& Pad,float Dt,bool& Use)
 	{
 		if (Gestures && Step < 4) { return; }
 		FString FrameName(Name);
-		if (FParse::Param(FCommandLine::Get(),TEXT("RouteReview")))
+		if (Handoff)
+		{
+			static const TSet<FName> Samples = {TEXT("Offer.png"), TEXT("CubeApproach.png"), TEXT("CubeGrip.png"),
+				TEXT("CubeLift.png"), TEXT("TurnPalm.png"), TEXT("Cradle.png")};
+			if (!Forest || !Samples.Contains(FName(Name))) { return; }
+			FrameName = TEXT("Handoff/") + FrameName;
+			UE_LOG(LogTemp,Display,TEXT("Handoff: %s at clip %.3f s"),Name,Forest->TakeTime(Dt));
+		}
+		else if (FParse::Param(FCommandLine::Get(),TEXT("RouteReview")))
 		{
 			static const TSet<FName> Samples = {TEXT("StoryGrip.png"), TEXT("StoryBelt.png"), TEXT("StoryKindle.png"),
 				TEXT("StoryRaise.png"), TEXT("StoryFlat.png"), TEXT("StorySwing.png")};
@@ -981,7 +990,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt,bool& Use)
 			BayReview.Reset();
 			Step = 8; // Continue the normal trail immediately after leaving the car.
 		}
-		if (Exchange && TurnOnly && Step == 8)
+		if (Exchange && TurnOnly && !Handoff && Step == 8)
 		{
 			// Two stops on the lit side of the parked car, then the last bend.
 			Place(FVector(-478.,-100.,116.),FVector(493.,96.,0.),42.);
@@ -1161,16 +1170,21 @@ void FFellStory::Review(APlayerController& Pad,float Dt,bool& Use)
 			// Forest ticks after Review, before this frame is rendered.
 			const float Take = Forest->TakeTime(Dt);
 			if (Exchange) { Frame(Take,.32f,TEXT("Hesitate.png")); }
-			Frame(Take,.40f,TEXT("CubeApproach.png"));
+			Frame(Take,Handoff ? .48f : .40f,TEXT("CubeApproach.png"));
 			Frame(Take,.56f,TEXT("CubeTouch.png"));
-			Frame(Take,.69f,TEXT("CubeGrip.png"));
-			Frame(Take,.86f,TEXT("CubeLift.png"));
+			Frame(Take,.70f,TEXT("CubeGrip.png"));
+			Frame(Take,.89f,TEXT("CubeLift.png"));
+			if (Handoff)
+			{
+				Frame(Take,1.15f,TEXT("TurnPalm.png"));
+				Frame(Take,1.49f,TEXT("Cradle.png"));
+			}
 			Frame(Take,1.19f,TEXT("CubeDetail.png"),TEXT("SkinReach"));
 		}
 		else { Frame(Forest->TakeTime(),.64f,TEXT("Acceptance.png")); }
 		Frame(Forest->TakeTime(),1.02f,TEXT("Lift.png"));
 		Frame(Forest->TakeTime(),1.94f,TEXT("ForestPull.png"));
-		if (DriverHands && !CheckMix && (!Exchange || TurnOnly) && Forest->TakeTime() >= 2.25f && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))
+		if (DriverHands && !CheckMix && !Handoff && (!Exchange || TurnOnly) && Forest->TakeTime() >= 2.25f && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))
 		{
 			FPlatformMisc::RequestExit(false);
 			return;

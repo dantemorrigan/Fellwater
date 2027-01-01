@@ -24,6 +24,8 @@ public:
 	bool IsKnight() const { return Rival != nullptr; }
 	float PlateFraction() const;
 	float BalanceFraction() const;
+	bool GuardBroken() const;
+	double StrikeLead() const;
 	bool Down() const;
 	bool IsVerdict() const;
 	double FinishLength() const;

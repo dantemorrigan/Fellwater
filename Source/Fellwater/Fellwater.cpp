@@ -21,7 +21,7 @@
 #include "FellEpilogue.h"
 #include "GreatHall.h"
 #include "HearthResidents.h"
-#include "TitanCliff.h"
+#include "StillreachReview.h"
 #include "FellDialogue.h"
 #include "FellWarmup.h"
 #include "FellWalkerBody.h"
@@ -166,14 +166,12 @@ void AFellwaterWalker::BeginPlay()
 	LeafContact = AFellLeafContact::Start(*this);
 	bMoonfall = FellLevel::IsMoonfall(GetWorld());
 	bArena = FellLevel::IsDuel(GetWorld());
+	bKitDuel = bArena && GetWorld()->URL.HasOption(TEXT("KitDuel"));
 	bHearth = FellLevel::IsHearth(GetWorld());
 	bGreatHall = FellLevel::IsGreatHall(GetWorld());
 	if (bHearth || bGreatHall) { GreatHall = MakeShared<FGreatHall>(*this); }
-	if (FellLevel::IsTitanCliff(GetWorld()))
-	{
-		Cliff = MakeShared<FTitanCliff>(*GetWorld());
-		if (GetWorld()->URL.HasOption(TEXT("FromPortal"))) { RiftVeil = 1.f; }
-	}
+	bStillreach = FellLevel::IsStillreach(GetWorld());
+	if (bStillreach && GetWorld()->URL.HasOption(TEXT("FromPortal"))) { RiftVeil = 1.f; }
 	bBlackwater = FellLevel::IsBlackwater(GetWorld());
 	Sword->Equip(*this, *Armour, *Weapon, *StrongHand, *WeakHand);
 	if (bBlackwater && GetWorld()->URL.HasOption(TEXT("Story")))
@@ -220,6 +218,13 @@ float AFellwaterWalker::TakeDamage(float DamageAmount, const FDamageEvent& Event
 	return Applied;
 }
 
+FString AFellwaterWalker::DuelOptions(bool bPad, bool bSwitchMode) const
+{
+	FString Options = bPad ? TEXT("quiet?Pad") : TEXT("quiet");
+	if (bKitDuel != bSwitchMode) { Options += TEXT("?KitDuel"); }
+	return Options;
+}
+
 void AFellwaterWalker::ClearDuel()
 {
 	if (IsValid(Opponent)) { Opponent->Destroy(); }
@@ -237,7 +242,8 @@ FName AFellwaterWalker::ViewTag(int32 Index) const
 	static const FName Hall[] = {TEXT("Threshold"), TEXT("Arcade"), TEXT("Breach"), TEXT("Throne")};
 	static const FName Blackwater[] = {TEXT("Bough"), TEXT("Hollow"), TEXT("Windfall"), TEXT("Ridge")};
 	if (bGreatHall) { return Hall[Index]; }
-	if (Cliff) { return FTitanCliff::ViewTag(Index); }
+	static const FName Plain[] = {TEXT("Strand"), TEXT("Shallows"), TEXT("Wash"), TEXT("Cleft")};
+	if (bStillreach) { return Plain[Index]; }
 	if (bBlackwater) { return Blackwater[Index]; }
 	return bHearth ? Hearth[Index] : bMoonfall ? Chapel[Index] : Valley[Index];
 }
@@ -338,15 +344,22 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 			}
 			else { GoToView(ViewTag(0)); }
 			if (bHearth) { Residents = Cast<AHearthResidents>(UGameplayStatics::GetActorOfClass(this, AHearthResidents::StaticClass())); }
-			if (Cliff) { bPadInput = GetWorld()->URL.HasOption(TEXT("Pad")); }
+			if (bStillreach) { bPadInput = GetWorld()->URL.HasOption(TEXT("Pad")); }
 			Warmup = MakeShared<FFellWarmup>();
-			if (!Cliff && GetWorld()->URL.HasOption(TEXT("Story")))
+			if (!bStillreach && GetWorld()->URL.HasOption(TEXT("Story")))
 			{
 				bPadInput = GetWorld()->URL.HasOption(TEXT("Pad"));
 				StartStory();
 			}
 			else if (bHearth) { ExplorationDoors = MakeShared<FFellEpilogue>(*this); }
 #if !UE_BUILD_SHIPPING
+			if (bStillreach && (ReviewFlag(TEXT("StillreachWalk")) || ReviewFlag(TEXT("StillreachDrift"))
+				|| ReviewFlag(TEXT("StillreachStone"))))
+			{
+				StillreachReview = MakeShared<FStillreachReview>();
+				StillreachReview->bDrift = ReviewFlag(TEXT("StillreachDrift"));
+				StillreachReview->bStone = ReviewFlag(TEXT("StillreachStone"));
+			}
 			const bool bShadowReview = ReviewFlag(TEXT("ShadowReview"));
 			const bool bRunReview = ReviewFlag(TEXT("RunReview"));
 			const bool bLeafReview = ReviewFlag(TEXT("LeafReview"));
@@ -463,7 +476,6 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 #endif
 	}
 	if (ValeMist) { ValeMist->Tick(GetWorld()->GetTimeSeconds()); }
-	if (Cliff) { Cliff->Follow(*this); }
 	if (Warmup)
 	{
 		if (!Warmup->Ready(*this,*Player,DeltaSeconds)) { return; }
@@ -506,17 +518,17 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	if (bCrossingRift)
 	{
 		// Present the full veil before switching maps. The arrival keeps it
-		// over the warmup cameras, then reveals the cliff in the same colour.
+		// over the warmup cameras, then reveals the plain in the same colour.
 		if (RiftVeil < 1.f) { RiftVeil = FMath::Min(1.f,RiftVeil + DeltaSeconds/.65f); }
 		else
 		{
 			bCrossingRift = false;
-			UGameplayStatics::OpenLevel(this,FName(FellLevel::TitanCliff),true,
+			UGameplayStatics::OpenLevel(this,FName(FellLevel::Stillreach),true,
 				bPadInput ? TEXT("quiet?FromPortal?Pad") : TEXT("quiet?FromPortal"));
 		}
 		return;
 	}
-	if (Cliff && RiftVeil > 0.f) { RiftVeil = FMath::Max(0.f,RiftVeil - DeltaSeconds/1.35f); }
+	if (bStillreach && RiftVeil > 0.f) { RiftVeil = FMath::Max(0.f,RiftVeil - DeltaSeconds/1.35f); }
 	if (Story && Story->Ended()) { Story->Tick(*Player,DeltaSeconds); return; }
 	if (!Profile && !HearthReview && !MoonfallReview && !DuelReview && !FootworkReview && (!Review || Review->Finished()) && (Health > 0.f || bArena) && !Sword->Executing() &&
 		(Player->WasInputKeyJustPressed(EKeys::Tab) || Player->WasInputKeyJustPressed(EKeys::Escape) ||
@@ -529,11 +541,19 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	Hurt = FMath::Max(0.f, Hurt - DeltaSeconds * 1.85f);
 	if (bArena)
 	{
+		const bool bPadSwitch = Player->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up);
+		if (bPadSwitch || Player->WasInputKeyJustPressed(EKeys::F7))
+		{
+			UGameplayStatics::OpenLevel(this, FName(FellLevel::Duel), true, DuelOptions(bPadInput || bPadSwitch, true));
+			return;
+		}
 		BoutTime += DeltaSeconds;
+		DuelStepCooldown = FMath::Max(0.f,DuelStepCooldown-DeltaSeconds);
+		DuelStepLeft = FMath::Max(0.f,DuelStepLeft-DeltaSeconds);
 		if (Health>0.f && ResultTime<=0.f)
 		{
 			BreathDelay = FMath::Max(0.f,BreathDelay-DeltaSeconds);
-			if (!bExhausted && GetVelocity().Size2D()>WalkSpeed+12.)
+			if (!bExhausted && DuelStepLeft<=0.f && GetVelocity().Size2D()>WalkSpeed+12.)
 			{
 				SpendStamina(13.f*DeltaSeconds);
 			}
@@ -549,7 +569,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 			if (ResultTime > 1.f && (Player->WasInputKeyJustPressed(EKeys::Enter) ||
 				Player->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)))
 			{
-				UGameplayStatics::OpenLevel(this,FName(FellLevel::Duel),true,bPadInput ? TEXT("quiet?Pad") : TEXT("quiet"));
+				UGameplayStatics::OpenLevel(this,FName(FellLevel::Duel),true,DuelOptions(bPadInput));
 				return;
 			}
 		}
@@ -584,7 +604,7 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	{
 		const FVector To = Opponent->GetActorLocation() - GetActorLocation();
 		const double Facing = To.GetSafeNormal2D().Dot(GetControlRotation().Vector());
-		Lean = 8. * (1. - FMath::SmoothStep(160., 235., To.Size2D())) * FMath::SmoothStep(.55, .9, Facing);
+		Lean = (bKitDuel ? 3. : 8.) * (1. - FMath::SmoothStep(160., 235., To.Size2D())) * FMath::SmoothStep(.55, .9, Facing);
 	}
 	GuardLean = FMath::FInterpTo(GuardLean, Lean, double(DeltaSeconds), 10.);
 	FSwordInput Combat;
@@ -597,9 +617,9 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 		Profile->Tick(*this, *Player);
 	}
 #if !UE_BUILD_SHIPPING
-	else if (Cliff && Cliff->Reviewing())
+	else if (StillreachReview)
 	{
-		Cliff->Review(*this, *Player, Combat, DeltaSeconds);
+		StillreachReview->Tick(*this, *Player, DeltaSeconds);
 	}
 	else if (ArenaReview)
 	{
@@ -669,6 +689,20 @@ void AFellwaterWalker::Tick(float DeltaSeconds)
 	if (Review) { Review->Observe(*this, *Player, DeltaSeconds); }
 #endif
 	if (bLocked) { TrackOpponent(*Player,DeltaSeconds); }
+	if (bArena)
+	{
+		if (bKitDuel) { Combat.Draw = Combat.MagicPressed = Combat.MagicHeld = Combat.Imbue = false; }
+		// Consume the edge even during a step or exhaustion. Holding through
+		// recovery must never start another parry.
+		const bool Held = Combat.Block;
+		Combat.Block = Held && !bGuardDown;
+		bGuardDown = Held;
+	}
+	if (DuelStepLeft > 0.f)
+	{
+		Combat = {};
+		AdvanceDuelStep();
+	}
 	if (bArena && bExhausted)
 	{
 		Combat.Heavy = Combat.Block = false;
@@ -723,21 +757,18 @@ void AFellwaterWalker::ReadControls(APlayerController& Player, float DeltaSecond
 	{
 		return Player.WasInputKeyJustPressed(Key) || Player.WasInputKeyJustPressed(Button);
 	};
-	const bool bLookouts = !Story && !bArena && (!UE_BUILD_SHIPPING || !Cliff);
-#if !UE_BUILD_SHIPPING
-	if (Cliff && FTitanCliff::ExtraView(*this, Player)) { return; }
-#endif
+	const bool bLookouts = !Story && !bArena && (!UE_BUILD_SHIPPING || !bStillreach);
 	if (bLookouts && Pressed(EKeys::One, EKeys::Gamepad_DPad_Up))
 	{
 		GoToView(ViewTag(0));
 		ClearDuel();
 		return;
 	}
-	if (Pressed(EKeys::E, EKeys::Gamepad_FaceButton_Top))
+	if (DuelStepLeft <= 0.f && Pressed(EKeys::E, EKeys::Gamepad_FaceButton_Top))
 	{
 		bPadInput = Player.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);
 		if (Sword->IsLodged()) { Sword->PullFree(); return; }
-		if (!Story && IsValid(Opponent) && Sword->TryExecute(*Opponent)) { return; }
+		if (!Story && !bKitDuel && IsValid(Opponent) && Sword->TryExecute(*Opponent)) { return; }
 	}
 	if (bLookouts && Pressed(EKeys::Two, EKeys::Gamepad_DPad_Right))   { GoToView(ViewTag(1)); return; }
 	if (bLookouts && Pressed(EKeys::Three, EKeys::Gamepad_DPad_Down))  { GoToView(ViewTag(2)); return; }
@@ -751,8 +782,10 @@ void AFellwaterWalker::ReadControls(APlayerController& Player, float DeltaSecond
 	Combat.Light = Player.WasInputKeyJustPressed(EKeys::LeftMouseButton) || (bFire && !bTriggerDown);
 	bTriggerDown = bFire;
 	Combat.Heavy = Pressed(EKeys::RightMouseButton, EKeys::Gamepad_RightShoulder);
+	Combat.HeavyHeld = Player.IsInputKeyDown(EKeys::RightMouseButton) || Player.IsInputKeyDown(EKeys::Gamepad_RightShoulder);
 	Combat.Block = Player.IsInputKeyDown(EKeys::F) || Player.IsInputKeyDown(EKeys::Gamepad_LeftTrigger)
-		|| Player.GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis) > .35f;
+		|| Player.GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis) > (bGuardDown ? .20f : .35f);
+	if (bArena) { Combat.Block |= Pressed(EKeys::F, EKeys::Gamepad_LeftTrigger); }
 	Combat.Draw = Pressed(EKeys::R, EKeys::Gamepad_FaceButton_Left);
 	Combat.MagicPressed = Pressed(EKeys::Q, EKeys::Gamepad_LeftShoulder);
 	Combat.MagicHeld = Player.IsInputKeyDown(EKeys::Q) || Player.IsInputKeyDown(EKeys::Gamepad_LeftShoulder);
@@ -780,6 +813,13 @@ void AFellwaterWalker::ReadControls(APlayerController& Player, float DeltaSecond
 	else if (Forward || Right || DX || DY || Combat.Light || Combat.Heavy || Combat.Block || Combat.Draw || Combat.MagicPressed || Combat.Imbue || Toggle)
 	{ bPadInput = false; }
 	const FVector2D Input(Forward + Stick.Y, Right + Stick.X);
+	if (bArena && (Combat.Light || Combat.Heavy)) { Combat.Direction = Input; }
+	if (bKitDuel && Pressed(EKeys::LeftAlt, EKeys::Gamepad_DPad_Down))
+	{
+		bPadInput = Player.WasInputKeyJustPressed(EKeys::Gamepad_DPad_Down);
+		TryDuelStep(Input);
+	}
+	if (DuelStepLeft > 0.f) { return; }
 	const bool bToggleSprint = !Settings || Settings->UsesSprintToggle();
 	if (!bToggleSprint || (bArena && bExhausted)) { bRunToggled = false; }
 	else if (Pressed(EKeys::LeftShift, EKeys::Gamepad_LeftThumbstick)) { bRunToggled = !bRunToggled; }
@@ -792,9 +832,60 @@ void AFellwaterWalker::ReadControls(APlayerController& Player, float DeltaSecond
 	}
 }
 
+bool AFellwaterWalker::TryDuelStep(const FVector2D& Input)
+{
+	constexpr float Cost = 18.f;
+	auto* Movement = GetCharacterMovement();
+	if (!bKitDuel || ResultTime > 0.f || Health <= 0.f || !IsValid(Opponent) || Opponent->IsDead()
+		|| DuelStepCooldown > 0.f || bExhausted || Stamina < Cost || Footing.Pause > 0.f
+		|| (Movement->MovementMode != MOVE_None && !Movement->IsMovingOnGround())
+		|| Sword->Executing() || Sword->SpeedLimit() < RunSpeed)
+	{
+		return false;
+	}
+	const FVector2D Axis = Input.IsNearlyZero() ? FVector2D(-1., 0.) : Input.GetSafeNormal();
+	const FVector Direction = FRotator(0., GetControlRotation().Yaw, 0.).RotateVector(FVector(Axis.X, Axis.Y, 0.));
+	if (Boundary.HeldOutward(Direction)) { return false; }
+	// Reject a blocked push-off before spending stamina. Character movement sweeps the rest of the stride.
+	const auto* Capsule = GetCapsuleComponent();
+	const FVector Start = GetActorLocation();
+	if (GetWorld()->SweepTestByProfile(Start, Start + Direction * 30., FQuat::Identity,
+		Capsule->GetCollisionProfileName(), Capsule->GetCollisionShape(-1.f),
+		FCollisionQueryParams(SCENE_QUERY_STAT(DuelStep), false, this)))
+	{
+		return false;
+	}
+	StopJumping();
+	ConsumeMovementInputVector();
+	// GoToView keeps movement disabled until the first stride.
+	if (Movement->MovementMode == MOVE_None) { Movement->SetMovementMode(MOVE_Walking); }
+	bRunToggled = false;
+	DuelStepIndex = FMath::Abs(Axis.X) >= FMath::Abs(Axis.Y) ? (Axis.X < 0. ? 0 : 1) : (Axis.Y < 0. ? 2 : 3);
+	DuelStepDirection = Direction;
+	DuelStepLeft = DuelStepDuration;
+	DuelStepCooldown = .70f;
+	SpendStamina(Cost);
+	DuelLessons |= LearnStep;
+	return true;
+}
+
+void AFellwaterWalker::AdvanceDuelStep()
+{
+	auto* Movement = GetCharacterMovement();
+	Movement->MaxWalkSpeed = RunSpeed;
+	Movement->MaxAcceleration = 7200.f;
+	Movement->GroundFriction = 10.f;
+	Movement->BrakingDecelerationWalking = 4200.f;
+	// Keep the initial heading when the camera turns. Leave the last tenth to plant the foot.
+	if (DuelStepLeft > .1f && Movement->IsMovingOnGround() && !Boundary.HeldOutward(DuelStepDirection))
+	{
+		AddMovementInput(DuelStepDirection);
+	}
+}
+
 void AFellwaterWalker::Move(const FVector2D& Input, bool bRun, bool bJump)
 {
-	if (Footing.Pause > 0.f) { return; }
+	if (Footing.Pause > 0.f || DuelStepLeft > 0.f) { return; }
 	if (bArena && bExhausted) { bRun = false; }
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	if (Movement->MovementMode == MOVE_None && (!Input.IsNearlyZero() || bJump))
@@ -909,6 +1000,7 @@ void AFellwaterWalker::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	Super::CalcCamera(DeltaTime, OutResult);
 	if (Warmup && Warmup->PreviewCamera(OutResult)) { return; }
 #if !UE_BUILD_SHIPPING
+	if (ArenaReview && ArenaReview->Outside) { ArenaReview->ArmView(*this,OutResult); return; }
 	if (bBlackwater && ContactReview && ContactReview->FernView(GetActorLocation(),OutResult)) { return; }
 #endif
 	if (Settings)
@@ -955,6 +1047,14 @@ void AFellwaterWalker::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	const double Clearance = 8. + 5. * FMath::SmoothStep(0., 1.85, Head.Gait)
 		+ .6 * FMath::Max(0., Head.GroundLag);
 	Lean.X = FMath::Lerp(Lean.X, FMath::Max(Lean.X, Clearance), Down);
+	if (bKitDuel)
+	{
+		// Keep the near plane in front of the collar even when a quick
+		// downward glance gets ahead of the spring-driven hands.
+		const double LookDown = FMath::SmoothStep(18.,72.,-OutResult.Rotation.GetNormalized().Pitch);
+		Lean.X = FMath::Max(Lean.X, -3. + 22.*LookDown);
+		OutResult.PerspectiveNearClipPlane = 1.5f;
+	}
 	OutResult.Location += Head.Offset + Facing.RotateVector(Lean);
 	if (IsNight())
 	{

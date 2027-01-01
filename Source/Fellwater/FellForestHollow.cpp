@@ -16,6 +16,7 @@ namespace
 	constexpr const TCHAR* HollowMesh = TEXT("/Game/Dale/Hollow/SK_HollowOffer.SK_HollowOffer");
 	constexpr const TCHAR* HollowIdle = TEXT("/Game/Dale/Hollow/Animations/A_Hollow_Idle.A_Hollow_Idle");
 	constexpr const TCHAR* HollowStalk = TEXT("/Game/Dale/Hollow/Animations/A_Hollow_Stalk.A_Hollow_Stalk");
+	constexpr double PalmYaw = -59.;
 }
 
 TSharedPtr<FStreamableHandle> FFellForest::PreloadVisitor()
@@ -74,12 +75,15 @@ bool FFellForestHollow::Create(AActor& Owner, FVector Entry, FVector StartHeadin
 	const FVector Fingers = Bind[Knuckle].GetLocation()-Bind[Hand].GetLocation();
 	const FVector Curl = Bind[Tips].GetLocation()-Bind[Knuckle].GetLocation();
 	const FQuat Closed = FRotationMatrix::MakeFromXZ(Fingers,Curl).ToQuat();
-	const FQuat Open = FRotator(-4.,-47.,0.).Quaternion();
+	// The pad rises towards the fingers. Pitch the wrist to level its
+	// bearing surface, then mark the centre between the heel and knuckles.
+	const FQuat Open = FRotator(-5.5,PalmYaw,0.).Quaternion();
 	OpenHand = Open * Closed.Inverse() * Bind[Hand].GetRotation();
 	KnuckleAxis = Bind[Hand].GetRotation().UnrotateVector(Closed.GetAxisY());
 	TipsAxis = Bind[Knuckle].GetRotation().UnrotateVector(Closed.GetAxisY());
 	ThumbAxis = Bind[Hand].GetRotation().UnrotateVector(Closed.GetAxisX());
-	PalmOffset = Bind[Hand].GetRotation().UnrotateVector(17.4*Closed.GetAxisX());
+	const FVector Seat = FRotator(0.,PalmYaw,0.).RotateVector(FVector(18.5,0.,2.70));
+	PalmOffset = OpenHand.UnrotateVector(Seat);
 
 	auto* Body = NewObject<UPoseableMeshComponent>(&Owner);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -327,14 +331,14 @@ void FFellForestHollow::RaiseHand(double Lift, float Take)
 	// Unload vertically as the cube lifts. The elbow draws back only once
 	// the fingertips have clearance, without sliding under the player's hand.
 	const float SinceContact = Take-ContactTime;
-	const double Lower = FMath::SmoothStep(0.f,.29f,SinceContact);
-	const double Retract = FMath::SmoothStep(.13f,.76f,SinceContact);
+	const double Lower = FMath::SmoothStep(.11f,.42f,SinceContact);
+	const double Retract = FMath::SmoothStep(.28f,.83f,SinceContact);
 	// A planted shoulder still breathes. Keep the offered palm at the
 	// same world height until the grasp and return below the cube.
 	const double Height = PalmHeight.GetValue()-Base.GetLocation().Z;
 	const FVector Tuck(65.,54.,Height-26.*Retract);
 	const FVector Gather = FMath::Lerp(Start,Tuck,FMath::SmoothStep(.045,.60,Lift));
-	const FVector Gift(111.-23.*Retract,18.,Height-6.*Lower-5.*Retract);
+	const FVector Gift(111.-23.*Retract,18.,Height-4.*Lower-5.*Retract);
 	const FVector Pole = FMath::Lerp(Upper.GetSafeNormal(),FVector(-.38,.88,-.97),FMath::SmoothStep(0.,.55,Lift));
 	BendLimb(Arm,Elbow,Hand,FMath::Lerp(Gather,Gift,Reach),Pole);
 	Joints[Hand].SetRotation(FQuat::Slerp(Joints[Hand].GetRotation(),OpenHand,FMath::SmoothStep(.10,.59,Lift)));
@@ -342,10 +346,14 @@ void FFellForestHollow::RaiseHand(double Lift, float Take)
 
 FVector FFellForestHollow::OnPalm() const
 {
-	// SK_Hollow's opened palm, pitched down four degrees, has its highest
-	// pad 4.49 cm above the hand axis at this seating point.
 	return Base.TransformPosition(Joints[Hand].TransformPosition(PalmOffset))
-		+ FVector(0.,0.,4.49+.5*FellCubeMotion::SideCm);
+		+ FVector::UpVector*(.5*FellCubeMotion::SideCm);
+}
+
+FQuat FFellForestHollow::CubeOrientation() const
+{
+	// Keep the base horizontal with one edge parallel to the fingers.
+	return Base.GetRotation()*FRotator(0.,PalmYaw-90.,0.).Quaternion();
 }
 
 FVector FFellForestHollow::Foot(FName Joint) const

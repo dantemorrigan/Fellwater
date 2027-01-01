@@ -18,7 +18,6 @@
 
 namespace
 {
-	using namespace FellUI;
 	constexpr int32 PreviewRow = 3, ResetRow = 4, ContinueRow = 5;
 
 	// Slate draws after scene calibration. Only these test patches mirror the display curve.
@@ -57,7 +56,7 @@ namespace
 			{
 				Box(0, Area(0, 0, W, H), FLinearColor::Black);
 				FSlateDrawElement::MakeBox(Out, Layer + 1, Area(.18f*W, .11f*H, .64f*W, .61f*H),
-					Art(TEXT("Egrets")), ESlateDrawEffect::None, Gray(13));
+					FellUI::Art(TEXT("Egrets")), ESlateDrawEffect::None, Gray(13));
 				for (int32 I = 0; I < 5; ++I) { Box(1, Area(I*W/5, .84f*H, W/5, .16f*H), Gray(I*6)); }
 			}
 			else if (Index == 1)
@@ -84,7 +83,7 @@ namespace
 	{
 		static const FSliderStyle Style = []()
 		{
-			FSlateBrush Handle = *Art(TEXT("Fader"));
+			FSlateBrush Handle = *FellUI::Art(TEXT("Fader"));
 			Handle.SetImageSize(FVector2f(26,36));
 			const auto& Line = *FCoreStyle::Get().GetBrush("WhiteBrush");
 			FSliderStyle Slider;

@@ -27,6 +27,12 @@ void AFellCombatHUD::DrawLesson(const AFellwaterWalker& Knight)
 	}
 	if (Enemy.Down() || Sword.IsSheathed() || Sword.CastingBlend()>.05) { return; }
 	if (Knight.bExhausted && !Sword.HasCounter()) { return; }
+	if (Enemy.GuardBroken())
+	{
+		FFellHints::Prompt(*this,W,H,Pad ? LOCTEXT("OpenPad","[RT] Strike now") : LOCTEXT("Open","[LMB] Strike now"),Y,-1.f,X);
+		return;
+	}
+	if (Sword.ChargeMeter()>0.f || Knight.DuelStepLeft>0.f) { return; }
 
 	// An unlearned action gets one short cue per bout. A parry can
 	// interrupt a less urgent cue before the counter window closes.
@@ -45,9 +51,11 @@ void AFellCombatHUD::DrawLesson(const AFellwaterWalker& Knight)
 	else if (!Duel.Lesson && Now >= Duel.NextLesson)
 	{
 		if ((Pending & Player::LearnLock) && !Knight.bLocked) { Next = Player::LearnLock; }
+		else if (Knight.IsKitDuel() && (Pending & Player::LearnCharge)) { Next = Player::LearnCharge; }
+		else if (Knight.IsKitDuel() && (Pending & Player::LearnStep)) { Next = Player::LearnStep; }
 		else if (Close && (Pending & Player::LearnLight)) { Next = Player::LearnLight; }
 		else if (Close && (Pending & Player::LearnHeavy)) { Next = Player::LearnHeavy; }
-		else if ((Pending & Player::LearnFire) && Sword.Heat()<=0 && Sword.Recharge()<=0) { Next = Player::LearnFire; }
+		else if (!Knight.IsKitDuel() && (Pending & Player::LearnFire) && Sword.Heat()<=0 && Sword.Recharge()<=0) { Next = Player::LearnFire; }
 	}
 	if (Next)
 	{
@@ -62,13 +70,17 @@ void AFellCombatHUD::DrawLesson(const AFellwaterWalker& Knight)
 	case Player::LearnLock:
 		Text = Pad ? LOCTEXT("FocusPad","Press [RS] to lock on") : LOCTEXT("Focus","[MMB] Lock on"); break;
 	case Player::LearnGuard:
-		Text = Pad ? LOCTEXT("WardPad","Hold [LT] to parry") : LOCTEXT("Ward","Hold [F] to parry"); break;
+		Text = Pad ? LOCTEXT("TapPad","Tap [LT] as the blade arrives") : LOCTEXT("Tap","Tap [F] as the blade arrives"); break;
 	case Player::LearnRiposte:
 		Text = Pad ? LOCTEXT("ClashPad","[RT] Riposte after a parry") : LOCTEXT("Clash","[LMB] Riposte after a parry"); break;
 	case Player::LearnLight:
 		Text = Pad ? LOCTEXT("CutPad","[RT] Quick cut") : LOCTEXT("Cut","[LMB] Quick cut"); break;
 	case Player::LearnHeavy:
 		Text = Pad ? LOCTEXT("HeavyPad","[RB] Heavy cut") : LOCTEXT("Heavy","[RMB] Heavy cut"); break;
+	case Player::LearnCharge:
+		Text = Pad ? LOCTEXT("LoadPad","Hold [RB] to break guard") : LOCTEXT("Load","Hold [RMB] to break guard"); break;
+	case Player::LearnStep:
+		Text = Pad ? LOCTEXT("StepPad","[D-pad Down] Quickstep") : LOCTEXT("Step","[Left Alt] Quickstep"); break;
 	case Player::LearnFire:
 		Text = Pad ? LOCTEXT("KindlePad","[B] Kindle blade") : LOCTEXT("Kindle","[C] Kindle blade"); break;
 	default: return;
@@ -146,6 +158,7 @@ void AFellCombatHUD::DrawDuel(const AFellwaterWalker& Knight)
 		const float Balance = 167*S*Enemy->BalanceFraction();
 		DrawRect(Gold,Mid-Balance,Top+50*S,2*Balance,Hair*2);
 		Stamp(TEXT("Star"),Mid,Top+51*S,10*S,15*S,Gold);
+		if (Enemy->GuardBroken()) { Label(LOCTEXT("Broken","Guard broken"),Mid,Top+76*S); }
 
 		// Offset the shorter green track and notch its quarters. The silver
 		// thread stays with the red health bar on both sides of the duel.
@@ -167,6 +180,24 @@ void AFellCombatHUD::DrawDuel(const AFellwaterWalker& Knight)
 		{
 			const float Opacity = FMath::SmoothStep(0.f,.13f,Age)*(1.f-FMath::SmoothStep(1.54f,2.25f,Age));
 			Label(Spent ? LOCTEXT("Spent","Exhausted") : LOCTEXT("Wounded","Low health"),L+97*S,Top+75*S,Opacity);
+		}
+		if (Knight.IsKitDuel())
+		{
+			const float Power = Sword.ChargeMeter();
+			if (Power>0.f)
+			{
+				DrawRect(Ink,Mid-78*S,Top+68*S,156*S,6*S);
+				DrawRect(Power>=1.f ? Gold : Brass,Mid-78*S,Top+69*S,156*S*Power,4*S);
+				if (Power>=1.f) { Label(LOCTEXT("Release","Release"),Mid,Top+92*S); }
+			}
+			Label(LOCTEXT("Style","Longsword trial"),.88f*W,Top+20*S);
+		}
+		const double Lead = Enemy->StrikeLead();
+		if (!Knight.bExhausted && !Knight.bGuardDown && Knight.DuelStepLeft <= 0.f &&
+			!Sword.IsAttacking() && !Sword.IsSheathed() && !Sword.CanParry() && !Sword.HasCounter() &&
+			Lead <= .24 && Lead > .015)
+		{
+			Label(Knight.bPadInput ? LOCTEXT("ParryPad","Tap LT") : LOCTEXT("Parry","Tap F"),Mid,Top+92*S);
 		}
 		DrawLesson(Knight);
 	}

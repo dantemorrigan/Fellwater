@@ -35,6 +35,8 @@ AFellWight* AFellWight::SpawnKnight(AFellwaterWalker& Player)
 
 float AFellWight::PlateFraction() const { return Rival ? Rival->Armour() : 0.f; }
 float AFellWight::BalanceFraction() const { return Rival ? Rival->Balance*.01f : 0.f; }
+bool AFellWight::GuardBroken() const { return Rival && Rival->GuardBroken(); }
+double AFellWight::StrikeLead() const { return Rival ? Rival->StrikeLead() : 1.; }
 bool AFellWight::Down() const { return Rival && Rival->IsDown(); }
 bool AFellWight::IsVerdict() const { return Rival && Rival->bVerdict; }
 double AFellWight::FinishLength() const { return Rival ? (IsVerdict() ? 2.59 : 1.99) : FWightMotion::Duration(EWightMove::Finish); }
@@ -89,7 +91,15 @@ namespace
 		return Move==EWightMove::Slash || Move==EWightMove::Chop || Move==EWightMove::DoubleCut;
 	}
 	// The return stroke hands off at the end of Forehand, in authored seconds.
-	constexpr double Contact[] = {.47,.39,.52,.91};
+	constexpr double DuelContactTimes[] = {.47,.39,.52,.91};
+}
+
+double UFellDuelist::StrikeLead() const
+{
+	if (!Swinging(Foe->Move) || bConnected || !Foe->Target || Foe->Target->Health <= 0.f) { return 1.; }
+	const FVector Toward = Foe->Target->GetActorLocation() - Foe->GetActorLocation();
+	if (Toward.SizeSquared2D() > FMath::Square(210.) || Toward.GetSafeNormal2D().Dot(Foe->GetActorForwardVector()) < .72) { return 1.; }
+	return DuelContactTimes[Stroke] - Foe->Time;
 }
 
 void UFellDuelist::Pose(float Dt)
@@ -106,7 +116,8 @@ void UFellDuelist::Pose(float Dt)
 	const double Side = FMath::Abs(Speed.GetSafeNormal2D().Dot(Foe->GetActorRightVector()));
 	Steps += Dt*FFellHarness::DuelCadence(Pace,Side);
 	double Twist;
-	FTransform Local = UFellSword::DuelStroke(Swing ? Stroke : Cover ? -2 : -1,T,Twist);
+	const int32 GuardPose = bHighGuard ? -3 : -2;
+	FTransform Local = UFellSword::DuelStroke(Swing ? Stroke : Cover ? GuardPose : -1,T,Twist);
 	Local.AddToTranslation(Rig.DuelCarry()+FVector(0,0,163.+.65*FMath::Sin(Clock*2.1)));
 	if (Weak)
 	{
@@ -189,7 +200,7 @@ void UFellDuelist::Think(float Dt)
 	GuardDelay = FMath::Max(0.f,GuardDelay-Dt);
 	Unhurt += Dt;
 	if (Unhurt>1.3f) { Balance = FMath::Min(100.f,Balance+17.f*Dt); }
-	if (!Swing || Time < Contact[Stroke]-.25)
+	if (!Swing || Time < DuelContactTimes[Stroke]-.25)
 	{
 		Foe->TurnTo(Toward,Dt*(Move == EWightMove::Flinch ? 73.f : 220.f));
 	}
@@ -201,7 +212,7 @@ void UFellDuelist::Think(float Dt)
 	}
 	if (Swing)
 	{
-		const float T = float(Contact[Stroke]);
+		const float T = float(DuelContactTimes[Stroke]);
 		const double Step = FMath::SmoothStep(T-.33f,T-.14f,Time)*(1.f-FMath::SmoothStep(T-.14f,T+.06f,Time));
 		Desired = Foe->GetActorForwardVector()*(FMath::Clamp((Range-126.)*3.,0.,130.)*Step);
 		if (Move == EWightMove::DoubleCut && Time >= .66f && Stroke == 0)
@@ -219,15 +230,23 @@ void UFellDuelist::Think(float Dt)
 		return;
 	}
 	const auto* Weapon = Foe->Target->Sword.Get();
-	if (!Defend && Range < 213. && GuardDelay<=0 && Weapon->IsAttacking() && Unhurt>.88f && Bouts>0)
+	// React to the visible lift, not the button press. A committed swing or
+	// a recent stagger leaves the knight unable to raise the sword in time.
+	const bool Overhead = Weapon->RaisingHighCut();
+	if (!Defend && Range < 213. && GuardDelay<=0 && Weapon->IsAttacking() && Unhurt>.88f && (Bouts>0 || Overhead))
 	{
 		Foe->Enter(EWightMove::Block);
 		GuardDelay = 2.8f;
 		Delay = .61f;
 	}
+	if (Foe->Move == EWightMove::Block && Overhead && Range < 213.)
+	{
+		bHighGuard = true;
+		Delay = FMath::Max(Delay,.44f);
+	}
 	if (Foe->Move == EWightMove::Block && Delay>0.f)
 	{
-		Desired = Foe->GetActorRightVector()*(Bouts%2 ? 38. : -38.);
+		if (!bHighGuard) { Desired = Foe->GetActorRightVector()*(Bouts%2 ? 38. : -38.); }
 		if (Range<155.) { Desired -= Toward*78.; }
 	}
 	else if (Delay<=0 && Range<194. && Toward.Dot(Foe->GetActorForwardVector())>.88)
@@ -249,12 +268,13 @@ void UFellDuelist::Think(float Dt)
 		}
 		Foe->Enter(Desired.IsNearlyZero() ? EWightMove::Idle : Desired.Size2D()>180. ? EWightMove::Run : EWightMove::Walk);
 	}
+	if (Foe->Move != EWightMove::Block) { bHighGuard = false; }
 	Advance(Desired,Dt);
 }
 
 void UFellDuelist::Attack(float Dt)
 {
-	const double HitAt = Contact[Stroke];
+	const double HitAt = DuelContactTimes[Stroke];
 	const double Time = Foe->Time;
 	if (Time >= HitAt-.22 && Time-Dt < HitAt-.22)
 	{
@@ -299,6 +319,14 @@ void UFellDuelist::Attack(float Dt)
 
 void UFellDuelist::Fight(float Dt)
 {
+	// Ease only the attacking knight into contact. Player input, camera,
+	// parry expiry and physics keep their normal clock, even across travel.
+	if (Foe->Target->bArena && Swinging(Foe->Move))
+	{
+		const double Lead = StrikeLead();
+		const double Focus = (1. - FMath::SmoothStep(.24,.36,Lead)) * FMath::SmoothStep(-.10,-.01,Lead);
+		Dt *= float(1. - .32 * Focus);
+	}
 	// Sample before moving the actor. A lunge travels as well as turning.
 	Before = FTransform(FVector(0,0,-14.1))*Steel->GetComponentTransform();
 	Foe->Time += Dt;
@@ -318,7 +346,7 @@ void UFellDuelist::Fight(float Dt)
 	if (Foe->Target->Health <= 0.f)
 	{
 		Speed = FVector::ZeroVector;
-		if (Swinging(Foe->Move) && Foe->Time > Contact[Stroke]+.37) { Foe->Enter(EWightMove::Idle); }
+		if (Swinging(Foe->Move) && Foe->Time > DuelContactTimes[Stroke]+.37) { Foe->Enter(EWightMove::Idle); }
 		Pose(Dt);
 		Drive(Dt);
 		return;

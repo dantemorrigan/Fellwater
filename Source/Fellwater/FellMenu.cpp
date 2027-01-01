@@ -223,7 +223,7 @@ TSharedRef<SWidget> SFellMenu::Button(EAction Action, FText Text, FName Icon)
 {
 	using namespace FellUI;
 	const bool bSmall = Current == EPage::Settings || Current == EPage::Controls;
-	const float Height = bSmall ? 62.f : Current == EPage::Places ? 72.f : 82.f;
+	const float Height = bSmall ? 62.f : Current == EPage::Places ? 64.f : 82.f;
 	const int32 Index = Actions.Add(Action) + (Current == EPage::Settings ? FFellSettings::Count : 0);
 	const float Size = bSmall ? 32.f : 45.f;
 	return SNew(SBox).HeightOverride(Height)
@@ -322,6 +322,7 @@ void SFellMenu::ShowPlaces()
 		View(EAction::Hearth, TEXT("Hearth.png"));
 		View(EAction::Blackwater, TEXT("Blackwater.png"));
 		View(EAction::GreatHall, TEXT("GreatHall.png"));
+		View(EAction::Stillreach, TEXT("Stillreach.png"));
 		View(EAction::NPCRoom, TEXT("Shepherd.png"));
 	}
 	auto Choices = SNew(SVerticalBox);
@@ -330,6 +331,7 @@ void SFellMenu::ShowPlaces()
 	Choices->AddSlot().AutoHeight()[ Button(EAction::Hearth, LOCTEXT("Hearth","Hearth Vale"), TEXT("Marks/Hearth")) ];
 	Choices->AddSlot().AutoHeight()[ Button(EAction::Blackwater, LOCTEXT("Blackwater","Blackwater Wood"), TEXT("Marks/Blackwater")) ];
 	Choices->AddSlot().AutoHeight()[ Button(EAction::GreatHall, LOCTEXT("GreatHall","Blackspire Hall"), TEXT("Marks/Hearth")) ];
+	Choices->AddSlot().AutoHeight()[ Button(EAction::Stillreach, LOCTEXT("Stillreach","Stillreach"), TEXT("Marks/Stillreach")) ];
 	if (!UE_BUILD_SHIPPING || FPackageName::DoesPackageExist(TEXT("/Game/Lab/NPCRoom")))
 	{
 		Choices->AddSlot().AutoHeight()[ Button(EAction::NPCRoom, LOCTEXT("NPCRoom","Shepherd's Lane"), TEXT("Marks/Explore")) ];
@@ -413,8 +415,9 @@ void SFellMenu::LoadingDrawn()
 	});
 	// OpenLevel queues travel for the next engine tick. Present this opaque
 	// HUD first, then skip UE's redundant pre-unload viewport redraw.
-	const TCHAR* Options = bInsideKeep ? TEXT("quiet?InsideKeep") : bStoryTravel ? (bGamepad ? TEXT("quiet?Story?Pad") : TEXT("quiet?Story")) :
-		(bGamepad && Destination == FName(FellLevel::Duel) ? TEXT("quiet?Pad") : TEXT("quiet"));
+	FString Options = bInsideKeep ? TEXT("quiet?InsideKeep") : bStoryTravel ? (bGamepad ? TEXT("quiet?Story?Pad") : TEXT("quiet?Story")) : TEXT("quiet");
+	if (Destination == FName(FellLevel::Duel)) { Options = Walker->DuelOptions(bGamepad); }
+	if (Destination == FName(FellLevel::Stillreach) && bGamepad) { Options += TEXT("?Pad"); }
 	UGameplayStatics::OpenLevel(Walker.Get(), Destination, true, Options);
 }
 
@@ -437,6 +440,7 @@ FText SFellMenu::Description() const
 	case EAction::Moonfall: return LOCTEXT("ChapelDesc","Climb the moonlit trail to the chapel.");
 	case EAction::Hearth: return LOCTEXT("HearthDesc","Walk the empty village road to Blackspire.");
 	case EAction::GreatHall: return LOCTEXT("GreatHallDesc","Search the ruined hall for a way down to the catacombs.");
+	case EAction::Stillreach: return LOCTEXT("StillreachDesc","Cross the storm plain beneath the Watcher and the twin spires.");
 	case EAction::NPCRoom: return LOCTEXT("RoomDesc","Meet Rowan, a shepherd looking for a lost ewe after dark. NPC test scene.");
 	case EAction::Blackwater: return LOCTEXT("BlackwaterDesc","Follow a damp trail through the spruce at dusk.");
 	case EAction::Spawn: return LOCTEXT("SpawnHint","Face open ground to summon a wight.");
@@ -532,6 +536,7 @@ void SFellMenu::Activate(EAction Action)
 		break;
 	case EAction::Hearth:
 	case EAction::GreatHall:
+	case EAction::Stillreach:
 	case EAction::Blackwater:
 	case EAction::Moonfall:
 	case EAction::NPCRoom:
@@ -544,6 +549,7 @@ void SFellMenu::Activate(EAction Action)
 		if (Action == EAction::NPCRoom) { Map = TEXT("/Game/Lab/NPCRoom"); }
 		if (Action == EAction::Hearth) { Map = FellLevel::Hearth; }
 		if (Action == EAction::GreatHall) { Map = FellLevel::Hearth; }
+		if (Action == EAction::Stillreach) { Map = FellLevel::Stillreach; }
 		if (Action == EAction::Blackwater) { Map = FellLevel::Blackwater; }
 		if (!FPackageName::DoesPackageExist(Map))
 		{

@@ -63,8 +63,14 @@ bool UFellDuelist::Sweep(FVector A, FVector B, FVector C, FVector D, FHitResult&
 	return false;
 }
 
+bool UFellDuelist::GuardBroken() const
+{
+	return bGuardBroken && Foe->Move == EWightMove::Flinch && Foe->Time < Flinch;
+}
+
 void UFellDuelist::Recoil(FVector Direction, float Strength, float Duration)
 {
+	bGuardBroken = bHighGuard = false;
 	Foe->Enter(EWightMove::Flinch);
 	Foe->Time = 0.f;
 	Shock = Strength;
@@ -94,18 +100,26 @@ float UFellDuelist::Receive(float Amount, const FDamageEvent& Event)
 	if (Burn && Foe->Health<=0) { return 0.f; }
 	const FName Bone = Joint(Hit.BoneName);
 	const bool Heavy = !Fire && Foe->Target->Sword->IsHeavyBlow();
+	const bool Charged = !Fire && Foe->Target->Sword->Charged();
 	const FVector Away = (Foe->GetActorLocation()-Foe->Target->GetActorLocation()).GetSafeNormal2D();
 	const FVector Force = (Point.ShotDirection*.62+Away*.91).GetSafeNormal();
 	const FVector At = Hit.ImpactPoint;
 	const float Strength = FWightFX::BladeStrength(Amount);
 	if (!Fire && Hit.Item==int32(EWightSurface::Guard))
 	{
-		Balance = FMath::Max(0.f,Balance-(Heavy ? 43.f : 19.f));
+		Balance = FMath::Max(0.f,Balance-(Charged ? 100.f : Heavy ? 43.f : 19.f));
 		Unhurt = 0.f;
 		FWightFX::Emit(GetWorld(),EWightCue::Block,At,Hit.ImpactNormal,Strength);
 		Impulse(Bone,At,Force*1020.);
-		if (Balance<=0) { Recoil(Force,.78f,.92f); }
-		UE_LOG(LogTemp,Display,TEXT("Duel: steel intercept, balance %.0f"),Balance);
+		if (Balance<=0)
+		{
+			const bool Kit = Foe->Target->IsKitDuel();
+			Recoil(Force,.78f,Kit ? 1.12f : .92f);
+			bGuardBroken = Kit;
+			if (Kit) { GuardDelay = 2.8f; }
+		}
+		UE_LOG(LogTemp,Display,TEXT("Duel: steel intercept, balance %.0f charged=%d broken=%d health=%.1f"),
+			Balance,int32(Charged),int32(bGuardBroken),Foe->Health);
 		return 0.f;
 	}
 	const int32 Slot = Zone(Bone);
@@ -113,7 +127,7 @@ float UFellDuelist::Receive(float Amount, const FDamageEvent& Event)
 	const bool Covered = Plate>0;
 	if (!Fire)
 	{
-		Plate = FMath::Max(0.f,Plate-((Heavy ? 34.f : 11.f)+Strength*14.f));
+		Plate = FMath::Max(0.f,Plate-((Charged ? 51.f : Heavy ? 34.f : 11.f)+Strength*14.f));
 		FWightFX::Emit(GetWorld(),Covered ? EWightCue::Plate : EWightCue::Flesh,At,Hit.ImpactNormal,.43f+.57f*Strength);
 		// Physical links include the lip of a plate. Reach the recessed steel
 		// without projecting through the whole limb.
@@ -132,15 +146,15 @@ float UFellDuelist::Receive(float Amount, const FDamageEvent& Event)
 	if (!Burn)
 	{
 		Unhurt = 0.f;
-		const float Strain = (Heavy ? 63.f : Fire ? 28.f : 23.f)+Strength*12.f+(Slot==3 ? 18.f : 0.f);
+		const float Strain = (Charged ? 86.f : Heavy ? 63.f : Fire ? 28.f : 23.f)+Strength*12.f+(Slot==3 ? 18.f : 0.f);
 		Balance = FMath::Max(0.f,Balance-Strain);
 		Impulse(Bone,At,Force*((Heavy ? 1900. : 650.)+1300.*Strength));
 	}
 	if (Foe->Health<=0)
 	{
-		if (IsDown() || Foe->Move==EWightMove::Stagger)
+		if (IsDown() || Foe->Move==EWightMove::Stagger || Foe->Target->IsKitDuel())
 		{
-			if (!Fire && Heavy && !Covered && Slot==0) { Sever(TEXT("Head")); }
+			if (!Foe->Target->IsKitDuel() && !Fire && Heavy && !Covered && Slot==0) { Sever(TEXT("Head")); }
 			Foe->Enter(EWightMove::Death);
 			Release(Force*3140.,Bone,At);
 		}

@@ -136,10 +136,11 @@ void FFellGripReview::Sample(const AFellwaterWalker& Walker, const APlayerContro
 	const bool bGripped = bCutting && bHeld;
 	const bool bCheckFrame = bHeld && (bCutting || FMath::Abs(Sword.PreviousFrame.Rotator().Pitch) < 30.);
 	static const TCHAR* Cuts[] = {TEXT("Forehand"),TEXT("Backhand"),TEXT("Descending"),TEXT("HighCut"),TEXT("Rising"),TEXT("Riposte")};
+	static const TCHAR* TrialCuts[] = {TEXT("Slice"),TEXT("Return"),TEXT("Drop"),TEXT("Chop"),TEXT("Thrust"),TEXT("Counter")};
 	const TCHAR* Action = TEXT("Idle");
 	if (bReset) { Action = TEXT("Reset"); }
 	else if (bExecution) { Action = TEXT("Execution"); }
-	else if (bCutting) { Action = Cuts[int32(Sword.Cut)]; }
+	else if (bCutting) { Action = (Sword.UsePack() ? TrialCuts : Cuts)[int32(Sword.Cut)]; }
 	else if (Sword.Fire->Blend() > 0.) { Action = TEXT("Spell"); }
 	else if (Sword.Draw <= 0.) { Action = TEXT("Sheathed"); }
 	else if (Sword.Draw < 1.) { Action = Sword.bDrawn ? TEXT("Draw") : TEXT("Stow"); }
@@ -289,6 +290,10 @@ void FFellGripReview::Sample(const AFellwaterWalker& Walker, const APlayerContro
 		const double Y = Rect.Min.Y + .5 * Rect.Height() * (1. - Clip.Y / Clip.W);
 		Rows += FString::Printf(TEXT(",%.1f,%.1f"), X, Y);
 	}
+	const FVector Centre = Chest.InverseTransformPosition(Sword.Grip.GetLocation());
+	const FVector Point = Chest.InverseTransformPosition(Sword.Grip.TransformPosition(FVector(0,0,121.1)));
+	Rows += FString::Printf(TEXT(",%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f"),Centre.X,Centre.Y,Centre.Z,
+		Point.X,Point.Y,Point.Z,Sword.Twist);
 	Rows += LINE_TERMINATOR;
 }
 
@@ -308,6 +313,7 @@ void FFellGripReview::Report()
 	}
 	Header += TEXT(",action,check_frame,r_twist_deg,r_slide_mm,r_margin_px,l_twist_deg,l_slide_mm,l_margin_px,arm_gap_mm,edge_deg");
 	Header += TEXT(",r_elbow_deg,l_elbow_deg,pommel_x_px,pommel_y_px,pommel_end_x_px,pommel_end_y_px");
+	Header += TEXT(",grip_x,grip_y,grip_z,tip_x,tip_y,tip_z,torso_deg");
 	FString RunName;
 	FParse::Value(FCommandLine::Get(),TEXT("GripRun="),RunName);
 	RunName = FPaths::MakeValidFileName(RunName);

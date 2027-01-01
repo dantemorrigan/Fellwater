@@ -27,7 +27,9 @@ void FFellSettings::ApplyCamera(FPostProcessSettings& Glass) const
 	Glass.bOverride_FilmGrainIntensity = true;
 	Glass.FilmGrainIntensity = Rows[Grain].Value / 100.f;
 	Glass.bOverride_SceneFringeIntensity = Glass.bOverride_ChromaticAberrationStartOffset = true;
-	Glass.SceneFringeIntensity = Rows[Aberration].Value / 100.f;
+	// The desktop tonemapper skips the entire pass at or below 0.01.
+	const int32 Fringe = Rows[Aberration].Value;
+	Glass.SceneFringeIntensity = Fringe == 1 ? .0101f : Fringe / 100.f;
 	Glass.ChromaticAberrationStartOffset = .55f;
 
 	const int32 Shutter = Rows[MotionBlur].Value;

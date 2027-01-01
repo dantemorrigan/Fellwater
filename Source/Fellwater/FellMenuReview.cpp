@@ -617,27 +617,61 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 		});
 		return;
 	}
-	if (FParse::Param(FCommandLine::Get(), TEXT("BlackwaterReview")))
+	const bool bStillreach = FParse::Param(FCommandLine::Get(), TEXT("StillreachMenuReview"));
+	if (bStillreach || FParse::Param(FCommandLine::Get(), TEXT("BlackwaterReview")))
 	{
-		FTSTicker::GetCoreTicker().AddTicker(TEXT("BlackwaterMenu"), .7f, [Step = 0](float) mutable
+		TWeakPtr<SFellMenu> Title = Walker.Menu;
+		TWeakObjectPtr<UGameViewportClient> Viewport = Walker.GetWorld()->GetGameViewport();
+		FTSTicker::GetCoreTicker().AddTicker(TEXT("ExplorationMenu"), .8f, [Step = 0, Title, Viewport, bStillreach, bCaptured = false](float) mutable
 		{
+			if (FScreenshotRequest::IsScreenshotRequested()) { return true; }
+			if (bCaptured) { FPlatformMisc::RequestExit(false); return false; }
 			switch (Step++)
 			{
 			case 0:
+			{
 				MenuKey(EKeys::Home);
 				MenuKey(EKeys::Down);
 				MenuKey(EKeys::Enter);
-				MenuKey(EKeys::End);
-				MenuKey(EKeys::Up);
+				// Optional locations change the distance from the end of the list.
+				const auto Menu = Title.Pin();
+				const auto Place = bStillreach ? SFellMenu::EAction::Stillreach : SFellMenu::EAction::Blackwater;
+				const int32 Row = Menu ? Menu->Actions.IndexOfByKey(Place) : INDEX_NONE;
+				if (Row == INDEX_NONE)
+				{
+					UE_LOG(LogTemp, Error, TEXT("ExplorationMenu: destination missing"));
+					FPlatformMisc::RequestExit(false);
+					return false;
+				}
+				for (int32 I = 0; I < Row; ++I) { MenuKey(bStillreach ? EKeys::Gamepad_DPad_Down : EKeys::Down); }
 				return true;
+			}
 			case 1:
-				MenuShot(TEXT("BlackwaterMenu.png"));
+				MenuShot(bStillreach ? TEXT("Stillreach/Menu.png") : TEXT("BlackwaterMenu.png"));
 				return true;
-			default:
-				MenuKey(EKeys::Enter);
+			case 2:
+				MenuKey(bStillreach ? EKeys::Gamepad_FaceButton_Bottom : EKeys::Enter);
+				if (bStillreach) { return true; }
 				UE_LOG(LogTemp, Display, TEXT("BlackwaterReview: selected Blackwater Wood via Free Exploration"));
 				return false;
 			}
+			UWorld* World = Viewport.IsValid() ? Viewport->GetWorld() : nullptr;
+			const auto* Player = World ? World->GetFirstPlayerController() : nullptr;
+			const auto* Pawn = Player ? Cast<AFellwaterWalker>(Player->GetPawn()) : nullptr;
+			const bool bReady = Pawn && Pawn->bStillreach && Pawn->bInitializedView
+				&& !Pawn->Warmup && !Pawn->FramesBeforeInterpolation;
+			if (!bReady && Step < 40) { return true; }
+			if (bReady && World->URL.HasOption(TEXT("Pad")) && !World->URL.HasOption(TEXT("FromPortal"))
+				&& !World->URL.HasOption(TEXT("Story")) && !World->IsPaused())
+			{
+				UE_LOG(LogTemp, Display, TEXT("StillreachMenuReview: direct entry with gamepad confirmed"));
+				MenuShot(TEXT("Stillreach/Arrival.png"));
+				bCaptured = true;
+				return true;
+			}
+			UE_LOG(LogTemp, Error, TEXT("StillreachMenuReview: check destination and travel options"));
+			FPlatformMisc::RequestExit(false);
+			return false;
 		});
 		return;
 	}

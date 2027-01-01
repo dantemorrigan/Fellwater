@@ -13,17 +13,15 @@ void UFellMoonlight::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	if (!InWorld.IsGameWorld()) { return; }
-	const bool bCliff = FellLevel::IsTitanCliff(&InWorld);
 	if (FellLevel::IsHearth(&InWorld))
 	{
 		FFellEpilogue::PrepareHearth(InWorld);
 		InWorld.SpawnActor<AHearthResidents>();
 	}
-	else if (!bCliff && !FellLevel::IsMoonfall(&InWorld)) { return; }
+	else if (!FellLevel::IsMoonfall(&InWorld)) { return; }
 
 	for (TActorIterator<ADirectionalLight> It(&InWorld); It; ++It)
 	{
-		if (bCliff && !It->ActorHasTag(TEXT("CliffMoon"))) { continue; }
 		auto* Light = It->FindComponentByClass<UDirectionalLightComponent>();
 		if (!Light || Light->Mobility != EComponentMobility::Movable) { continue; }
 

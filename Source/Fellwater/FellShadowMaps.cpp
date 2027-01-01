@@ -2,6 +2,8 @@
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Engine/Light.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -47,6 +49,46 @@ void FFellSettings::ApplyShadows() const
 
 void FFellSettings::ApplyLightSources(UWorld& World) const
 {
+	if (FellLevel::IsStillreach(&World))
+	{
+		// Keep both spires and the outer orbit visible on every preset. Only
+		// the small ground details have distance cutoffs in this open basin.
+		const int32 FX = Rows[Effects].Value;
+		constexpr float ViewSamples[] = { .94f, 1.36f, 1.63f, 1.96f };
+		constexpr float ShadowSamples[] = { .32f, .44f, .54f, .68f };
+		constexpr float Range[] = { .43f, .62f, .82f, 1.f };
+		for (TActorIterator<AVolumetricCloud> It(&World); It; ++It)
+		{
+			auto* Clouds = It->FindComponentByClass<UVolumetricCloudComponent>();
+			Clouds->SetViewSampleCountScale(ViewSamples[FX]);
+			Clouds->SetShadowViewSampleCountScale(ShadowSamples[FX]);
+		}
+		for (TActorIterator<AActor> It(&World); It; ++It)
+		{
+			int32 Limit = 0;
+			if (It->ActorHasTag(TEXT("ShorePebbles"))) { Limit = 8600; }
+			else if (It->ActorHasTag(TEXT("ShoreSedge"))) { Limit = 12200; }
+			else if (It->ActorHasTag(TEXT("ShoreScree"))) { Limit = 78000; }
+			else if (It->ActorHasTag(TEXT("SpireScree"))) { Limit = 105000; }
+			if (Limit)
+			{
+				const int32 End = FMath::RoundToInt(Limit * Range[Rows[Distance].Value]);
+				if (auto* Stones = It->FindComponentByClass<UInstancedStaticMeshComponent>())
+				{
+					Stones->SetCullDistances(End*3/4,End);
+				}
+			}
+			if (It->ActorHasTag(TEXT("StillreachWake")))
+			{
+				TInlineComponentArray<UInstancedStaticMeshComponent*> Wake(*It);
+				for (auto* Part : Wake)
+				{
+					Part->SetScalarParameterValueOnMaterials(TEXT("AshCoverage"), .4f+.2f*FX);
+				}
+			}
+		}
+	}
+
 	// The forest sun has a short 84 m shadow range. A 30 m cutoff leaves
 	// the far bank of the first bend lit through the canopy on Low.
 	if (FellLevel::IsBlackwater(&World) && Rows[Shadows].Value == 0 &&

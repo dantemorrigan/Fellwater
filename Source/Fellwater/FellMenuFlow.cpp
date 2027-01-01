@@ -4,8 +4,6 @@
 #include "Engine/World.h"
 #include "FellMenu.h"
 #include "FellCalibration.h"
-#include "Engine/PostProcessVolume.h"
-#include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Containers/Ticker.h"
 #include "UnrealClient.h"
@@ -37,7 +35,7 @@ void AFellwaterWalker::LoadSettings()
 	ApplyCalibration(Settings->Calibration);
 	Settings->ApplyVideo();
 	ApplyLens();
-	if (IsExplorationOnly())
+	if (IsExplorationOnly() && !bStillreach)
 	{
 		// Negative mip bias and a narrow history filter make the distant
 		// slate courses and leaf cutouts shimmer against the mist.
@@ -60,17 +58,9 @@ void AFellwaterWalker::ApplyLens()
 	Settings->ApplyLightSources(*GetWorld());
 	if (!LensFilter)
 	{
-		auto* Glass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Titans/M_SnowLight.M_SnowLight"));
+		auto* Glass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/M_LensDiffusion.M_LensDiffusion"));
 		if (!Glass) { return; }
 		LensFilter = UMaterialInstanceDynamic::Create(Glass,this);
-		// Keep the cliff's colour grade, but apply its optical pass only once.
-		if (Cliff)
-		{
-			for (TActorIterator<APostProcessVolume> Volume(GetWorld()); Volume; ++Volume)
-			{
-				if (Volume->ActorHasTag(TEXT("CliffOptics"))) { Volume->Settings.RemoveBlendable(Glass); }
-			}
-		}
 	}
 	LensFilter->SetScalarParameterValue(TEXT("Diffusion"), .135f * Settings->Rows[FFellSettings::Diffusion].Value);
 	// The selected engine bloom pass already scatters highlights.
@@ -122,6 +112,7 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 			|| FParse::Param(FCommandLine::Get(), TEXT("MoonfallReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("LeafReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("HearthGrassReview"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("StillreachMenuReview"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("BlackwaterReview"));
 		if (GetWorld()->URL.HasOption(TEXT("Finished")) && FParse::Param(FCommandLine::Get(),TEXT("BayReview")) &&
 			FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))

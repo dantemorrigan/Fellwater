@@ -3,6 +3,7 @@
 Use the legacy FBX importer (Interchange.FeatureFlags.Import.FBX=False).
 Use -SwordAudioOnly to reimport just the edited combat waves.
 Use -RebuildSword to replace the sword mesh, grain map and sword-only finishes.
+Use -ArmingCoatOnly to reimport the fitted lining on the existing harness skeleton.
 Otherwise existing packages are kept unless -RebuildPlate is used for the two armour graphs.
 """
 from pathlib import Path
@@ -233,14 +234,14 @@ def fbx_options(skeletal):
 
 
 def import_mesh(name, materials):
-    skeletal = name == 'SK_Harness'
+    skeletal = name in ('SK_Harness', 'SK_ArmingCoat')
     mesh = existing(name)
-    replace = name == 'SM_Longsword' and REBUILD_SWORD
+    replace = (name == 'SM_Longsword' and REBUILD_SWORD) or name == 'SK_ArmingCoat'
     fresh = not mesh or replace
     if fresh:
         kind = u.SkeletalMesh if skeletal else u.StaticMesh
         opt = fbx_options(skeletal)
-        if replace:
+        if replace and not skeletal:
             opt.reset_to_fbx_on_material_conflict = True
             opt.static_mesh_import_data.reorder_material_to_fbx_order = True
         mesh = import_file(SOURCE / (name + '.fbx'), kind, opt, replace=replace)
@@ -351,7 +352,12 @@ def build():
 
 
 if __name__ == '__main__':
-    if '-SwordAudioOnly' in u.SystemLibrary.get_command_line():
+    if '-ArmingCoatOnly' in u.SystemLibrary.get_command_line():
+        finishes = {slot: existing('M_' + slot) for slot in ('Hide', 'Charcoal')}
+        if not all(finishes.values()) or not existing('SK_Harness_Skeleton'):
+            raise RuntimeError('Import the knight before the arming coat')
+        import_mesh('SK_ArmingCoat', finishes)
+    elif '-SwordAudioOnly' in u.SystemLibrary.get_command_line():
         combat_audio(replace=True)
     else:
         build()

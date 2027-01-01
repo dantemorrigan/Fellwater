@@ -68,7 +68,8 @@ void AFellCombatHUD::PostRender()
 	const bool bVillageHandoff = Knight->bHearth && Knight->FramesBeforeInterpolation > 2;
 	if (bStoryTravel || bTravel || !Knight->bInitializedView || Knight->Warmup || bVillageHandoff)
 	{
-		FellLoading::Draw(*this, CanvasMark(TEXT("Loading")), Canvas->SizeX, Canvas->SizeY);
+		FellLoading::Draw(*this, CanvasMark(TEXT("Loading")), Canvas->SizeX, Canvas->SizeY,
+			bStoryTravel || bTravel ? nullptr : Knight->Warmup.Get());
 		if (Knight->Warmup) { Knight->Warmup->OverlayDrawn(); }
 #if !UE_BUILD_SHIPPING
 		MarkLoadingReview();

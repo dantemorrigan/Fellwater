@@ -34,6 +34,8 @@ public:
 	float Armour() const;
 	float Balance = 100.f;
 	bool IsDown() const { return Fallen >= 0.f; }
+	bool GuardBroken() const;
+	double StrikeLead() const;
 
 private:
 	friend struct FDuelReview;
@@ -87,4 +89,5 @@ private:
 	int32 Bouts = 0;
 	bool bReleased = false, bLanded = false, bDropped = false, bHandOff = false;
 	bool bSevered = false, bConnected = false;
+	bool bHighGuard = false, bGuardBroken = false;
 };

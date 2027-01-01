@@ -122,10 +122,15 @@ Open `Hands/Driver.blend` in Blender 5.3. The left and right FBX rigs
 drive the gloves at the wheel. The key bow, ring and blade share the
 ignition axis. Frames 29–39 hold the pinch in key space. The two
 wrist-relative poses for the walking rig are at 245 and 255, beyond the
-shot range. Show the hidden `SkinFlashlight` and `SkinReach` meshes to
-edit the hand actions at frames 0–8 and 0–21. The 10 cm contact guide
-belongs to the cube rig and is excluded from export. Unreal turns that
-grip over the offered cube before lifting it.
+shot range. The flashlight fingers use frames 0–8. The left hand uses
+`L_Cube • transfer` at frames 0–21. Edit the wrist on `Reach`. The
+10 cm guide stays in place until contact at frame 21, then its Copy
+Transforms constraint follows the grip. The guide is excluded from export.
+The hand lifts clear at frame 26, turns at 35 and balances the cube at 44.
+The last keys through 73 face the star towards the camera. Unreal aligns
+frame 21 with the Hollow's actual palm and plays the approach and lift
+at different speeds. Keep that contact frame in sync with
+`FFellForestHollow::ContactTime`.
 
 Run `Tools/export_driver_hands.py` from the Text Editor. It replaces only
 the driver, key, associated sight line and hand prop tracks in the base

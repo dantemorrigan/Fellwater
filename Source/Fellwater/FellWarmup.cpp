@@ -109,7 +109,6 @@ FFellWarmup::~FFellWarmup()
 
 void FFellWarmup::AdvancePreview(APlayerController& Player)
 {
-	constexpr int32 FramesPerCamera = 4;
 	if (PreviewFrame > Cameras.Num() * FramesPerCamera) { return; }
 	const AFellCombatHUD* HUD = Cast<AFellCombatHUD>(Player.GetHUD());
 	const int32 Next = PreviewFrame / FramesPerCamera;
@@ -125,6 +124,42 @@ void FFellWarmup::AdvancePreview(APlayerController& Player)
 	}
 	CameraIndex = Index;
 	++PreviewFrame;
+}
+
+void FFellWarmup::UpdateProgress(double Now, bool bCompiling, uint32 Remaining)
+{
+	Progress.Reset();
+	if (!bCompiling)
+	{
+		CompileStarted = -1.;
+		bPreparingGraphics = false;
+	}
+	else
+	{
+		if (CompileStarted < 0.)
+		{
+			CompileStarted = Now;
+			BatchSize = Remaining;
+		}
+		else if (Remaining > LastRemaining)
+		{
+			// The queue grew. Its initial length no longer describes this batch.
+			BatchSize = 0;
+		}
+		LastRemaining = Remaining;
+		// One-off pipeline requests on an ordinary map change should not flash a new title.
+		bPreparingGraphics = Now - CompileStarted >= .3;
+	}
+
+	if (bPreparingGraphics)
+	{
+		if (BatchSize && Remaining) { Progress = float(BatchSize - Remaining) / BatchSize; }
+	}
+	else if (CameraIndex != INDEX_NONE)
+	{
+		// Count completed preview frames, not the frame we're about to render.
+		Progress = float(PreviewFrame - 1) / (Cameras.Num() * FramesPerCamera);
+	}
 }
 
 bool FFellWarmup::PreviewCamera(FMinimalViewInfo& View) const
@@ -215,6 +250,7 @@ bool FFellWarmup::Ready(AFellwaterWalker& Walker, APlayerController& Player, flo
 	{
 		AdvancePreview(Player);
 	}
+	UpdateProgress(Now, bShaders || Pipelines != 0, Pipelines + uint32(ShaderJobs));
 	// Only scan loaded objects at feedback intervals and at the final handoff.
 	if (bRendered && (Views % 5 == 0 || bSubmitted)) { PendingUploads = CountPendingSceneAssets(); }
 	const bool bIdle = bRendered && CameraIndex == INDEX_NONE && !bLoading && !Pipelines && !Wanted &&
@@ -243,6 +279,25 @@ bool FFellWarmup::Ready(AFellwaterWalker& Walker, APlayerController& Player, flo
 	}
 
 #if !UE_BUILD_SHIPPING
+	static const bool bReviewLoading = FParse::Param(FCommandLine::Get(), TEXT("LoadingStagesReview"));
+	if (bReviewLoading && bRendered && !FScreenshotRequest::IsScreenshotRequested())
+	{
+		static bool bCapturedGraphics = false;
+		static bool bCapturedStreaming = false;
+		const TCHAR* Sample = nullptr;
+		if (Walker.bAtTitle && Views == 18) { Sample = TEXT("Title"); }
+		else if (CameraIndex != INDEX_NONE && PreviewFrame == Cameras.Num() * FramesPerCamera / 2 + 1) { Sample = TEXT("Views"); }
+		else if (bPreparingGraphics && !bCapturedGraphics) { Sample = TEXT("Graphics"); bCapturedGraphics = true; }
+		else if (!Walker.bAtTitle && QuietViews == 8 && !bCapturedStreaming) { Sample = TEXT("Streaming"); bCapturedStreaming = true; }
+		if (Sample)
+		{
+			UE_LOG(LogTemp, Display, TEXT("LoadingStages: %s graphics=%d progress=%.3f (-1 = unknown)"),
+				Sample, int32(bPreparingGraphics), Progress.Get(-1.f));
+			const FString File = FString::Printf(TEXT("Screenshots/LoadingStages/%s.png"), Sample);
+			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / File),
+				false, false, false, FIntRect(), true);
+		}
+	}
 	// Keep screenshot readback outside the measured forest transition.
 	if (Walker.bAtTitle && Views == 48 && FParse::Param(FCommandLine::Get(), TEXT("BlackwaterReview")))
 	{
@@ -262,6 +317,12 @@ bool FFellWarmup::Ready(AFellwaterWalker& Walker, APlayerController& Player, flo
 	{
 		UE_LOG(LogTemp, Display, TEXT("Warmup: %d views, %d quiet, %.2f s, %s, %u runtime PSOs, %d wanted, %d compiling, shaders %d, %u pending PSOs"),
 			Views,QuietViews,Now-Started,*World->GetMapName(),Created-FirstPSOs,Wanted,Compiling,int32(bShaders),Pipelines);
+#if !UE_BUILD_SHIPPING
+		if (bReviewLoading && !Walker.bAtTitle && FParse::Param(FCommandLine::Get(), TEXT("ExitAfterReview")))
+		{
+			FPlatformMisc::RequestExit(false);
+		}
+#endif
 	}
 	return bReady;
 }

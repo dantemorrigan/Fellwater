@@ -141,7 +141,7 @@ private:
 	bool bBlackwater = false;
 	bool bGreenForest = false;
 	bool bHearth = false;
-	bool bTitanCliff = false;
+	bool bStillreach = false;
 	bool bTraceAudio = false;
 
 #if !UE_BUILD_SHIPPING

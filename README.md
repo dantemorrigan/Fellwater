@@ -1,7 +1,7 @@
 # Fellwater
 
 Fellwater is a first-person UE 5.9 demo for Windows. The current source
-continues past the gates of Blackspire to the Cliff of the Fallen Titans.
+continues past the gates of Blackspire to the storm plain of Stillreach.
 The [0.9.0 playtest](#windows-playtest) ends at the gates.
 Start at the wheel of a cream and orange
 sedan, follow the trail into Green Forest and meet the Hollow. Beyond
@@ -22,7 +22,8 @@ older local Shipping revision in `Saved/PlaytestFixes/Windows` predate this
 integration. Git tracks the project source. Windows builds are distributed separately.
 
 **Start Demo** follows the story. **Free Exploration** includes
-[Blackspire Hall](#blackspire-hall) and [Shepherd's Lane](#shepherds-lane-npc-test-scene).
+[Blackspire Hall](#blackspire-hall), [Stillreach](#stillreach) and
+[Shepherd's Lane](#shepherds-lane-npc-test-scene).
 Choose **Duel Arena** from the title to fight the Ashen Knight.
 The [graphics audit](GRAPHICS_AUDIT.md) covers the settings and picture
 checks. Intermittent full-screen flicker remains unresolved.
@@ -59,7 +60,7 @@ checks. Intermittent full-screen flicker remains unresolved.
   during the crossings from the valley and Moonfall.
 - Beyond the gates, explore [Blackspire Hall](#blackspire-hall). A
   mechanism beside the throne opens a way to the portal beneath the hall.
-  Enter it to reach the [Cliff of the Fallen Titans](#cliff-of-the-fallen-titans).
+  Enter it to reach [Stillreach](#stillreach).
 - The traveler plants each foot separately on uneven ground. The Hollow
   times his steps to distance. The cube settles into the palm as the hand
   takes its weight, and the gate push carries through into the release.
@@ -101,9 +102,9 @@ checks. Intermittent full-screen flicker remains unresolved.
 - The night sky moves above Moonfall and Hearth. Both chapels take
   moonlight from one side. Green Forest fades from daylight into dusk
   without the overhead light at the parked car.
-- The sedan has new seat profiles, seams, leather and walnut. Reach for
-  the Hollow's cube as soon as the prompt appears. The fingers take hold
-  about a second after input.
+- The sedan has new seat profiles, seams, leather and walnut. When the
+  Hollow offers the cube, the left hand takes it from above, lifts it
+  clear of the claws and turns palm up before the crossing.
 
 ## Windows playtest
 
@@ -239,20 +240,30 @@ Both launchers build `Binaries/Win64/FellwaterCache.exe` if missing. Run
 the Windows .NET Framework C# compiler and WPF. Update the engine path in
 both launchers if UE 5.9 is installed elsewhere.
 
-The game shows **Preparing Graphics** while opening a map and warming
-up the scene. The reflection loops every 3.6 seconds. Loading ends as
-soon as the scene is ready, even midway through the animation. The
-separate cache preparation tool still reports queue progress.
+The current source build shows **Loading** at startup and during map
+changes. **Preparing Graphics** appears for shader or graphics pipeline
+work. The launcher reads compile events from the Unreal log. In game,
+brief requests lasting less than 0.3 seconds keep the ordinary label.
+
+The gold bar measures the current stage, such as the camera preview
+frames or a known batch of compile jobs. A short moving segment means
+the total is unknown, including while Unreal replaces a map or adds
+work to a queue. The reflection loops every 3.6 seconds. Play starts
+as soon as the scene is ready, even midway through the animation.
 
 In the source build, the loading screen uses a 2560 × 1440 layout.
 The launcher, Unreal's map loader and the in-game overlay share
 `Content/Interface/Canvas/Loading.png`. At 1440p the game draws the
-640 × 400 artwork and the 360 × 64 water strip at native resolution,
-independently of the scene's DLSS or FSR render scale. The existing
-Windows playtest still uses the earlier artwork.
+top 640 × 290 pixels of the illustration and the 360 × 64 water strip
+at native resolution, independently of the scene's DLSS or FSR render
+scale. The original caption below the illustration is outside the
+sampled area. The launcher and game typeset the current label separately.
+The existing Windows playtest still uses the earlier artwork.
 
-For art changes, edit `ArtSource/Interface/Loading.svg`. The lettering uses
-the bundled Alegreya SC Medium font. Run `python Tools/loading_art.py` with
+For art changes, edit `ArtSource/Interface/Loading.svg`. The live lettering
+uses the bundled Alegreya SC Medium font. Unreal's localized labels are in
+`FellLoading.cpp` and the launcher text is in `Tools/CacheWindow.cs`.
+Run `python Tools/loading_art.py` with
 Pillow, NumPy and `resvg-py` to export the atlas. The exporter traces the
 four highlights in each of the 90 frames of the original `Loading.gif`
 and renders their contours at the target size. Players need no extra software.
@@ -291,11 +302,12 @@ opaque loading frame when travelling to another map.
 | Hearth Vale | The village overlook | Yes |
 | Blackwater Wood | Under the first fallen fir | Yes |
 | Blackspire Hall | Inside the castle gates | Yes |
+| Stillreach | On the strand facing the Watcher | Yes |
 | Shepherd's Lane | Rowan's conversation and movement test | No |
 
 The hall entry starts inside the keep on the Hearth map. The standalone
-`GreatHall` map is also available for development. Reach the Cliff of the
-Fallen Titans through the portal below the hall.
+`GreatHall` map is also available for development. Choose Stillreach
+directly from the list or take the portal below the hall.
 
 Use **Back**, Esc, right click or controller B to return to the title from
 the location list. **Settings** is available at the title and during play.
@@ -707,7 +719,7 @@ spent torches and bones to the ring. Stand within three metres and look
 at it until **Awaken Portal** appears. Press **E / Y** once to light the
 ring. Its 24 runes ignite in sequence. Wind and snow come through the
 opening as it stabilises over 3.6 seconds. Walk through the opening to
-reach the Cliff of the Fallen Titans. Standing still leaves you in the
+reach Stillreach. Standing still leaves you in the
 crypt. If already pressed against the stone, step back and approach again.
 
 The braziers are cold. Moonlight enters through the broken roof and real
@@ -735,7 +747,7 @@ with and without fire. It saves six views under `Saved/Screenshots/GateCrypt`
 and exits in the passage. To inspect only the descent, start on
 `/Game/Hearth/Hearth?Story?InsideKeep` with `-game -GreatHallReview
 -GateAndCrypt -GripRun=CryptDescent`. This starts the check at the lever.
-For the full route add `-TitanWalk` to inspect the knight and HUD after
+For the full route add `-StillreachWalk` to inspect the strand after
 walking through the portal. To check only the lever, start at
 `/Game/Blackspire/GreatHall?Story` with `-game -GreatHallReview -LeverOnly`.
 This check waits for the prompt and records the handle at rest, in motion
@@ -745,7 +757,7 @@ For the combined Development check, run the editor target with the project
 file followed by these arguments on one line.
 
 ```text
-/Game/Blackwater/GreenForest?Story -game -windowed -ResX=2560 -ResY=1440 -ForceRes -RouteReview -GreatHallReview -SwordReview -WindupReview -MixedReview -ChainReview -TitanWalk -GripRun=Route35
+/Game/Blackwater/GreenForest?Story -game -windowed -ResX=2560 -ResY=1440 -ForceRes -RouteReview -GreatHallReview -SwordReview -WindupReview -MixedReview -ChainReview -StillreachWalk -GripRun=Route35
 ```
 
 This uses checkpoints for the drive, woodland, Moonfall, combat and
@@ -754,77 +766,72 @@ Compare the named frames in `Saved/Screenshots/Route35` with
 `Saved/Logs/Route35.csv`. The shorter `-RouteFixes` variant skips the
 pedal and Moonfall checks. Give a follow-up a distinct `-GripRun` name.
 
-### Cliff of the Fallen Titans
+### Stillreach
 
-Open [TitanCliff](Content/Titans/TitanCliff.umap) in UE 5.9 and press Play.
-The pass uses FellwaterGameMode and the same knight, camera, controls,
-combat HUD and display settings as the other exploration maps. You
-arrive with the sword drawn. The pass is an exploration area beyond
-the Blackspire portal. It has no direct title entry or onward story trigger.
-To launch it directly after building FellwaterEditor,
-run this from the project root in PowerShell.
+Choose **Free Exploration → Stillreach** to start on the storm plain.
+The portal below Blackspire leads to the same shore. At the strand,
+the knight faces two rock spires about 2.5 km away. A 665 m figure drifts
+between them. Every 24 seconds the Watcher draws its hands together.
+A black hole forms between the palms, gathers orbiting fragments and
+collapses in a flash. Wade through the shallow braid and follow the falling ground
+towards the cleft. The sword starts sheathed. This is an exploration map
+with no onward story trigger.
+
+Two layers of volumetric clouds move at different speeds above the basin.
+The low sun lights the clouds and casts their shadows across the shore.
+Beyond the water the ground rises in staggered ridges. Broken rock shelves
+reach the crest of the eastern headland and leave a passage between the
+spires. The ground blends from gravel at the ford to bands of exposed
+stone on the distant slopes as you move through the valley.
+Height fog covers the valley and 24 drifting banks follow the low ground.
+**Effects** controls cloud sampling, the fog grid and the Watcher's ash.
+**View distance** controls the sedge, gravel and loose scree. The two spires
+and the Watcher stay visible on all four presets. The ledges, ford and
+strand use Quixel scans from the project's Medieval Village sample.
+
+Open [Stillreach](Content/Stillreach/Stillreach.umap) in UE 5.9 and press
+Play, or build FellwaterEditor and start it directly from the project root.
 
 ```powershell
-& 'E:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' "$PWD\Fellwater.uproject" /Game/Titans/TitanCliff -game -windowed -ResX=2560 -ResY=1440 -ForceRes
+& 'E:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' "$PWD\Fellwater.uproject" /Game/Stillreach/Stillreach -game -windowed -ResX=2560 -ResY=1440 -ForceRes
 ```
 
-Walk with **WASD**, look with the mouse, press **Left Shift** to toggle running and press
-**Space** to jump. **R** sheathes or draws the sword. Tap **Q** to
-raise the casting hand or hold it to charge a fireball. The regular
-gamepad bindings apply. The packed trail descends to
-18 stone and log homes around a terraced shrine. A bronze sun wheel
-hangs between the broken pylons. The red moon lights the shattered
-armour at the edge of the track and the tips of spears above the
-spruce trees. A side trip across the frozen tarn
-leads to the jaws of a wyrm. Follow the uphill cut for the remains of
-the viaduct. The black and scarlet fortress is out of reach. Falling
-into the gorge returns you to the trail.
-
-| Development keys | Lookouts |
+| Development key | View |
 | --- | --- |
-| 1, 2, 3 | Pass, broken helm, seated titan |
-| 4, 5, 6 | Fallen sentinel, sun court, tarn |
-| 7, 8, 9 | Sword ridge, fortress approach, broken bridge |
+| 1 | Strand, the arrival view |
+| 2 | Shallows, just above the ford |
+| 3 | Wash, on the eastern bank |
+| 4 | Cleft, beneath the Watcher |
 
-Edit [Titans.blend](ArtSource/Titans/Titans.blend) in Blender 5.3.
-Run [titan_blender.py](Tools/titan_blender.py) in the saved file to
-export local FBX masters. The anatomical pieces reuse the project's
-[Blender Studio CC0 source](ArtSource/Hearth/Roadside/SOURCES.md).
-The homes, shrine and beacons have their own editable masters in this
-file. The village reuses small props, lamps, carts and fencing from
-Hearth Vale. The pass uses Frostscape snow, PN spruces, Megascans
-rocks, the local lunar texture and the FellWind loop. Footsteps on
-packed snow mix existing earth and gravel recordings. Winter foliage,
-mountain finishes, sky, blizzard and scarlet masonry are local to
-`Content/Titans`. In the Twilight folder, Dusk sets the base exposure,
-grain and a motion-only shutter. The camera applies the shared lens
-filter once, including on this map. Edit **Diffusion** and **Scatter**
-in `M_SnowLight` to tune the narrow filter and wider light spill.
+For a Development check of the menu entry, launch the default title map
+with `-StillreachMenuReview`. It selects the location using simulated
+controller input and captures the preview and arrival in
+`Saved/Screenshots/Stillreach`.
 
-Keep Nanite enabled on `SeveredSpan` with **Fallback Target** set to
-**Percent Triangles** and **Fallback Percent Triangles** at 100%.
-The thin snow cover shares a mesh with the 410 m piers. Simplifying
-the fallback can cast false shadows across the entire width of the road.
-The [snow material](Tools/titan_rime.py) blends the trail across the
-western abutment in world space.
+Add `-StillreachWalk` to the direct map command to capture the arrival and three short movement
+samples. The check exits after writing to `Saved/Screenshots/Stillreach`.
+The level uses the game's Single Layer Water and footstep ripples,
+wind-driven sedges, Nanite spires, low fog banks and a moving storm deck.
+Use `-StillreachDrift` separately to capture the gesture and its collapse
+from the strand and the eastern bank. Use `-StillreachStone` to inspect
+the transition from the spire surfaces to the scanned ledges at two distances.
+The shared lens diffusion material lives in `Content/Dale`.
 
-Reimport edits in the saved map. The [initial installer](Tools/titan_cliff.py)
-expects the legacy FBX importer, the survey from the Blender export and
-an unused map path. In Development, add `-TitanWalk` to walk and run
-on the pass, raise the casting hand in the village and approach the
-bridge. It records three knight views under `Saved/Screenshots/Titans`.
-Use `-TitanSurvey` for the nine lookouts.
-Add `-TitanStudy` to the direct launch command for a fixed-camera
-comparison of the wyrm skull, a snowdrift and the parapet. This uses
-the three `Before_` meshes in `Content/Titans`. It writes two PNGs per
-view and `Geometry.csv` in the same screenshot folder. Each row averages
-180 frames after warm-up. The game, render and RHI threads overlap.
-The bridge comparison includes a reshaped snow apron and parapet.
-Use `-TitanGrade` in place of `-TitanStudy` to switch **Snow light** off
-and on at the pass, village and bridge. This produces six `Grade*.png`
-frames, `Grade.csv` and a log of the resolved view settings. The two
-comparisons are separate. Each can follow `-TitanSurvey` in one
-Development session, which exits after capture.
+To inspect the sky and compare graphics settings in Development, replace
+the map argument with `/Game/Stillreach/Stillreach?quiet?AuditScene=8`
+and append `-GraphicsAudit -AuditEnd=8 -StillreachEffects -NoSaveConfig`.
+The check captures six views under the current profile, including two
+upward views six seconds apart. It then slows world time for a fixed-camera
+comparison of individual settings and presets, restoring normal time for
+the motion blur pan. Read `Saved/StillreachEffects.csv` for view settings,
+render sizes and short frame samples. The `StillreachFX` log compares
+pixels in memory against the reference and a repeat of the reference
+estimates the noise floor. Add `-SkyOnly` to skip the comparisons.
+
+See the [editable Blender scene and source notes](ArtSource/Stillreach/README.md)
+for the hand-defined cross sections, illustration credits, texture provenance
+and reimport instructions. The initial [level installer](Tools/stillreach.py)
+requires an unused map path. Edit the saved map for subsequent changes.
 
 ### Ground detail and night skies
 
@@ -894,7 +901,11 @@ first twig snaps, the story takes over the light and the action button
 becomes available for the cube. Listen for
 footfalls in the brush. Look around to find their source. A silhouette
 slowly emerges, approaches on all fours and pauses before offering a
-cube. Take it from the Hollow's palm to wake as the knight in Fellwater Valley.
+cube. Press **E** or **Y** once when **Take the cube** appears. The cube
+stays level on the Hollow's palm as the traveller closes a thumb and
+fingers around the edges. After a brief pause the traveller lifts the
+cube and turns it towards the face. The crossing to Fellwater Valley
+continues automatically.
 
 After the four-second awakening, look down at your armour, walk the wall
 or run through the meadow. The first 45 seconds of free control are calm.
@@ -936,7 +947,7 @@ planted. Once braced, turning the head moves the eyes around the neck
 while both hands follow the gates. Releasing forward
 before the bar lifts lets the doors settle back. Walk between the open
 leaves into [Blackspire Hall](#blackspire-hall), pull the lever and
-descend to the portal. Crossing takes you to the Cliff of the Fallen Titans.
+descend to the portal. Crossing takes you to Stillreach.
 Return to the title via the pause menu. Restarting Story takes you back
 to the highway.
 
@@ -1019,12 +1030,97 @@ Court of Eight. This is a separate map (`Content/Duel/Duel.umap`) in the
 source build. It has its own entry outside Free Exploration and does not
 advance the story. The earlier Windows playtest does not include the arena.
 
+**Longsword trial** is an optional, steel-only bout. Press **F7** or
+**D-pad Up** in the arena to restart in the other style. Rematch and
+Restart Duel keep the current style. A fresh visit from the title starts
+in the original style. Both styles use the same directional attacks and
+timed parry. Quickstep and charging are specific to the trial.
+
+Choose a direction when pressing LMB / RT for a quick attack or RMB / RB
+for a heavy attack. The left stick uses the same directions as WASD.
+Left (A) starts at the left shoulder, right (D) at the right shoulder,
+forward (W) thrusts, and back (S) cuts down from above. The stronger
+axis wins on diagonals, with a tie going to the side. Each queued input
+keeps its original direction. Release movement for the usual combo.
+
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Quickstep in the movement direction, or back at rest | Left Alt | D-pad Down |
+| Parry an incoming cut | Tap F just before contact | Tap LT just before contact |
+| Counter within 0.48 s of a clash | LMB | RT |
+| Charge the opening overhead cut | Hold RMB, release on gold | Hold RB, release on gold |
+| Queue a follow-up while the sword drops | LMB | RT |
+
+As the rival swings within reach, his swing slows by up to 32%. The
+player and camera keep their usual speed. Face the attacker and tap
+once for a 0.36 s parry. The incoming sword must meet your blade or
+cross the short guard zone in front of your torso while the sword rises.
+The guard uses a fixed blade angle. It can currently intercept with the
+flat, and assisted contact can register before the visible blades meet.
+One tap stops one swing. Release before trying again. A successful
+parry costs 9 stamina and opens a 0.48 s counter with a short downward
+cut. The counter takes priority over direction on a light press.
+
+The trial lowers the point at rest. The knight coils his torso and folds
+his elbows to bring both hands back to the shoulder. The blade leaves
+the first-person view at full wind-up. Watch the target as the hands
+drive forward. The quick opener takes 1.35 s to return to rest
+on a miss. The uncharged overhead takes 2.06 s. A queued attack starts
+from the follow-through and keeps its own wind-up. The third light cut
+stops its lift near the temple. The heavy overhead draws both hands
+farther back with a larger turn of the shoulders. The heavy thrust also
+pulls back farther than the light thrust. Each forearm follows its own
+grip point as the sword turns onto the opposite edge for the backhand.
+
+The step costs 18 stamina. It moves the capsule and grants no immunity.
+A tap still makes a normal heavy cut. Holding through the lift with 40
+stamina available spends 11 more than the usual 29. The sword releases
+automatically if held too long. A charged hit on the raised blade breaks
+guard without dealing health damage. The knight can still be hit around
+the guard. The trial keeps the sword drawn and ends at zero health, with
+no spells, fire, sheathing or paired executions.
+
+The player retains the Fellwater armour, sword, gloves, camera, footwork
+solver and two-handed grip. The trial, directional cuts and arena counter
+share a motion table for the stance, guard, four steps, slice and
+return, descending and heavy
+chops, thrust and counter. The rival keeps his own attacks. For a short
+Development check use `/Game/Duel/Duel?KitDuel -game -windowed -ResX=2560
+-ResY=1440 -ForceRes -DuelReview -GripRun=KitTrial -log=KitTrial.log`.
+The CSV action indices 0–5 correspond to Slice, Return, Drop, Chop, Thrust
+and Counter in this mode. The check records up to six frames in one bout,
+including steep views down and up. Inspect `KitReview: held` and
+`Duel: blade contact` in the matching log for expiry and press timing.
+Add `-KitArms` with a distinct run name for side and first-person shots
+of the loaded Chop and Slice in the same bout. With `-KitArms -KitLinks`
+the two side views cover the counter and backhand. Use `-KitArms -KitEdges`
+instead to queue three light inputs followed by two heavy inputs. Compare
+the two overhead lifts in profile and the return in first person.
+For the default arena use `/Game/Duel/Duel?quiet -game -windowed -ResX=2560
+-ResY=1440 -ForceRes -DuelReview -WardReview -GripRun=Ward -log=Ward.log`.
+Inspect the held input after expiry, the two taps and the short counter.
+The log distinguishes direct contact from an assisted front guard.
+The remaining inputs pick left, right, forward and back in sequence.
+`KitReview` logs the edge angle at actual cutting contacts. In the CSV,
+`edge_deg` measures the moving blade in the active window (0° edge-on,
+90° flat, −1 when unmeasured). The last seven CSV fields
+give the grip and tip in centimetres from the eyes in the player's yaw
+frame and the torso turn in degrees. A straight elbow reads zero. Compare
+the loaded and contact poses, allowing the blade to leave the frame.
+The trial still has first-person visibility issues. Looking steeply up can
+bring the bracers across the grip. The lower glove can leave the frame
+when looking down. On the rising backhand the near bracer can briefly
+cover the other glove and the rival's chest. Inspect the supporting
+wrist as the first cut changes direction.
+
+The default bout uses these controls.
+
 | Action | Keyboard and mouse | Controller |
 | --- | --- | --- |
 | Toggle target lock during a fight | Middle mouse | Press right stick |
 | Quick cut or heavy cut | Left or right click | RT or RB |
 | Kindle a drawn blade | C | B |
-| Guard, then counter at the clash | Hold F, then left click | Hold LT, then RT |
+| Parry, then counter at the clash | Tap F, then left click | Tap LT, then RT |
 | Finish a staggered knight at close range | E | Y |
 | Rematch after the result appears | Enter | A |
 
@@ -1564,11 +1660,12 @@ The modern traveller uses [First Person arms by DJMaesen and Flashlight
 by MAR.COS.](ArtSource/Drive/Hands/SOURCES.md), both under CC BY 4.0.
 The fitted gloves follow the wheel, pinch the ignition key and relax
 with the gait on foot. The right fingers close around the flashlight.
-The Hollow opens its palm over 3.85 seconds. The traveller responds to
-the take input by lifting the elbow, checking the wrist and lowering the
-fingers onto the cube. Contact occurs at 1.08 seconds, followed by a
-brief 0.105 s hold. The palm release, fingers, lift, sound and light
-share one animation clock.
+The Hollow opens its palm over 3.85 seconds. The traveller reaches over
+the level cube with the left hand. The index finger and thumb lead the
+grip, which closes 1.32 seconds after input. After a 0.17 s hold, the
+traveller lifts the cube before drawing it closer and turning palm up.
+The Hollow lowers its empty hand once the cube clears the palm. Both
+hands, the cube, sound and light share one animation clock.
 
 Keep `Content/Drive/Sedan.bin` together with `Content/Drive/Hands` when
 staging. The shot, 30 fps animation and 4096 px hand maps load from
@@ -1707,8 +1804,8 @@ The current source uses the early combat controls from `650b98a`.
 The 0.9.0 Windows playtest download has a different sword revision.
 The source retains the newer story, gauntlet and equipment interactions.
 
-The knight starts with the sword drawn in the valley and at the cliff.
-It starts sheathed in Moonfall, Hearth, Blackwater Wood and Blackspire Hall
+The knight starts with the sword drawn in the valley.
+It starts sheathed in Moonfall, Hearth, Blackwater Wood, Blackspire Hall and Stillreach
 in Free Exploration. Press once per cut. Tap again as
 the blade accelerates to queue the next cut. Forehand, backhand and a
 descending finish form the regular sequence. A high cut and a rising
@@ -1935,6 +2032,19 @@ to its arguments. Use a fresh audit profile and preserve earlier
 and the idle arena HUD, then exits with `FellLayout complete` in
 `Saved/Logs/Fellwater.log`. It skips first-run calibration and combat input.
 Older display tests below deliberately switch resolutions.
+
+For a loading check, append `-JourneyReview -LoadingStagesReview -ExitAfterReview`
+to the 2560 × 1440 Development launch. It selects Start Demo and stops
+when GreenForest is ready. See `Saved/Screenshots/LoadingStages` for the
+title, halfway point of the camera pass and final streaming check. A
+graphics frame is saved only if the game observes sustained compilation.
+
+For the Hollow handoff, append `-JourneyReview -HandoffReview -ExitAfterReview`
+to the 2560 × 1440 Development launch. The check selects Start Demo, skips
+to the parked car and the last bend, then uses the regular interaction
+prompt. It saves six views in `Saved/Screenshots/Handoff` and exits after
+the valley awakening. The `Handoff` log times use the Blender clip clock.
+The `cube accepted` line reports elapsed time since input.
 
 Use `/Game/Blackwater/Blackwater -game -PolishReview -windowed -ResX=2560 -ResY=1440 -ForceRes`
 after the project path for a single Development pass. The four forest walks
@@ -2560,6 +2670,22 @@ and materials. Other encounters still use `SK_Hollow`.
 - The hidden **SM_HelmShadow** in the knight's Blender file comes from
   `Harness.glb`. Its pivot is the Head joint. The game uses the mesh to
   cast the helmet shadow without drawing the visor over the camera.
+- Open `ArtSource/Knight/HarnessFit.blend` beside `Fellwater.blend` to see
+  the visible helmet seated 6.8 cm lower on the Head bone. The assembly
+  links the existing armour and adds the editable `SK_ArmingCoat` shoulder
+  caps, collar, continuous torso lining, sleeves to the cuffs and breeches.
+  Export the coat and Armature at 0.01
+  scene scale, -Y forward, Z up, without animation or leaf bones. Run
+  `Tools/knight.py -ArmingCoatOnly` with the legacy Unreal FBX importer to
+  reimport only the coat using the harness skeleton and existing finishes.
+- `ArtSource/Knight/KayKit.blend` retains only the motion rig and 76 actions
+  from [Kay Lousberg's KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf)
+  ([CC0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/LICENSE.txt)).
+  The source was `Knight.glb`. Run `Tools/kaykit_duel.py` in that Blender
+  file to export `Source/Fellwater/KitCuts.inl`. Nine actions drive the
+  trial. The exporter adapts the weapon socket, shoulder turn and shield
+  hand to a two-handed grip, mirrors the return and retimes the attacks.
+  No KayKit character mesh or weapon is required by the game.
 
 - Open `ArtSource/Wight/Wight.blend` in Blender 5.3. Unhide Armature and
   choose a **Wight |** action in the Action Editor. Use frames 0–270 at

@@ -29,7 +29,8 @@ public:
 	virtual TOptional<TSharedRef<SWidget>> OnMapCursor(const FCursorReply& Reply) const override;
 
 private:
-	enum class EAction { Play, Explore, Valley, Moonfall, Hearth, Blackwater, GreatHall, NPCRoom, Title, Spawn, Remove, SafeGround, Settings, Controls, Keyboard, Gamepad, Quit, Apply, Defaults, Back, Keep, Duel };
+	enum class EAction { Play, Explore, Valley, Moonfall, Hearth, Blackwater, GreatHall, Stillreach, NPCRoom, Title, Spawn, Remove, SafeGround, Settings, Controls, Keyboard, Gamepad, Quit, Apply, Defaults, Back, Keep, Duel };
+	friend void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall);
 	friend void StartCalibrationReview(AFellwaterWalker& Walker);
 	friend void StartGraphicsAudit(AFellwaterWalker& Walker);
 	enum class EPage { Home, Places, Settings, Controls, ConfirmDisplay, Calibration, Preview };

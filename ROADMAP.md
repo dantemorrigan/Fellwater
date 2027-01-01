@@ -2,8 +2,8 @@
 
 Fellwater is a first-person UE 5.9 demo. The original valley and masked
 wight are based on the supplied landscape views and character illustration.
-The story continues through Hearth Vale and Blackspire Hall to the
-Cliff of the Fallen Titans. The portal below the hall leads to the cliff.
+The story continues through Hearth Vale and Blackspire Hall to
+Stillreach. The portal below the hall leads to the strand.
 See the [location menu](README.md#fellwater-menu-and-prompts) for direct starts.
 The frame-rate target is approximately 60 FPS at 2560 × 1440
 on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
@@ -11,9 +11,11 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 ## Main integration · 1 January 2027
 
 The current UE 5.9 source includes the village residents, Shepherd's Lane,
-the castle and portal route, the mountain pass, Duel Arena, the route
-fixes, loading art, display settings and SDR calibration. The sword keeps
-the restored 0.8 action set. The Windows playtest still uses the earlier
+the castle and portal route, Stillreach, Duel Arena, the route
+fixes, loading art, display settings and SDR calibration. The original
+arena combo at rest retains the restored 0.8 cuts. Directional attacks,
+tap defence and counter cuts are shared across the two arena styles.
+The Windows playtest still uses the earlier
 0.9.0 source. The checklists below combine historical tests, later fixes,
 manual reviews and future work. An unchecked item can describe a test
 that has never run or a result specific to an older build.
@@ -30,7 +32,7 @@ Duel initialised 17 simulated bodies and 16 joints. The process logged
 
 - **Next route check.** Walk from the village to the throne without
   checkpoints. Recheck the second riser where GateCrypt stopped, use the
-  lever, climb back up, then descend and cross to the cliff. Review village
+  lever, climb back up, then descend and cross to Stillreach. Review village
   streaming, shadows, footsteps, music transitions and frame times in motion.
 - **Image stability.** Full-screen flashes remain unresolved. Capture an
   occurrence alongside render and display timing. The short
@@ -178,7 +180,7 @@ Duel initialised 17 simulated bodies and 16 joints. The process logged
 - [x] Build the spiral, lower passage and ring. Join the weathered keep
   to the hall on the Hearth map. Keep the two-handed gate push and
   align the light through the breach with the moon over the village.
-- [x] Connect the catacombs to the [Cliff of the Fallen Titans](#cliff-of-the-fallen-titans)
+- [x] Connect the catacombs to [Stillreach](#stillreach)
   by lighting the ring with E / Y, waiting for the runes and walking in.
   Retain some indirect light throughout the spiral and let the player's
   eyes adjust to the dark. Hold both leaves under pressure all the way
@@ -191,9 +193,8 @@ Duel initialised 17 simulated bodies and 16 joints. The process logged
 - [x] Route35B reached the threshold without a map change, confirmed that
   both upper stairways blocked the player, opened the well in 7.30 s and reached
   the crypt 8.4 m down. The portal became ready after 3.61 s. The knight
-  crossed 2.54 s later, triggering one load of TitanCliff. The first
-  walking check covered 9.16 m with the knight camera, combat HUD, ground
-  contact and a snow trail. The next two views used checkpoints.
+  crossed 2.54 s later, triggering one load of the former destination.
+  Repeat the crossing for Stillreach.
 - [x] GateCrypt at 1280 × 720 held the door clock at 1.243 s during
   a 0.48 s pause. Both hands were visible looking straight ahead when
   they met the gate and when pressure resumed. At 2.491 s the outer
@@ -214,6 +215,66 @@ Duel initialised 17 simulated bodies and 16 joints. The process logged
 
 ### Duel Arena · Court of Eight
 
+- [x] Keep the original knight and fit a skinned collar, shoulder caps,
+  sleeves and breeches to the shared harness. Check the helmet and both
+  openings from above and below in `HarnessFit.blend` and reopen the file
+  with the linked armour intact.
+- [x] Add an optional Longsword trial on F7. Retain all 76 KayKit actions
+  in the source library and adapt nine to the player's sword and guard.
+  In `KitTrial02` at 2560 × 1440, a quickstep cost 18 stamina, a charged
+  guard break (4) set up a 12 HP cut and blade contact 0.449 s into the
+  rival's swing led to a head counter (6). The bout ended at 13.14 s.
+- [x] Lower the trial's ready point from 40° to 19° and the close guard
+  from 83° to 32°. Retime the six sword tracks, draw back at the shoulder
+  and feed each linked wind-up from the previous follow-through.
+  Join the waist and extend both sleeves on the 24-bone harness.
+  The FBX importer rebuilt the coat bind pose during reimport.
+- [x] In `KitWeight02` at 2560 × 1440, holding through expiry left the
+  guard inactive. A fresh tap at 6.108 s met the blade 0.206 s later.
+  The charged cut broke guard, Slice took 9.6 HP and Counter took 11.7.
+  The rival's attack advanced 0.141 s in 0.206 s. All six cuts landed.
+  Both palms stayed fixed on the grip. Peak elbow jolts dropped below
+  6 cm per 60 Hz frame. Check the matching six images and 1,306 samples.
+- [ ] Keep the forearms out of the sight line. Compare `KitWeight01`
+  and `KitWeight02`. The latter keeps both hands readable in the loaded
+  Chop (4), but hides them behind the bracers at +58° (3) and obscures
+  the grip in stance, Slice and Counter (1, 5, 6). The left glove crops
+  at −84° (2). Check the player's lining from an outside camera, the F7
+  switch from the title flow and the LT edge on a physical controller.
+- [x] Carry the wind-up with the shoulders and elbows. In `KitArms02`
+  the blade left first-person view at full load (frames 1–2). The
+  backhand still reached 87° of edge error on that pass.
+- [x] Separate the light overhead from the heavy one and turn the backhand
+  onto its edge. `KitEdges02` (2560 × 1440, DLSS Quality, 652 samples)
+  recorded 7.3°, 8.5°, 3.3° and 2.0° at contact on Slice, Return, Drop
+  and Chop. Minimum estimated arm clearance in those cuts was 20.67 mm,
+  up from −53.01 mm on the previous Return. Neither palm slid. Compare
+  frames 4 and 5. The point reached 27 cm behind the eyes on Drop and
+  92 cm on Chop. The paired thrust started but did not register a hit.
+- [ ] Clear the sight line at 3.618 s in `KitEdges02` (frame 2). The
+  vambrace hides the other hand and the rival's chest until the cut
+  opens out (frame 3). Check left wrist roll on Slice at 1.962 s (28.4°
+  in 12 ms), bend after frame 1 (50.9° at 2.799 s) and the right wrist
+  in Walk (55.8°). These are measurements without a matching image.
+  Repeat the steep views with the revised grip in the next manual review.
+- [x] Use a centred tap parry and short counter cut in both arena styles.
+  In the default bout `Ward02` (2560 × 1440, DLSS Quality), the held
+  button expired. Two fresh taps intercepted the attacking sword in the
+  front guard after 0.255 and 0.109 s. Both used assistance. The counter
+  hit at 0.429 s, 1.9° off edge, for 30.5 HP. Minimum counter clearance
+  rose from −8.42 mm in `Ward01` to +11.77 mm in 1,100 samples of the
+  final bout. Frames 1–4 show guard, clash, lift and follow-through.
+- [x] Take the direction at each attack press. `Ward02` queued a light
+  left cut, heavy right cut, quick forward thrust and heavy overhead on
+  the back input. All four started. The right and overhead cuts landed.
+- [ ] Align the guard with the incoming cut. The current fixed guard
+  can meet a strike with the flat. Check the actual contact normal and
+  distinguish blade contact from the assisted guard in the review.
+- [ ] Check manual timing on F and LT in both arena styles. Inspect
+  the distant target behind the guard (frame 1), the bracer at the left
+  shoulder (5), left wrist rotation at 6.004 s (26.2°) and the right
+  wrist during the thrust at 7.412 s (52.6°). Verify left-cut and thrust
+  hits, direct blade contact, diagonal input and the physical stick.
 - [x] Give the arena its own map and title entry. Equip the rival with
   the player's harness, helmet, grips, longsword and sword actions.
 - [x] Track a visible opponent, show armour and balance, resolve weapon
@@ -468,8 +529,18 @@ Duel initialised 17 simulated bodies and 16 joints. The process logged
   pixels. See `Saved/Screenshots/Loading/PreparingGraphics-1440p.png`.
   The run stopped after warm-up. The menu review reported a missing player
   after the viewport closed. The Shipping package remains unchanged.
-- [ ] At the next story playtest, inspect the transition from the launcher
-  to the game and the reflection during a map change at 1440p.
+- [x] Separate the loading caption and bar from the artwork. Use **Loading**
+  for ordinary travel and **Preparing Graphics** for shader or pipeline work.
+  On a warm 2560 × 1440 Development start, the title, GreenForest preview
+  and final streaming frames showed the same **Loading** text. The artwork
+  matched the atlas at native size, including water frames 79, 33 and 0.
+  At 12 of 24 preview frames the fill measured 180 of 360 pixels. The
+  unknown-length stages showed a moving 86-pixel segment. See
+  `Saved/Screenshots/LoadingStages`. The launcher parser also handled a
+  recorded preparation log with 609 packages and a 2,021-job shader batch.
+- [ ] Watch the launcher-to-game and MoviePlayer transitions continuously
+  at 1440p on the next cold start. Confirm the graphics caption during a
+  sustained live compilation and check the next cooked Win64 build.
 - [x] Introduce the original island animation in the Play launcher, during
   map travel and while the scene warms up. The first atlas kept all 90 frames.
   At 1600 × 900, both Development captures in `Saved/Screenshots/Loading`
@@ -926,11 +997,16 @@ from the highway to Blackspire.
 - [x] Compile the forest material at load in the editor. Import four
   separate curved fingers on the same 28 joints. Reduce torch glare,
   lean over planted feet and move the wrist in stages with a bent elbow.
-- [ ] Check the last changes in motion. Look for a clean reveal on a cold
-  cache, claw clearance during the walk and a short, hesitant overhand
-  grip. Verify on a physical controller and in the next cooked Win64 build.
-  An earlier fit test found up to 12 mm of overlap inside the glove.
-  Recheck visible contact with the 10 cm cube.
+- [x] Centre the 10 cm cube on the open palm and rework the left-hand
+  take in Blender. The 2560 × 1440 Development check reached the valley.
+  Grip registered 1.326 s after input with 0.000 cm of drift at the
+  palm anchor. The six views show a level offer, separation on lift
+  and a visible thumb beside the star after the wrist turns.
+- [ ] Check the reveal on a cold cache and claw clearance during the
+  approach. Watch the grip at normal speed on a physical controller and
+  in the next cooked Win64 build. The earlier glove fit showed up to
+  12 mm of overlap. The new stills cannot verify hidden fingertips or
+  continuity between frames.
 - [ ] Optional later polish of the door take. Review palm orientation,
   the outside grip on the window frame and weight transfer before
   considering the longer exit again.
@@ -991,11 +1067,10 @@ from the highway to Blackspire.
   through the gap. Fit the stalk cycles to the distance over the ground.
   At close range, pause for 1.15 seconds and turn the open palm up over
   3.85 seconds. Gather sparks and reveal the full-size cube surface from
-  the palm up. Wait for input. The traveller flinches and grips at 1.08 s,
-  then holds contact for 0.105 s before lifting. The player hears their own
-  pounding heartbeat and short, ragged breaths. Add a brief recoil
-  to the camera and the light. The protagonist shifts their weight back, carrying the
-  shoulders and flashlight with them so the flinch reads in first person.
+  the palm up. Wait for input. The traveller reaches from the left and
+  closes the grip at 1.32 s. Hold for 0.17 s, lift clear of the claws and
+  turn palm up before the star pulls the view into the cube. Keep the
+  earlier startle, heartbeat and breath cues during the approach.
   The Hollow offers the black cube with stars inside. It never attacks.
   Taking the cube sends the protagonist to Fellwater Valley, where they
   wake as the knight.
@@ -1169,70 +1244,48 @@ the four settings, and hear the arrangement respond to exploration,
 a threat, combat and recovery. Verify smooth map transitions, clear
 speech and effects, and music volume after restarting.
 
-## Cliff of the Fallen Titans
+## Stillreach
 
-- [x] Author a separate mountain pass with a descending trail, a frozen
-  tarn, three fallen warriors, two wyrm remains and an 18-house village.
-  Keep the black and scarlet ruins across a collapsed viaduct.
-- [x] Set grey twilight, moving snow and a dusty rose haze over the ridges.
-  Keep the direct map launch for development.
-- [x] Replace the village buildings with stone and timber homes and an open
-  sun court. Group frosted spruces below exposed rock, and keep the low
-  blowing snow local to the pass.
-- [x] Check the nine lookouts in-game and sample the main trail every
-  half metre. All 1,751 samples had ground and the capsule sweeps were
-  clear. The missing span had no deck along the centre line.
-- [x] Capture paired views of the jaw, snowbank and parapet and measure
-  CPU thread and GPU times in one Development session. Keep the
-  geometry changes local to this map pending visual review.
-- [x] Compare the optional Snow light volume against Dusk at three
-  fixed cameras. The pass and bridge changed by under 0.03 ms per frame.
-  The village rose from 6.20 to 6.77 ms at 1600 × 900 on the RTX 3080.
-  These single-run measurements predate the knight and lighting revision.
-- [x] Replace the survey pawn with FellwaterGameMode. A Development walk
-  verified possession of the knight, his camera, body, sword, combat HUD
-  and floor contact at the pass, village and viaduct. The knight ran and
-  walked 9.17 m at the pass and raised the casting hand in the sun court.
-  The three short samples averaged 82.2, 84.3 and 83.6 FPS respectively
-  with DLSS at 1600 × 900 before the bridge shadow correction.
-- [x] Align the moonlight with the disc, ease back the diffusion, break
-  up lines of falling snow and dress the approach and settlement with
-  loaded carts, broken casks, firewood, worn footprints and loose shale.
-- [x] Restore the full Nanite fallback for the viaduct, carry the snow
-  track across the abutment, and add larger stains and frost on the bones.
-  Editor views confirmed the rectangular shadow disappeared. The trail
-  and missing span checks still passed with the revised collision mesh.
-- [ ] Review the bridge in motion with the player's graphics settings
-  and check the large bones against the dark slopes from the trail.
-- [ ] Walk the full trail after crossing the ring, check the limits of the
-  side paths and return to the title through the pause menu.
-  The checkpoint route verified arrival and the first few metres.
-- The treeline instances `MI_MossyLog` and `MI_DeadBranches` import the
-  current normal maps. Their soft package lists retain two old
-  `NormalLOD0` names. Check for unresolved references during the next cook.
-
-The earlier Village of the Dead Titans concept extended the settlement
-among dozens of fallen giants in a frozen desert. This larger population
-of giants remains a design reference. Houses, doorways and the
-paths between them are human in scale. Seen from a lane between two houses,
-a single frozen hand might rise above both roofs. The bodies lie half buried
-in drifting snow. Fractured limbs, frozen eyes and splintered armour preserve
-the moment a battle ended.
-A giant sword stands buried in the ice. Spears and arrows mark the way
-through the ruins.
-
-From ground level the figures read as cliffs. A split breastplate or the
-hilt of a sword should guide the walk long before the whole body is visible.
-Keep the horizon cold and hazy, with a few dark trails across the ice.
-Allow stretches of silence broken only by wind.
-
-Design the titans, weapons and ruins for Fellwater. Use these works as
-references for scale and atmosphere only. Do not reuse God of War assets.
-
-- [Timo Pihlajamäki, end vista with dead giants](https://timpih.artstation.com/projects/nng46)
-- [Philip Weisfeld, Helheim](https://pweisfeld.artstation.com/projects/ygmY5)
-- [Santa Monica Studio environment art breakdown](https://magazine.artstation.com/2018/06/santa-monica-studio-god-war-art-blast-environment/)
-- [Ethan Ayer, Jotunheim Glittering Fields](https://ethanayervfx.artstation.com/projects/YKNgvX)
+- [x] Add a direct Free Exploration entry after Blackspire Hall. Confirm
+  the preview and arrival on the strand with simulated controller input
+  in the 2560 × 1440 Development window.
+- [x] Give Silver lining the higher forward shading priority. Check the
+  water and fog and inspect a 1440p game capture with screen messages.
+- [x] Replace the sky plate with a lit volumetric cloud deck. Check the
+  zenith six seconds apart in the UE editor and inspect the eastern
+  hills for repeated highlights from the low sun.
+- [x] Compare Low through Ultra and individual effects at 2560 × 1440
+  in Development. Preserve the selected profile. The fixed view shows
+  clear changes to shadows, effects, lens diffusion and depth of field.
+- [ ] Check fine texture and distance transitions while walking up to
+  the new rock beds. Individual differences for those two controls and
+  grain were close to the temporal variation on the fixed view. Confirm
+  the new thumbnail on entering Free Exploration in a cooked build.
+- [x] Replace the portal destination with a separate storm plain. Keep
+  the arrival fade, controller handoff and the shared display filter.
+- [x] Author two asymmetric spires and a suspended 665 m figure in Blender.
+  Match the supplied portrait along the centre of the wider game view.
+- [x] Trace the 2.96 km centre line at 2 m intervals. Check the four
+  viewpoints at 2560 × 1440 in Development, including short walks on
+  the banks and through the shallow water.
+- [x] Raise 37 crests on the outwash, place 9,049 outcrop
+  and scree instances on the collision surface and carry fog across
+  the basin. The new centre line passed 1,481 floor probes and the
+  connecting capsule sweeps in the editor. The final Development pass
+  captured Strand and three grounded walks of 6.25–6.31 m at Shallows,
+  Wash and Cleft in a 2560 × 1440 window. DLSS Quality used 1708 × 961
+  with FSR frame generation. The new menu preview uses the Strand capture.
+- [x] Carry the stone colour and relief across the distant slopes.
+  Check the eastern crest and lower saddle from Strand and Shallows
+  for soft patches and repeating rows. Inspect the closer slope at Wash.
+- [x] Check the Watcher's 24 s gesture in game from the strand and the
+  eastern bank. Lock the animation root to its bind pose. Verify the
+  orbiting stones, the eclipse between the hands and the release.
+- [x] Match the scanned ledges to the basalt with world-space texture
+  projection. Inspect the basin and the west face in Development.
+- [ ] Walk through the portal from the crypt, cross the entire basin and
+  check the return boundaries, controller input and sustained frame times.
+  Verify a cooked build and confirm illustration rights before release.
 
 ## Source and Windows builds
 
@@ -1244,7 +1297,7 @@ references for scale and atmosphere only. Do not reuse God of War assets.
   window. **Ctrl+Shift+B** uses the same build task.
 - [ ] Package the Windows demo after the remaining features are complete.
   Verify launch without Unreal Editor, the story through the portal,
-  all six Free Exploration entries and the separate Duel Arena.
+  all seven Free Exploration entries and the separate Duel Arena.
 
 ## Upscaling and latency
 

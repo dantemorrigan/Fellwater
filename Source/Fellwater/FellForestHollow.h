@@ -18,6 +18,7 @@ public:
 	void Pose(FVector Feet, FVector Eye, double PathDistance, float Clock, float Weight, float Offer, float Take = -1.f);
 	FVector Face() const { return Base.TransformPosition(Joints[Head].GetLocation()); }
 	FVector OnPalm() const;
+	FQuat CubeOrientation() const;
 	FVector Foot(FName Joint) const;
 	float Cycle() const { return float(.25 + Distance/Stride); }
 	const FTransform& Transform() const { return Base; }
