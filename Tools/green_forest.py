@@ -317,36 +317,50 @@ def highway():
     shoulder = read('brown_mud_leaves_01_nor_dx_4k',.66,460,True)
     paint = node(mat,'VertexColor',-1770,800)
     coord = node(mat,'TextureCoordinate',-1800,1040)
+    # MUTCD Fig. 3B-1, no passing in either direction on the wooded curves.
+    # Five-inch stripes, five-inch centre gap, white at both outer edges.
     mask = custom(mat,'Worn edges, wet wheel tracks and centre paint',"""
 float lane = abs(UV.x);
-float aa = max(.008,fwidth(lane));
+float aa = max(.004,.52*fwidth(UV.x));
 float fleck = dot(Stone,float3(.21,.72,.07));
 float verge = smoothstep(.09,.84,Colours.r+.5*(fleck-.26));
-float envelope = 1.-smoothstep(.064-aa,.064+aa,abs(lane-3.46));
-float dash = 1.-smoothstep(1.56,1.60,abs(frac(UV.y/8.5)*8.5-4.25));
-float stripe = (1.-smoothstep(.055-aa,.055+aa,abs(lane-.105)))*lerp(dash,1.,step(UV.x,0.));
-float ink = saturate(envelope+stripe)*(1.-smoothstep(.06,.4,fleck));
-float tyre = smoothstep(.27,.06,abs(abs(lane-1.82)-.75));
+float border = min(abs(lane-3.58),abs(lane-.127));
+float stripe = 1.-smoothstep(.0635-aa,.0635+aa,border);
+float ink = stripe*(1.-.56*smoothstep(.09,.39,fleck))*saturate(.095/aa);
+float tyre = 1.-smoothstep(.06,.27,abs(abs(lane-1.82)-.69));
 float surface = saturate(.35+2.1*Macro.r+.19*tyre-.29*fleck);
 return float3(verge,ink,surface);
 """,dict(Stone=grit,Macro=wear,Colours=paint,UV=coord),-1280,-510)
-    # The gravel starts just outside the white line. In the pull-off,
-    # worn hollows follow the two real tyre centres, 1.38 m apart.
+    # FFellTyreTracks stores the measured left/right offsets and coverage
+    # every 50 cm. Only the portion already driven receives the wet tread.
+    address = custom(mat,'Tyre strip address',
+        'return float2(saturate(((UV.y+1020.)*2.+.5)/2048.),.5);',dict(UV=coord),-2100,1360)
+    address.set_editor_property('output_type',u.CustomMaterialOutputType.CMOT_FLOAT2)
+    default = u.load_asset('/Game/Footing/brown_mud_leaves_01_arm_2k')
+    strip = node(mat,'TextureSampleParameter2D',-1830,1340,parameter_name='TyreStrip',
+                 texture=default,sampler_type=sampler(default))
+    link(address,strip,'Coordinates')
+    weight = node(mat,'ScalarParameter',-1710,1190,parameter_name='TyreWeight',default_value=0.)
     rut = custom(mat,'Loose shoulder, damp tyre hollows and scuffed lips',"""
 float shoulder = -UV.x;
-float here = smoothstep(-29.,-12.,UV.y)*(1.-smoothstep(5.4,12.,UV.y));
+float here = smoothstep(-62.,-42.,UV.y)*(1.-smoothstep(5.4,12.,UV.y));
 float edge = smoothstep(3.55,3.94,shoulder+.24*(Earth.r-.2))*(1.-smoothstep(5.88,6.66,shoulder));
 float patch = edge*here;
-float d = abs(abs(shoulder-4.82+.036*(Dirt.y-.5)+.018*sin(2.3*UV.y))-.69);
-float track = (1.-smoothstep(.058,.21,d)) * smoothstep(-.46,.75,1.1-UV.y+2.1*Dirt.g);
-float rim = 1.-smoothstep(.014,.103,abs(d-.172));
+float2 offsets = abs(shoulder - Strip.rg/max(.001,Strip.b));
+float d = min(offsets.x,offsets.y);
+float coverage = Strip.b*Weight*smoothstep(-1020.,-1017.,UV.y)*saturate(.14/max(.01,fwidth(UV.x)));
+float groove = 1.-smoothstep(.003,.011,abs(d-.039));
+float lug = smoothstep(.15,.35,abs(frac(10.*UV.y+3.6*d)-.5));
+float tread = lerp(1.,.68+.32*lug-.39*groove,1.-smoothstep(.009,.04,fwidth(UV.y)));
+float track = coverage*(1.-smoothstep(.073,.119,d+.012*(Earth.r-.3)))*tread;
+float rim = coverage*(1.-smoothstep(.008,.066,abs(d-.132)));
 float mud = smoothstep(.13,.46,.31*Dirt.g+1.23*Earth.g+.22*Stone.r);
-return patch*float3(saturate(.33+.9*mud+.3*rim),track,rim);
-""",dict(UV=coord,Dirt=wear,Earth=earth,Stone=grit),-1160,1040)
+return float3(patch*saturate(.33+.9*mud+.3*rim),track,patch*rim);
+""",dict(UV=coord,Dirt=wear,Earth=earth,Stone=grit,Strip=strip,Weight=weight),-1160,1040)
     tint = custom(mat,'Weathered tarmac and a soft gravel verge',"""
 float grey = dot(Stone,float3(.26,.65,.09));
 float3 macadam = float3(.059,.064,.070)*(.47+1.67*grey)*(.76+1.28*Macro.r);
-float3 lines = lerp(float3(.69,.49,.17),float3(.66,.68,.62),step(2.,abs(UV.x)));
+float3 lines = lerp(float3(.93,.52,.034),float3(.77,.79,.74),step(2.,abs(UV.x)));
 float3 bank = lerp(Stone*.61+Soil*.37,Turf*float3(.49,.61,.46),smoothstep(.03,.87,Colours.g+.44*Soil.r));
 float wiggle = .034*sin(UV.x*17.3)+.11*sin(UV.x*4.7)+.024*(grey-.16);
 float joint = abs(frac((UV.y + wiggle + .46*UV.x)/17.7)-.5)*17.7;
@@ -355,12 +369,12 @@ float width = .012 + .025*saturate(Soil.g*5.);
 float cracks = 1.-smoothstep(.007,width,min(joint,seam));
 float weather = smoothstep(.36,.81,sin(.123*UV.y+.81*UV.x)+Macro.g+Soil.r);
 float patch = smoothstep(.08,.39,Colours.b+.095*(Soil.g-grey));
-float3 worn = lerp(macadam,lines,Mask.g*.76)*(1.-Mask.b*.27);
-worn = lerp(worn,Stone*.235*(1.-.65*Colours.b),patch);
+float3 worn = lerp(macadam,Stone*.235*(1.-.65*Colours.b),patch);
+worn = lerp(worn,lines,Mask.g*.84)*(1.-Mask.b*.23)*(1.-.22*Rut.y);
 float3 gritBed = Stone*float3(.59,.51,.41) * (.52+.68*smoothstep(.07,.41,grey));
 float3 washed = lerp(Soil*float3(.57,.50,.42),gritBed,smoothstep(.10,.36,grey+.23*Macro.g));
 bank = lerp(bank, washed, Rut.x);
-bank *= 1.-.43*Rut.y+.19*Rut.z;
+bank *= 1.-.56*Rut.y+.21*Rut.z;
 return lerp(worn*(1.-.71*cracks*weather),bank*(.76+.44*Macro.r),Mask.r);
 """,dict(Stone=grit,Macro=wear,Soil=earth,Turf=cover,Colours=paint,UV=coord,Mask=mask,Rut=rut),-540,-780)
     relief = custom(mat,'Rain film',"""
@@ -368,7 +382,7 @@ float2 shingle = Bank.xy*(1.+.44*Rut.x)+Grit.xy*(.85*Rut.x+.35*Rut.z);
 float3 verge = normalize(float3(shingle*(1.-.35*Rut.y),max(.24,Bank.z)));
 return normalize(lerp(float3(Grit.xy*(.24-.135*Mask.b),1.),verge,Mask.r));
 """,dict(Grit=normal,Bank=shoulder,Mask=mask,Rut=rut),-530,-80)
-    sheen = custom(mat,'Twin tracks','return lerp(.48-.31*Mask.b+.08*Mask.g,.77-.18*Rut.x-.22*Rut.y+.06*Rut.z,Mask.r);',dict(Mask=mask,Rut=rut),-510,340,True)
+    sheen = custom(mat,'Twin tracks','return lerp(.48-.31*Mask.b+.08*Mask.g+.11*Rut.y,.77-.18*Rut.x-.27*Rut.y+.06*Rut.z,Mask.r);',dict(Mask=mask,Rut=rut),-510,340,True)
     tint,relief,sheen = verge(mat,tint,relief,sheen,True)
     return save(mat,{props.MP_BASE_COLOR:tint,props.MP_NORMAL:relief,props.MP_ROUGHNESS:sheen})
 
@@ -492,6 +506,16 @@ def fit_trail(trail):
                 removed += len(take)
     return removed
 
+def load_ground(name,mat):
+    path = '/Game/Dale/'+name
+    mesh = u.load_asset(path) if assets.does_asset_exist(path) else u.DaleEditing.import_grid(name,mat,False)
+    if name == 'SM_GreenHighway':
+        changed = u.DaleEditing.resurface_highway(mesh)
+        if changed < 0: raise RuntimeError('Invalid highway survey')
+        u.log(f'HIGHWAY graded {changed} vertices above the original foundation')
+    if not mesh or not assets.save_loaded_asset(mesh,False): raise RuntimeError(name)
+    return mesh
+
 def build():
     road_air()
     coachwork()
@@ -500,13 +524,8 @@ def build():
         raise RuntimeError('GreenForest already exists or the Blackwater template is unavailable')
     if editor.get_editor_world().get_path_name().split('.')[0] != LEVEL:
         raise RuntimeError('Incorrect map')
-    def load_mesh(name,mat):
-        path = '/Game/Dale/'+name
-        mesh = u.load_asset(path) if assets.does_asset_exist(path) else u.DaleEditing.import_grid(name,mat,False)
-        if not mesh or not assets.save_loaded_asset(mesh,False): raise RuntimeError(name)
-        return mesh
-    trail = load_mesh('SM_GreenThreshold',approach_material())
-    causeway = load_mesh('SM_GreenHighway',road)
+    trail = load_ground('SM_GreenThreshold',approach_material())
+    causeway = load_ground('SM_GreenHighway',road)
     removed = fit_trail(trail)
     road_actor = dale.spawn(u.StaticMeshActor,'West cut and lay-by','Highway')
     road_actor.static_mesh_component.set_static_mesh(causeway)
@@ -526,9 +545,7 @@ def join_approach():
     trail = approach_material()
     for old,name,mat in [('SM_GreenApproach','SM_GreenThreshold',trail),
                          ('SM_WoodlandHighway','SM_GreenHighway',road)]:
-        path = '/Game/Dale/'+name
-        mesh = u.load_asset(path) if assets.does_asset_exist(path) else u.DaleEditing.import_grid(name,mat,False)
-        if not mesh or not assets.save_loaded_asset(mesh,False): raise RuntimeError(name)
+        mesh = load_ground(name,mat)
         layers = [a.static_mesh_component for a in actors.get_all_level_actors() if isinstance(a,u.StaticMeshActor)
                   and a.static_mesh_component.static_mesh and a.static_mesh_component.static_mesh.get_name() in (old,name)]
         if len(layers)!=1: raise RuntimeError(str(layers))

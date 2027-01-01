@@ -288,11 +288,9 @@ def atmosphere():
 
     for name,pos,colour,peak,reach,radius in OUTDOOR_FILLS:
         soften_road_light(light(name,pos,colour,peak,reach,radius,0.),peak)
-    light('Votive window',(3.64,-4.37,2.16),(1.,.365,.096),4.4,3.47,27.,.63)
-    light('The remaining taper',(3.65,-3.07,1.74),(1.,.417,.122),3.71,4.17,9.,.66)
-    light('Amber on the altar',(10.58,.7,1.73),(1.,.405,.126),5.83,4.58,12.,.68)
+    light('Votive window',(3.64,-4.37,2.16),(.58,.70,1.),4.4,3.47,27.,.63)
     light('The blue east light',(11.28,-.2,3.84),(.48,.71,1.),23.,6.4,56.,.43)
-    light('Reflection off the altar',(9.23,.58,1.46),(1.,.52,.25),4.4,3.78,33.,.38)
+    light('Reflection off the altar',(9.23,.58,1.46),(.62,.73,1.),4.4,3.78,33.,.38)
     light('Light across the font',(2.82,-.58,2.24),(.68,.79,.92),9.,4.83,52.,.49)
     light('Glimmer under the ridge',(6.43,.15,4.52),(.47,.62,.85),23.,6.6,81.,.21)
     light('Shaft across the choir',(8.35,-3.4,3.43),(.52,.76,1.),106.,8.35,24.,2.75,(6.7,1.,.3))

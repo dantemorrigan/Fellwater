@@ -150,7 +150,7 @@ def fit_cottages():
     lights=[a for a in level if isinstance(a,u.PointLight)]
     for number,(k,h) in enumerate(CROFT_SCALES,1):
         house=houses['Croft %02d'%number]
-        if house.static_mesh_component.static_mesh.get_name()!='Cottage':
+        if house.static_mesh_component.static_mesh.get_name() not in ('Cottage','TallCroft'):
             raise RuntimeError(house.get_actor_label())
         house.modify()
         house.set_actor_scale3d(V(k,k,h))

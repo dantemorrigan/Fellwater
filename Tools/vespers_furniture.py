@@ -4,8 +4,7 @@ from math import cos, pi, radians, sin, tau
 from chapel_blender import Section, jitter
 
 
-def turned(part, x, y, profile, material, sides=8):
-    # A half-facet turn puts a flat face towards the aisle.
+def turned(part, x, y, profile, material, sides=48):
     angles = [(k + .5) * tau / sides for k in range(sides)]
     part.solid([[(x + r*cos(a), y + r*sin(a), z) for a in angles]
                 for z, r in profile], material, jitter(.76, 1))
@@ -37,30 +36,32 @@ def foliate_boss(part, frame, radius, material):
 
 
 def cross(part):
-    # Oak processional cross in an iron socket. The brass edging is inset
-    # into the face. The open nimbus lets the east lancet shine through.
+    # Rolled brass edging and a circular nimbus over the carved oak.
     x, z = 1135, 241
     turned(part, x, 0, [(113.7,21), (116,21), (119,17), (120,15), (124,15),
                          (128,10), (133,9), (135,11), (137,10)], 'Iron')
     turned(part, x, 0, [(119,16.5), (121,16.5)], 'Brass')
     for start in range(4):
-        angles = [start*pi/2 + k*pi/32 for k in range(17)]
+        angles = [start*pi/2 + k*pi/80 for k in range(41)]
         part.solid([[(x + dx, r*cos(a), z + r*sin(a)) for dx, r in
-                     ((-2,28), (-2,32), (-1,33), (2,33), (2,27), (-1,27))]
+                     ((-2.5*cos(t*tau/24),30+3*sin(t*tau/24)) for t in range(24))]
                     for a in angles], 'Brass', .78)
 
     for a in (0, pi, pi/2, -pi/2):
         def ray(d, radius, across):
             return x + d, radius*cos(a) - across*sin(a), z + radius*sin(a) + across*cos(a)
 
-        profile = [(-.4,7), (15,7), (20,5.5)]
+        profile = [(-.4,7), (12,7), (15,6.8), (17,6.2), (20,5.5)]
         if a < 0:
             profile += [(95,6), (100,7), (110,7)]
         else:
-            profile += [(42,5.5), (45,7), (46,10), (50,10), (51,8),
-                        (55,11), (59,8), (59.5,5), (65,3), (68,.8)]
-        part.solid([[ray(d, r, s*w) for d,s in ((-4,-.83), (-3,-1), (3,-1), (4,-.83),
-                                                (4,.83), (3,1), (-3,1), (-4,.83))]
+            profile += [(39,5.5),(42,5.7),(44,6.3),(45,7),(45.8,9.4),(46.6,10),(49,10),
+                        (50,9.6),(51,8.8),(53,10.4),(55,11),(57,10.4),(58.4,9.1),
+                        (59.4,7.2),(60,5.2),(62,4.4),(65,3),(67,1.8),(68,.6)]
+        rim = [(sx*(3+cos(i*pi/12)),sy*(.82+.18*sin(i*pi/12)))
+               for sx,sy in ((1,1),(-1,1),(-1,-1),(1,-1))
+               for i in (range(7) if sx==sy else range(6,-1,-1))]
+        part.solid([[ray(d, r, s*w) for d,s in rim]
                     for r,w in profile], 'Oak', .84)
         for sign in (-1, 1):
             part.solid([[ray(d, r, sign*.68*w + h) for d,h in
@@ -68,7 +69,7 @@ def cross(part):
                         for r,w in profile[1:-1]], 'Brass', .89)
         if a >= 0:
             foliate_boss(part, lambda d,u,v: ray(-4-d,54+u,v), 5.8, 'Brass')
-    part.solid([[(x+dx, r*cos(k*pi/8), z+r*sin(k*pi/8)) for k in range(16)]
+    part.solid([[(x+dx, r*cos(k*pi/40), z+r*sin(k*pi/40)) for k in range(80)]
                 for dx,r in ((1,13), (-5,13), (-6,12), (-6.5,10))], 'Iron')
     foliate_boss(part, lambda d,u,v: (x-6.5-d,u,z+v), 10, 'Brass')
 
@@ -90,28 +91,32 @@ def arcade(part):
                                (63,3), (65,4), (67,4), (68,5), (70,5)], 'Dressed')
 
 
-def candle(part, x, y, base, wick, stem, lit=False):
+def candle(part, x, y, base, wick, stem):
     if stem:
         turned(part, x, y, [(base-.2,9), (base+1,9), (base+2,7), (base+3,7),
                              (base+5,3), (base+6,2), (base+stem*.53,2),
                              (base+stem*.61,4), (base+stem*.69,2), (base+stem-4,2),
                              (base+stem-2,6), (base+stem,7), (base+stem+.6,6.6),
-                             (base+stem+.2,5)], 'Brass', 12)
+                             (base+stem+.2,5)], 'Brass')
         base += stem
     top = wick - 1.2
     r = 3.5 if stem else 2.7
-    turned(part, x, y, [(base-.3,r+.2), (base+.4,r+.3), (top-1.6,r),
-                         (top-.4,r+.1), (top,r-.45), (top-.7,r-1)], 'Dressed', 12)
-    turned(part, x, y, [(top-1,.25), (wick,.18)], 'Soot', 6)
-    for a, length in ((.5,.42), (2.6,.57), (3.15,.84), (4.1,.35)):
+    # The uneven wax rim folds into a shallow pool around the charred wick.
+    angles = [k*tau/56 for k in range(56)]
+    profile = [(base-.25,r+.16,0),(base+.16,r+.28,0),(base+.5,r+.11,0),
+               (top-1.4,r,0),(top-.52,r+.04,.8),(top-.15,r,1),(top,r-.22,1),
+               (top-.04,r-.51,1),(top-.82,r-1,.42),(top-1,r-1.44,.08),(top-1.08,.62,0)]
+    part.solid([[(x+rad*cos(a),y+rad*sin(a),h+wave*(.38*sin(3*a+x)+.2*cos(5*a+y)))
+                 for a in angles] for h,rad,wave in profile], 'Dressed', .98)
+    part.solid([[(x+dx+radius*cos(a),y+radius*sin(a),h) for a in angles[::4]]
+                for h,dx,radius in ((top-1.23,0,.22),(top+.14,.12,.18),(wick-.21,.43,.16),
+                                    (wick,.65,.2),(wick+.04,.72,.12))], 'Soot')
+    for theta, length in ((.5,.42), (2.6,.57), (3.15,.84), (4.1,.35)):
+        a = theta + sin(x+y)
         low = top - max(1.7, length*(top-base))
-        turned(part, x + r*cos(a), y + r*sin(a),
-               [(low,.28), (low+.6,.68), (top-.8,.47), (top-.32,.31)], 'Dressed', 6)
-    if lit:
-        part.solid([[(x+dx+r*cos(k*pi/5), y+r*sin(k*pi/5), wick+z)
-                     for k in range(10)] for z,r,dx in
-                    ((-.35,.28,0), (.4,.83,0), (1.2,.89,.07), (2.1,.58,.17),
-                     (3,.26,.28), (4,.045,.58))], 'Flame')
+        turned(part, x+(r-.14)*cos(a),y+(r-.14)*sin(a),
+               [(low,.12),(low+.09,.32),(low+.3,.51),(low+.54,.54),(low+.74,.48),
+                (top-.78,.33),(top-.65,.26)],'Dressed',20)
 
 
 def sanctuary(part):
@@ -123,7 +128,7 @@ def sanctuary(part):
                             (102,58,117), (104,58,117)], 'Dressed')
     plinth(part, 1107, 0, [(103,60,120), (111,60,120), (114,57,117)], 'Dressed')
     cross(part)
-    candle(part, 1080, 72, 114, 159, 25, lit=True)
+    candle(part, 1080, 72, 114, 159, 25)
     for x,y,wick,stem in ((1102,91,146,22), (1098,-88,151,25),
                           (1074,-74,122,0), (1085,-63,132,0), (1084,53,126,0)):
         candle(part, x, y, 114, wick, stem)
@@ -134,7 +139,7 @@ def sanctuary(part):
         turned(part, x, -315, [(11,16), (19,16), (23,12), (101,12), (103,14),
                                (107,12), (111,14), (113,15), (118,18)], 'Fellstone')
     plinth(part, 364, -315, [(117,43,25), (121,46,27), (128,46,27), (130,44,25)], 'Dressed')
-    candle(part, 365, -310, 130, 162, 16, lit=True)
+    candle(part, 365, -310, 130, 162, 16)
     for x,y,wick in ((342,-322,145), (336,-316,140), (346,-308,136),
                      (380,-304,142), (392,-321,137)):
         candle(part, x, y, 130, wick, 0)
@@ -146,9 +151,9 @@ def font(part):
                          (22,33), (25,27)], 'Greenstone')
     turned(part, x, y, [(24,23), (28,23), (32,18), (51,18), (54,21),
                          (56,20), (59,22), (63,27)], 'Fellstone')
-    # Inside lip folds back to form the dry hollow, with a chip in one facet.
-    angles = [(k+.5)*pi/4 for k in range(8)]
-    part.solid([[(x+r*cos(a), y+r*sin(a), z - (6 if i==7 and z>88 else 0))
+    # Keep the chip on the lip of the dry bowl.
+    angles = [k*tau/96 for k in range(96)]
+    part.solid([[(x+r*cos(a), y+r*sin(a), z - (max(0,6-abs(i-90)*2) if z>88 else 0))
                  for i,a in enumerate(angles)]
                 for z,r in ((61,25), (66,34), (71,42), (87,42), (89,44),
                             (94,44), (96,41), (96,34), (93,32), (75,24), (71,18))],
@@ -158,7 +163,7 @@ def font(part):
         turned(part, x+19*cos(a), y+19*sin(a),
                [(24,6), (28,6), (32,4), (53,4), (56,5), (59,6), (63,7)], 'Dressed')
         def facet(d, u, v):
-            return x+(38.8+d)*cos(a)-u*sin(a), y+(38.8+d)*sin(a)+u*cos(a), 79+v
+            return x+(41.8+d)*cos(a)-u*sin(a), y+(41.8+d)*sin(a)+u*cos(a), 79+v
         foliate_boss(part, facet, 7, 'Fellstone')
 
 

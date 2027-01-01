@@ -18,9 +18,15 @@ public:
     UFUNCTION(BlueprintCallable, Category="Dale")
     static UStaticMesh* ImportGrid(FName Name, UMaterialInterface* Surface, bool bWater);
 
+    UFUNCTION(BlueprintCallable, Category="Dale")
+    static int32 ExcavateBlackspire(UStaticMesh* Terrain);
+
     // Use the runtime walking limit when dressing the outer ridges.
     UFUNCTION(BlueprintCallable, Category="Dale")
     static TArray<FVector2D> WalkingContour(FName Level);
+
+    UFUNCTION(BlueprintCallable, Category="Dale")
+    static int32 ResurfaceHighway(UStaticMesh* Mesh);
 
     UFUNCTION(BlueprintCallable, Category="Dale")
     static bool ShapeBeck(UStaticMesh* Mesh);

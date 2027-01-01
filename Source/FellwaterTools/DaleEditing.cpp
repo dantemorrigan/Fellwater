@@ -1,5 +1,6 @@
 #include "DaleEditing.h"
 #include "FellBeck.h"
+#include "Fellwater/FellRoadCanopy.h"
 #include "Fellwater/FellWorldBoundary.h"
 #include "Algo/BinarySearch.h"
 #include "StaticMeshCompiler.h"
@@ -18,6 +19,36 @@ TArray<FVector2D> UDaleEditing::WalkingContour(FName Level)
 {
     const auto Points = FFellWorldBoundary::Contour(Level);
     return TArray<FVector2D>(Points.GetData(), Points.Num());
+}
+
+// Lower only the survey under the nave. Retain the sculpted road,
+// its vertex paint and the full continuous collision below the crypt.
+int32 UDaleEditing::ExcavateBlackspire(UStaticMesh* Terrain)
+{
+    if (!Terrain || Terrain->GetPathName() != TEXT("/Game/Dale/SM_HearthVale.SM_HearthVale")) return -1;
+    FStaticMeshCompilingManager::Get().FinishCompilation({Terrain});
+    FMeshDescription* Source = Terrain->GetMeshDescription(0);
+    if (!Source || !Terrain->GetBodySetup() ||
+        Terrain->GetBodySetup()->CollisionTraceFlag != CTF_UseComplexAsSimple) return -1;
+    auto Positions = Source->GetVertexPositions();
+    TArray<FVertexID> Floor;
+    for (FVertexID Id : Source->Vertices().GetElementIDs())
+    {
+        const FVector3f P = Positions[Id];
+        if (P.X < 47000.f || P.X > 54350.f || FMath::Abs(P.Y) > 1630.f) continue;
+        if (P.Z == 11800.f) continue;
+        if (FMath::Abs(P.Z - 12900.f) > 8.f) return -1;
+        Floor.Add(Id);
+    }
+    if (!Floor.IsEmpty())
+    {
+        Terrain->Modify();
+        for (FVertexID Id : Floor) Positions[Id].Z = 11800.f;
+        Terrain->CommitMeshDescription(0);
+        Terrain->PostEditChange();
+        Terrain->MarkPackageDirty();
+    }
+    return Floor.Num();
 }
 
 // Local centimetres from light() in hearth_blender.py. The four thin bars
@@ -138,6 +169,40 @@ UStaticMesh* UDaleEditing::ImportGrid(FName Name, UMaterialInterface* Surface, b
     FAssetRegistryModule::AssetCreated(Mesh);
     Mesh->MarkPackageDirty();
     return Mesh;
+}
+
+int32 UDaleEditing::ResurfaceHighway(UStaticMesh* Mesh)
+{
+    if (!Mesh || Mesh->GetPathName() != TEXT("/Game/Dale/SM_GreenHighway.SM_GreenHighway")) return -1;
+    FStaticMeshCompilingManager::Get().FinishCompilation({Mesh});
+    const FMeshDescription* Source = Mesh->GetMeshDescription(0);
+    if (!Source || Source->Vertices().Num() != Source->VertexInstances().Num() ||
+        !Mesh->GetBodySetup() || Mesh->GetBodySetup()->CollisionTraceFlag != CTF_UseComplexAsSimple) return -1;
+
+    // UV.x is the signed offset in survey metres. Keep repairs, verge and
+    // shared trail boundary intact, including when the pass is run again.
+    static const FName Tag(TEXT("FellwaterAsphalt7cm"));
+    if (Mesh->GetPackage()->GetMetaData().HasValue(Mesh, Tag)) return 0;
+    FMeshDescription Edited(*Source);
+    const auto UVs = FStaticMeshAttributes(Edited).GetVertexInstanceUVs();
+    auto Positions = Edited.GetVertexPositions();
+    int32 Count = 0;
+    for (FVertexInstanceID Corner : Edited.VertexInstances().GetElementIDs())
+    {
+        const double Lift = FellRoadLift(100. * UVs[Corner].X);
+        if (Lift <= 0.) continue;
+        Positions[Edited.GetVertexInstanceVertex(Corner)].Z += float(Lift);
+        ++Count;
+    }
+    if (Count == 0 || Count == Source->Vertices().Num()) return -1;
+    Mesh->Modify();
+    Mesh->CreateMeshDescription(0, MoveTemp(Edited));
+    Mesh->CommitMeshDescription(0);
+    Mesh->GetPackage()->GetMetaData().SetValue(Mesh, Tag, TEXT("1"));
+    Mesh->PostEditChange();
+    FStaticMeshCompilingManager::Get().FinishCompilation({Mesh});
+    Mesh->MarkPackageDirty();
+    return Count;
 }
 
 bool UDaleEditing::ShapeBeck(UStaticMesh* Mesh)

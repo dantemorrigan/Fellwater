@@ -21,6 +21,11 @@ edits are reproducible from the local files with [mix.py](mix.py).
 
 ## Rebuilding the edits
 
+For the cottage bolt, run [bolt.py](bolt.py) with Python and NumPy. It
+mixes the existing `HitWood`, `BladeStow` and `HitPlate` takes from
+`ArtSource/Knight/Audio/Combat` into one mono 48 kHz knock. The iron
+strikes the keeper twice after the wood takes the initial weight.
+
 Run `mix.py` with Python and NumPy. Pass the full path to libsndfile as
 its first argument. On Windows the UE installation provides
 `Engine/Binaries/ThirdParty/libsndfile/Win64/libsndfile-1.dll`.

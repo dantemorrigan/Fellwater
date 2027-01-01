@@ -66,7 +66,11 @@ float grain = Grain.g-.5;
 float drip = smoothstep(.05,.23,Wash.g);
 float seam = 1.-smoothstep(.024,.105,Stone.g);
 float damp = 1.-smoothstep(.45,7.5,h+3.*drip+1.4*grain);
-float moss = smoothstep(.58,.88,.63*damp+.34*seam+.46*(1.-drip)+.47*grain);
+float ledges = abs(frac((h + 1.85*grain + .45*sin(p.y*.94))/8.1)-.53);
+float run = sin(p.y*.88+p.x*.41+.28*sin(h*.92))+.71*cos(p.y*.41-p.x*.75-h*.14);
+float patch = smoothstep(.23,1.24,run+.81*(1.-drip)+.32*grain);
+float moss = smoothstep(.51,.98,.54*damp+.24*seam+.39*(1.-drip)+.36*grain
+    +.35*patch+.27*(1.-smoothstep(.02,.16,ledges)));
 float z = h+.075*grain;
 float x = p.y+.41*(p.x-470.);
 float fault = x-lerp(-8.2,5.05,step(0.,x)) + .27*z
@@ -83,15 +87,17 @@ return float3(moss,split,sign(cut)*split*.77);
 WEATHER="""
 float3 P = Place*.01;
 float wall = smoothstep(.012,.13,Stone.g);
-float3 ash = Stone * (1.13 + .36*wall);
-float3 trim = Cut * float3(.96,.98,1.02);
+float3 ash = Stone * (.91 + .29*wall);
+float3 trim = Cut * float3(.72,.64,.52);
 float3 colour = lerp(trim,ash,BlockAmount);
 float stain = smoothstep(.055,.24,Wash.g);
 float dark = 1.-smoothstep(0.,6.5,P.z-129.+2.0*stain);
 float wet = saturate(.4*dark + .34*(1.-stain));
-colour *= lerp(float3(.79,.84,.87),float3(1.13,1.075,.99),stain);
+float oxide = smoothstep(-.55,.81,sin(P.x*.23+P.y*.37+.11*P.z)+.59*sin(P.z*.64+P.y*.12)+.34*stain);
+colour *= lerp(float3(.48,.61,.58),float3(1.09,.86,.62),oxide);
+colour *= lerp(.62,1.07,stain);
 colour *= lerp(float3(1,1,1),float3(.42,.55,.43),wet);
-colour = lerp(colour,Moss*float3(.84,1.19,.56),Wear.r);
+colour = lerp(colour,Moss*float3(.52,.84,.27),Wear.r);
 colour *= 1.-.86*Wear.g;
 return colour * lerp(.67,1.23,Variation.r);
 """
@@ -158,6 +164,8 @@ def restore_keep():
     task.replace_existing=task.replace_existing_settings=task.automated=True
     opt=fbx_options(False)
     opt.static_mesh_import_data.build_nanite=True
+    opt.reset_to_fbx_on_material_conflict=True
+    opt.static_mesh_import_data.reorder_material_to_fbx_order=True
     opt.static_mesh_import_data.vertex_color_import_option=u.VertexColorImportOption.REPLACE
     task.options=opt
     tools.import_asset_tasks([task])
@@ -186,7 +194,14 @@ def restore_keep():
             (-1.16,-10.95,4.18,.19,[1.4,2.7,2.8,1.8]),
             (-1.37,6.49,2.29,.17,[.7,.97,.38]),
             (-.91,-6.22,29.02,.46,[2.,4.8,6.7,3.5,4.1,1.8]),
-            (-.91,1.84,29.01,.41,[1.1,2.4,4.,3.6,2.])]:
+            (-.91,1.84,29.01,.41,[1.1,2.4,4.,3.6,2.]),
+            (-.91,-10.79,29.02,.39,[4.8,7.1,8.2,11.3,13.6,6.2,8.9,4.7,3.6]),
+            (-.91,6.99,29.02,.28,[7.9,12.6,8.1,5.4,6.5,11.2,8.9,3.3,4.2,7.5]),
+            (-1.08,7.78,24.32,.31,[1.4,3.2,7.6,5.6,3.8,6.6,3.1]),
+            (-1.31,-7.23,18.25,.16,[4.8,7.1,4.5,3.4,5.2]),
+            (-1.18,-9.28,24.19,.25,[7.1,9.8,5.3,6.2,8.4,4.5]),
+            (-.91,-1.87,29.,.29,[2.6,5.4,4.1,2.9,1.2,5.7]),
+            (-1.26,6.52,18.,.18,[5.6,9.1,6.8,4.5])]:
         for i,length in enumerate(drops):
             t=y+span*i
             key=ivy+('02','06','05','09')[i%4]
@@ -207,19 +222,6 @@ def restore_keep():
     u.log(f'BLACKSPIRE wall planting {sum(map(len,plants.values()))}')
 
 
-def gate_light():
-    # Cool grazing light along the outer mouldings. Limit the pool to the
-    # gate so it does not wash out the black silhouette above the tree line.
-    for side in (-1,1):
-        pos=xyz(464,side*12,139 if side>0 else 146)
-        obj=spawn(u.PointLight,'Moon bounce','Gate light',pos)
-        comp=obj.get_component_by_class(u.PointLightComponent)
-        comp.set_mobility(u.ComponentMobility.MOVABLE)
-        comp.set_light_color(u.LinearColor(.44,.63,1.,1))
-        comp.set_editor_properties(dict(intensity_units=u.LightUnits.CANDELAS,
-            intensity=245. if side>0 else 140.,attenuation_radius=2450.,source_radius=185.,
-            soft_source_radius=220.,cast_shadows=False,specular_scale=.57,volumetric_scattering_intensity=.04))
-
 def apply():
     import hearth_slopes
     if not editor.get_editor_world().get_path_name().startswith(MAP+'.'):
@@ -233,7 +235,6 @@ def apply():
     keep.static_mesh_component.set_collision_profile_name('BlockAll')
     old=[a for a in actors.get_all_level_actors() if str(a.get_folder_path())=='Gate light']
     if old: actors.destroy_actors(old)
-    gate_light()
     hearth_slopes.apply()
     editor.set_level_viewport_camera_info(xyz(447,8.21,125.42),Rot(0,29,-16))
     levels.editor_set_game_view(True)

@@ -380,6 +380,29 @@ def study(scene):
     scene.render.filepath = '//'
 
 
+def fit_furnishings(collection):
+    import bmesh
+    obj = vespers_furniture.build().finish(collection)
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    for face in bm.faces:
+        face.smooth = True
+    for edge in bm.edges:
+        edge.smooth = edge.calc_face_angle(0.) < .78
+    bm.to_mesh(mesh)
+    bm.free()
+    # Round the cut ends of the oak and the dressed stone arrises, but
+    # preserve the lathed profiles and small wax beads.
+    bevel = obj.modifiers.new('Worn edges', 'BEVEL')
+    bevel.segments = 3
+    bevel.angle_limit = .81
+    bevel.use_clamp_overlap = False
+    bevel.width = .045
+    bevel.harden_normals = True
+    return obj
+
+
 def author():
     if bpy.data.filepath or (OUT/'Vespers.blend').exists():
         raise RuntimeError('Keep the edited file. Use export() to update its FBX files.')
@@ -393,7 +416,10 @@ def author():
                                  vespers_paving.build,vespers_furniture.build)):
         collection = bpy.data.collections.new(name)
         scene.collection.children.link(collection)
-        build().finish(collection)
+        if name == 'Furnishings':
+            fit_furnishings(collection)
+        else:
+            build().finish(collection)
         if name == 'Portal':
             footing().finish(collection)
     study(scene)
