@@ -28,15 +28,17 @@ public:
 	void Camera(FMinimalViewInfo& View) const;
 	void Pose(FTransform& Left, UPoseableMeshComponent& Off, const FFellCastHand& Hands,
 		FTransform& Right, UPoseableMeshComponent& Main) const;
-	bool Locked() const { return OutsideTime >= 0.f || bCut; }
-	bool Ended() const { return bCut; }
+	bool Locked() const { return OutsideTime >= 0.f; }
+	bool GateOpen() const { return bGateOpen; }
 	float Fade() const;
 	double GateLean() const;
+	void AlignBody(FTransform& Base) const;
 
 #if !UE_BUILD_SHIPPING
 	static FVector GateApproach();
 	bool WalkToGate(APlayerController& Pad, float Dt);
 	float InspectTime() const { return Inspect; }
+	float BurnTime() const { return Burn; }
 	float OpeningTime() const { return Opening; }
 	float GateReach() const { return Reach; }
 	const FTransform& GateContact(bool bLeft) const { return Contacts[bLeft ? 0 : 1]; }
@@ -71,8 +73,10 @@ private:
 	bool bTravelling = false;
 
 	TWeakObjectPtr<UProceduralMeshComponent> Leaves[2];
+	TArray<FTransform> CottageDoors;
+	int32 Cottage = INDEX_NONE;
 	FTransform Contacts[2];
 	float Opening = -1.f, Reach = 0.f;
 	double PalmOffset = 0.;
-	bool bBracing = false, bCut = false;
+	bool bBracing = false, bGateOpen = false;
 };

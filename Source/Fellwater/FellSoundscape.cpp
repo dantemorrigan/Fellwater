@@ -1,6 +1,7 @@
 #include "FellSoundscape.h"
 #include "FellBeck.h"
 #include "FellDialogue.h"
+#include "FellJourneyAudio.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
@@ -11,19 +12,30 @@
 #include "EngineUtils.h"
 #include "FellLevel.h"
 #include "FellWildlife.h"
+#include "GreatHall.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Sound/ReverbEffect.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
+#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFellSound, Log, All);
 
 namespace
 {
+	const FName HallReverbTag(TEXT("BlackspireVault"));
+	const FVector GateArch(25, 0, 1260);
+	const FVector RoofRunoff(3100, -630, 28);
+	const FVector StairWell(3600, 0, -30);
+	constexpr float RumbleLevel = .81f;
+	constexpr float SlideLevel = .59f;
+	constexpr float PortalReach = 1090.f;
+
 	// Same survey and cubic tangents as Tools/topography.py. Coordinates are in metres.
 	double SurveyCurve(TConstArrayView<FVector2D> Points, double X)
 	{
@@ -149,9 +161,12 @@ void UFellSoundscape::SetVolumes(float Ambience, float Effects, float Music, flo
 	RadioLevel = FMath::Clamp(Radio, 0.f, 1.f);
 	for (int32 Layer = 0; Layer < Beds.Num(); ++Layer)
 	{
-		if (Beds[Layer]) { Beds[Layer]->SetVolumeMultiplier(BedLevels[Layer] * AmbienceVolume); }
+		if (Beds[Layer]) { Beds[Layer]->SetVolumeMultiplier(BedLevels[Layer] * AmbienceVolume * StoryAmbience); }
 	}
 	if (BirdVoice.IsValid()) { BirdVoice->SetVolumeMultiplier(BirdLevel * AmbienceVolume); }
+	if (FloorRumble.IsValid()) { FloorRumble->SetVolumeMultiplier(RumbleLevel * EffectsVolume); }
+	if (FloorSlide.IsValid()) { FloorSlide->SetVolumeMultiplier(SlideLevel * EffectsVolume); }
+	if (PortalHum && bInCrypt) { UpdatePortal(GetOwner()->GetActorLocation() - HallOrigin, 0.f); }
 }
 
 float UFellSoundscape::EffectsVolumeFor(UWorld* World)
@@ -284,6 +299,242 @@ void UFellSoundscape::FindHabitats()
 	}
 }
 
+void UFellSoundscape::OpenHall()
+{
+	HallReverb = NewObject<UReverbEffect>(this);
+	HallReverb->bBypassEarlyReflections = false;
+	HallReverb->ReflectionsDelay = .038f;
+	HallReverb->ReflectionsGain = .19f;
+	HallReverb->LateDelay = .057f;
+	HallReverb->DecayTime = 4.6f;
+	HallReverb->DecayHFRatio = .53f;
+	HallReverb->Diffusion = .86f;
+	HallReverb->Gain = .43f;
+	UGameplayStatics::ActivateReverbEffect(this, HallReverb, HallReverbTag, 1.f, .76f, .7f);
+
+	CryptReverb = DuplicateObject<UReverbEffect>(HallReverb.Get(), this);
+	CryptReverb->ReflectionsDelay = .014f;
+	CryptReverb->ReflectionsGain = .31f;
+	CryptReverb->LateDelay = .024f;
+	CryptReverb->DecayTime = 1.9f;
+	CryptReverb->DecayHFRatio = .41f;
+	StoneImpact = LoadObject<USoundWave>(nullptr, TEXT("/Game/Dale/Knight/Stone.Stone"));
+
+	HallRange = NewObject<USoundAttenuation>(this);
+	auto& Range = HallRange->Attenuation;
+	Range = Spatial(245, 8500);
+	Range.dBAttenuationAtMax = -17.f;
+	Range.bEnableReverbSend = true;
+	Range.ReverbSendMethod = EReverbSendMethod::Manual;
+	Range.ManualReverbSendLevel = .61f;
+	Range.bAttenuateWithLPF = true;
+	Range.LPFRadiusMin = 280.f;
+	Range.LPFRadiusMax = 4600.f;
+	Range.LPFFrequencyAtMin = 9300.f;
+	Range.LPFFrequencyAtMax = 1450.f;
+
+	// The ring retains the timbre of the cube, but never plays its activation cue.
+	auto PortalVoice = [&](const TCHAR* Path) -> UAudioComponent*
+	{
+		USoundWave* Wave = LoadObject<USoundWave>(nullptr, Path);
+		if (!Wave) { return nullptr; }
+		auto* Voice = NewObject<UAudioComponent>(GetOwner());
+		Voice->SetAutoActivate(false);
+		Voice->SetSound(Wave);
+		Voice->SetWorldLocation(HallOrigin + FGreatHall::Portal);
+		auto NearRing = Spatial(170.f, PortalReach);
+		NearRing.NonSpatializedRadiusStart = 128.f;
+		NearRing.NonSpatializedRadiusEnd = 32.f;
+		NearRing.StereoSpread = 64.f;
+		NearRing.dBAttenuationAtMax = -32.f;
+		Voice->AdjustAttenuation(NearRing);
+		Voice->RegisterComponent();
+		return Voice;
+	};
+	PortalHum = PortalVoice(TEXT("/Game/Dale/Storm/CubeField.CubeField"));
+	PortalGlint = PortalVoice(TEXT("/Game/Dale/Storm/CubeGlint.CubeGlint"));
+	if (PortalHum) { PortalHum->SetPitchMultiplier(.54f); }
+	if (PortalGlint)
+	{
+		PortalGlint->bEnableHighPassFilter = true;
+		PortalGlint->HighPassFilterFrequency = 1120.f;
+	}
+}
+
+void UFellSoundscape::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (HallReverb)
+	{
+		GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
+		UGameplayStatics::DeactivateReverbEffect(this, HallReverbTag);
+		UE_LOG(LogFellSound, Display, TEXT("Blackspire audio: released vault reverb"));
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void UFellSoundscape::PullHallLever(const FVector& Lever)
+{
+	if (!HallRange) { return; }
+	HallNoiseTime = 11.f;
+	if (EffectsVolume > 0.f)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Pick(MenuClasp), Lever, .52f * EffectsVolume, .55f, 0.f, HallRange);
+		FellJourneyAudio::At(*GetOwner(), TEXT("Springs"), Lever, .68f, .43f, HallRange);
+	}
+	FTimerHandle Handle;
+	GetWorld()->GetTimerManager().SetTimer(Handle, this, &UFellSoundscape::RaiseHallRail, FGreatHall::LeverTime);
+}
+
+void UFellSoundscape::RaiseHallRail()
+{
+	if (EffectsVolume <= 0.f) { return; }
+	FellJourneyAudio::At(*GetOwner(), TEXT("Springs"), HallOrigin + StairWell + FVector(0., 0., 115.), .75f, .37f, HallRange);
+	UGameplayStatics::PlaySoundAtLocation(this, Pick(Gear), HallOrigin + StairWell, .51f * EffectsVolume, .53f, 0.f, HallRange);
+}
+
+void UFellSoundscape::MoveHallFloor(bool bMoving)
+{
+	if (!HallRange) { return; }
+	UE_LOG(LogFellSound, Display, TEXT("Blackspire audio: floor %s"), bMoving ? TEXT("lowering") : TEXT("seated"));
+	if (!bMoving)
+	{
+		if (FloorRumble.IsValid()) { FloorRumble->FadeOut(.18f, 0.f); }
+		if (FloorSlide.IsValid()) { FloorSlide->FadeOut(.12f, 0.f); }
+	}
+	if (EffectsVolume <= 0.f) { return; }
+	UGameplayStatics::PlaySoundAtLocation(this, StoneImpact, HallOrigin + StairWell,
+		(bMoving ? .68f : .93f) * EffectsVolume, bMoving ? .46f : .32f, 0.f, HallRange);
+	if (!bMoving) { return; }
+
+	// The slow first layer carries the load as the slabs descend. The brighter
+	// scrape starts when their edges clear the lip and the two halves part.
+	FloorRumble = FellJourneyAudio::At(*GetOwner(), TEXT("Gravel"), HallOrigin + StairWell, RumbleLevel, .41f, HallRange);
+	if (FloorRumble.IsValid())
+	{
+		FloorRumble->SetLowPassFilterEnabled(true);
+		FloorRumble->SetLowPassFilterFrequency(405.f);
+	}
+	FTimerHandle Handle;
+	GetWorld()->GetTimerManager().SetTimer(Handle, this, &UFellSoundscape::SlideHallStone, .95f);
+}
+
+void UFellSoundscape::SlideHallStone()
+{
+	if (EffectsVolume <= 0.f) { return; }
+	FloorSlide = FellJourneyAudio::At(*GetOwner(), TEXT("Gravel"), HallOrigin + StairWell + FVector(0., 270., 0.), SlideLevel, 1.02f, HallRange);
+	UGameplayStatics::PlaySoundAtLocation(this, Pick(Gravel), HallOrigin + StairWell - FVector(0., 270., 0.), .61f * EffectsVolume, .49f, 0.f, HallRange);
+}
+
+void UFellSoundscape::EnterCrypt(bool bBelow)
+{
+	bInCrypt = bBelow;
+	UReverbEffect* Room = bInCrypt ? CryptReverb.Get() : HallReverb.Get();
+	UGameplayStatics::ActivateReverbEffect(this, Room, HallReverbTag, 1.f, bInCrypt ? .58f : .76f, .95f);
+	bLoggedReturn = false;
+	HallNoiseTime = FMath::FRandRange(2.1f, 4.7f);
+	UE_LOG(LogFellSound, Display, TEXT("Blackspire audio: %s decay=%.1f s"),
+		bInCrypt ? TEXT("crypt") : TEXT("nave"), Room->DecayTime);
+}
+
+void UFellSoundscape::UpdatePortal(const FVector& Listener, float Dt)
+{
+	const double Distance = FVector::Distance(Listener, FGreatHall::Portal);
+	const float Mix = AmbienceVolume * StoryAmbience;
+	if (!bInCrypt || Distance >= PortalReach || Mix <= 0.f)
+	{
+		if (PortalHum->IsPlaying()) { PortalHum->Stop(); }
+		if (PortalGlint && PortalGlint->IsPlaying()) { PortalGlint->Stop(); }
+		return;
+	}
+	const float Level = .043f * Mix;
+	if (PortalHum->VolumeMultiplier != Level) { PortalHum->SetVolumeMultiplier(Level); }
+	if (!PortalHum->IsPlaying())
+	{
+		PortalHum->FadeIn(.64f);
+		UE_LOG(LogFellSound, Display, TEXT("Blackspire audio: dormant portal hum at %.1f m"), Distance * .01);
+	}
+	if (!PortalGlint) { return; }
+	if (PortalGlint->VolumeMultiplier != .075f * Mix) { PortalGlint->SetVolumeMultiplier(.075f * Mix); }
+	if (Distance > 585. || StoryAmbience < .99f) { return; }
+	PortalQuiet -= Dt;
+	if (PortalQuiet <= 0.f)
+	{
+		PortalGlint->SetPitchMultiplier(FMath::FRandRange(1.62f, 1.91f));
+		PortalGlint->Play();
+		PortalQuiet = FMath::FRandRange(9.f, 18.f);
+		if (bTraceAudio) { UE_LOG(LogFellSound, Display, TEXT("Blackspire audio: portal tick at %.1f m"), Distance * .01); }
+	}
+}
+
+void UFellSoundscape::HallStep(const FVector& Contact, float Force, float Pitch)
+{
+	const FVector Point = Contact - HallOrigin;
+	if (EffectsVolume <= 0.f) { return; }
+	USoundWave* Boot = Pick(Boots);
+	if (!Boot) { return; }
+	const bool bRunner = Point.Z > -15. && FMath::Abs(Point.Y) < 182. &&
+		((Point.X > 255. && Point.X < 3155.) || (Point.X > 4041. && Point.X < 5655.));
+	const float Gain = (bRunner ? .31f : .46f) * Force;
+	Pitch *= FMath::FRandRange(.95f, 1.05f);
+	UGameplayStatics::PlaySoundAtLocation(this, Boot, Contact, Gain * EffectsVolume, Pitch, 0.f, HallRange);
+
+	// Below the landing, the far crypt wall replaces the gate as the discrete
+	// return. The mixer supplies the diffuse tail. Preserve the original take.
+	const FVector Reflection = bInCrypt ?
+		FVector(FMath::Min(3450., Point.X), Point.Y > 0. ? -770. : 770., -510.) : GateArch;
+	const float Delay = float(2. * FVector::Distance(Point, Reflection) / 34300.);
+	const auto Return = FTimerDelegate::CreateUObject(this, &UFellSoundscape::ReturnStep,
+		Boots.First + Boots.Last, Gain * (bInCrypt ? .26f : .39f), Pitch, Delay, HallOrigin + Reflection);
+	FTimerHandle Handle;
+	GetWorld()->GetTimerManager().SetTimer(Handle, Return, Delay, false);
+}
+
+void UFellSoundscape::ReturnStep(int32 Clip, float Level, float Pitch, float Delay, FVector Reflection)
+{
+	if (EffectsVolume <= 0.f) { return; }
+	UGameplayStatics::PlaySoundAtLocation(this, Clips[Clip], Reflection, Level * EffectsVolume, Pitch, 0.f, HallRange);
+	if (!bLoggedReturn || bTraceAudio)
+	{
+		const UReverbEffect* Room = bInCrypt ? CryptReverb.Get() : HallReverb.Get();
+		const bool bActive = UGameplayStatics::GetCurrentReverbEffect(this) == Room;
+		UE_LOG(LogFellSound, Display, TEXT("Blackspire audio: %s return %.0f ms, vault active=%d decay=%.1f s"),
+			*Clips[Clip]->GetName(), Delay * 1000.f, int32(bActive), Room->DecayTime);
+		bLoggedReturn = true;
+	}
+}
+
+void UFellSoundscape::HallNoise(const FVector& Listener)
+{
+	HallNoiseTime = FMath::FRandRange(7.5f, 15.f);
+	if (AmbienceVolume <= 0.f || StoryAmbience < .95f) { return; }
+	if (bInCrypt)
+	{
+		const bool bDrip = FMath::FRand() < .63f;
+		const FVector Site = bDrip ? FVector(2100., -530., -820.) : FVector(930., 690., -740.);
+		USoundWave* Wave = Pick(bDrip ? Splash : Brush);
+		if (!Wave) { return; }
+		// Keep only the falling water after the first heavy splash.
+		const float Start = bDrip ? FMath::Max(0.f, Wave->GetDuration() - .28f) : 0.f;
+		const float Pitch = bDrip ? FMath::FRandRange(1.41f, 1.8f) : FMath::FRandRange(.5f, .7f);
+		const float Gain = (bDrip ? .19f : .095f) * AmbienceVolume * StoryAmbience;
+		UGameplayStatics::PlaySoundAtLocation(this, Wave, HallOrigin + Site, Gain, Pitch, Start, HallRange);
+		UE_LOG(LogFellSound, Display, TEXT("Blackspire audio: crypt %s at %s"), *Wave->GetName(), *Site.ToCompactString());
+		return;
+	}
+	// Loose iron above the first bays, a splash under the breach, stone settling
+	// on the blocked stair. Keep each source fixed even when the player turns.
+	const bool bNearGate = Listener.X < 1830.;
+	const bool bLeak = !bNearGate && Listener.X < 3970.;
+	const FVector Site = bNearGate ? FVector(1580, 710, 1170) : bLeak ? RoofRunoff :
+		FVector(4870, FMath::RandBool() ? 1140 : -1140, 425);
+	USoundWave* Wave = Pick(bNearGate ? Gear : bLeak ? Splash : Gravel);
+	if (!Wave) { return; }
+	const float Gain = (bLeak ? .085f : .195f) * AmbienceVolume * StoryAmbience;
+	const float Pitch = bLeak ? FMath::FRandRange(1.45f, 1.72f) : FMath::FRandRange(.43f, .64f);
+	UGameplayStatics::PlaySoundAtLocation(this, Wave, HallOrigin + Site, Gain, Pitch, 0.f, HallRange);
+	UE_LOG(LogFellSound, Display, TEXT("Blackspire audio: %s at %s gain=%.3f"), *Wave->GetName(), *Site.ToCompactString(), Gain);
+}
+
 void UFellSoundscape::BeginPlay()
 {
 	Super::BeginPlay();
@@ -291,10 +542,15 @@ void UFellSoundscape::BeginPlay()
 	bBlackwater = FellLevel::IsBlackwater(GetWorld());
 	bGreenForest = bBlackwater && GetWorld()->URL.HasOption(TEXT("Story"));
 	bHearth = FellLevel::IsHearth(GetWorld());
-	bNight = bBlackwater || bHearth || FellLevel::IsMoonfall(GetWorld());
+	bTitanCliff = FellLevel::IsTitanCliff(GetWorld());
+	if (bHearth) { HallOrigin = FGreatHall::HearthOrigin; }
+	bInHall = FellLevel::IsGreatHall(GetWorld());
+	if (bInHall) { OpenHall(); }
+	bNight = bBlackwater || bHearth || bTitanCliff || HallReverb || FellLevel::IsMoonfall(GetWorld()) || FellLevel::IsDuel(GetWorld());
 #if !UE_BUILD_SHIPPING
 	bReview = FParse::Param(FCommandLine::Get(), TEXT("FellAudioReview")) && GetWorld()->WorldType == EWorldType::Game;
-	bTraceAudio = bReview || FParse::Param(FCommandLine::Get(), TEXT("FellProfile"));
+	bTraceAudio = bReview || FParse::Param(FCommandLine::Get(), TEXT("FellProfile")) ||
+		((bHearth || bInHall) && FParse::Param(FCommandLine::Get(), TEXT("GreatHallReview")));
 #endif
 	int32 Loaded = 0;
 	for (const auto& Source : Sources)
@@ -305,16 +561,20 @@ void UFellSoundscape::BeginPlay()
 		else { UE_LOG(LogFellSound, Warning, TEXT("Missing %s"), *Source.ToString()); }
 	}
 
-	FindHabitats();
-	BirdRange = NewObject<USoundAttenuation>(this);
-	BirdRange->Attenuation = Spatial(1050, 5600);
-	BirdTime = FMath::FRandRange(2.4f, 5.5f);
+	if (!HallReverb)
+	{
+		FindHabitats();
+		BirdRange = NewObject<USoundAttenuation>(this);
+		BirdRange->Attenuation = Spatial(1050, 5600);
+		BirdTime = FMath::FRandRange(2.4f, 5.5f);
+	}
 	Beds.SetNumZeroed(LayerCount);
 	const FVector Ear = GetOwner()->GetActorLocation();
 	int32 LoopCount = 0;
 	for (int32 Layer = 0; Layer < LayerCount; ++Layer)
 	{
-		if (bNight && Layer != Wind && Layer != Canopy && !(bGreenForest && Layer==Insects)) { continue; }
+		if (bNight && Layer != Wind && Layer != (HallReverb ? Riffle : Canopy) &&
+			!(bHearth && Layer == Riffle) && !(bGreenForest && Layer==Insects)) { continue; }
 		if (!Clips[Layer]) { continue; }
 		UAudioComponent* Voice = NewObject<UAudioComponent>(GetOwner());
 		Beds[Layer] = Voice;
@@ -326,8 +586,16 @@ void UFellSoundscape::BeginPlay()
 		{
 		case Stream: Voice->AdjustAttenuation(Spatial(260, 3100)); break;
 		case Canopy: Voice->AdjustAttenuation(Spatial(450, 2750)); break;
-		case Riffle: Voice->AdjustAttenuation(Spatial(230, 1180)); break;
+		case Riffle: Voice->AdjustAttenuation(Spatial(230, (bHearth || bInHall) ? 2650 : 1180)); break;
 		case Insects: Voice->AdjustAttenuation(Spatial(240, 1220)); break;
+		}
+		if (bInHall || (bHearth && Layer == Riffle))
+		{
+			if (Layer == Riffle) { Voice->SetWorldLocation(HallOrigin + RoofRunoff); }
+			Voice->SetPitchMultiplier(Layer == Wind ? .56f : .74f);
+			// The filter setters only update an already active mixer voice.
+			Voice->bEnableLowPassFilter = true;
+			Voice->LowPassFilterFrequency = Layer == Wind ? 610.f : 3300.f;
 		}
 		Voice->RegisterComponent();
 		if (Clips[Layer]->IsLooping()) { ++LoopCount; }
@@ -341,7 +609,7 @@ void UFellSoundscape::BeginPlay()
 		Voices += int32(Voice->IsPlaying());
 	}
 	UE_LOG(LogFellSound, Display, TEXT("Loaded %d/%d waves, %d/%d loops, %d playing, %d trees, %d flowers, %d riffles"),
-		Loaded, Clips.Num(), LoopCount, bNight ? (bGreenForest ? 3 : 2) : int32(LayerCount), Voices, Crowns.Num(), Flowers.Num(), Rapids.Num());
+		Loaded, Clips.Num(), LoopCount, bNight ? ((bGreenForest || bHearth) ? 3 : 2) : int32(LayerCount), Voices, Crowns.Num(), Flowers.Num(), Rapids.Num());
 }
 
 void UFellSoundscape::UpdateBeds(const FVector& Listener, float Dt)
@@ -366,7 +634,7 @@ void UFellSoundscape::UpdateBeds(const FVector& Listener, float Dt)
 		};
 		Locate(Canopy, Crowns);
 		Locate(Insects, Flowers);
-		Locate(Riffle, Rapids);
+		if (!bHearth) { Locate(Riffle, Rapids); }
 	}
 
 	const FVector Tree = Beds[Canopy] ? Beds[Canopy]->GetComponentLocation() : Listener;
@@ -389,9 +657,60 @@ void UFellSoundscape::UpdateBeds(const FVector& Listener, float Dt)
 			}
 		}
 	};
+	const FVector Local = Listener - HallOrigin;
+	if (bHearth)
+	{
+		// Different entry/exit planes avoid switching the mix on every step at the sill.
+		const bool Inside = Local.X > (bInHall ? -45. : 15.) && Local.X < 7200. &&
+			FMath::Abs(Local.Y) < 1600. && Local.Z > -1050. && Local.Z < 2510.;
+		if (Inside != bInHall)
+		{
+			bInHall = Inside;
+			if (Inside)
+			{
+				if (!HallReverb) { OpenHall(); }
+				else { EnterCrypt(false); }
+			}
+			else
+			{
+				UGameplayStatics::DeactivateReverbEffect(this, HallReverbTag);
+				bInCrypt = false;
+				if (PortalHum) { UpdatePortal(Local, Dt); }
+			}
+			if (Beds[Wind])
+			{
+				Beds[Wind]->SetLowPassFilterEnabled(Inside);
+				if (!Inside) { Beds[Wind]->SetPitchMultiplier(1.f); }
+			}
+		}
+		Level(Inside ? Canopy : Riffle, 0.f);
+	}
+	if (bInHall)
+	{
+		// Do not swap the reverb twice during a jump on the winding stair.
+		if (Local.Z < -510. && !bInCrypt) { EnterCrypt(true); }
+		else if (Local.Z > -270. && bInCrypt) { EnterCrypt(false); }
+		if (PortalHum) { UpdatePortal(Local, Dt); }
+		const double Depth = FMath::SmoothStep(300., 745., -Local.Z);
+		const double Breach = 1. - FMath::SmoothStep(300., 2340., FVector::Dist2D(Local, RoofRunoff));
+		const double Time = GetWorld()->GetTimeSeconds();
+		const double Draft = .036 + .029 * FMath::Sin(.67 * Time + .84 * FMath::Sin(.29 * Time));
+		Level(Wind, FMath::Lerp(.059 + .009 * Gust + .04 * Breach, Draft, Depth));
+		Level(Riffle, .092 * (1. - Depth));
+		const float Pitch = float(.56 - .21 * Depth);
+		if (Beds[Wind] && !FMath::IsNearlyEqual(Beds[Wind]->PitchMultiplier, Pitch, .001f))
+		{
+			Beds[Wind]->SetPitchMultiplier(Pitch);
+			Beds[Wind]->LowPassFilterFrequency = float(610. - 335. * Depth);
+			Beds[Wind]->SetLowPassFilterFrequency(Beds[Wind]->LowPassFilterFrequency);
+		}
+		HallNoiseTime -= Dt;
+		if (HallNoiseTime <= 0.f) { HallNoise(Local); }
+		return;
+	}
 	if (bNight)
 	{
-		Level(Wind, .072 + .042 * Open + .012 * Gust);
+		Level(Wind, bTitanCliff ? .29 + .13 * Open + .065 * Gust : .072 + .042 * Open + .012 * Gust);
 		Level(Canopy, Crowns.IsEmpty() ? 0.0 : .165 + .045 * Gust);
 		if (bGreenForest)
 		{
@@ -483,6 +802,7 @@ void UFellSoundscape::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 
 UFellSoundscape::EGround UFellSoundscape::GroundAt(const FVector& Point) const
 {
+	if (bTitanCliff) { return EGround::Soil; }
 	const double X = Point.X / 100.;
 	const double Y = Point.Y / 100.;
 	const double Z = Point.Z / 100.;
@@ -610,15 +930,22 @@ void UFellSoundscape::Footfall(float Intensity, const FVector& Foot, const FHitR
 	}
 	const UStaticMeshComponent* Ground = Cast<UStaticMeshComponent>(Floor->GetComponent());
 	const bool bAsphalt = bGreenForest && FMath::Abs(Contact.X+960.)<365. && FMath::Abs(Contact.Y)<7600.;
-	const bool bStone = bAsphalt || (Ground && Ground->GetStaticMesh() && !FellLevel::IsTerrain(Ground));
+	const bool bStone = bInHall || bAsphalt || (Ground && Ground->GetStaticMesh() && !FellLevel::IsTerrain(Ground));
 	const EGround Terrain = GroundAt(Contact);
 	const bool bWet = Terrain == EGround::Water;
 	const float Force = FMath::Clamp(Intensity, 0.0f, 1.0f);
 	if (bWet) { Ripple(Contact, Force, Landing != nullptr); }
 	if (Clips.IsEmpty()) { return; }
 	const float Pitch = Landing ? 0.86f : 0.94f + 0.13f * Force;
-	if (bWet) { Play(Splash, 0.49f * Force, Pitch); }
+	if (bInHall) { HallStep(Contact, Force, Pitch); }
+	else if (bWet) { Play(Splash, 0.49f * Force, Pitch); }
 	else if (bStone) { Play(Boots, 0.46f * Force, Pitch); }
+	else if (bTitanCliff)
+	{
+		// Damped foot strike, with the short crunch of a broken ice crust.
+		Play(Earth, .36f * Force, .84f * Pitch);
+		Play(Gravel, .22f * Force, 1.16f * Pitch);
+	}
 	else if (Terrain == EGround::Shingle) { Play(Gravel, .46f * Force, Pitch); }
 	else if (Terrain == EGround::Soil) { Play(Earth, .54f * Force, Pitch); }
 	else if (Terrain == EGround::Litter) { Play(LeafStep, .48f * Force, Pitch); }

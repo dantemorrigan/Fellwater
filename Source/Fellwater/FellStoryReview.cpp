@@ -23,6 +23,7 @@
 #include "FellFire.h"
 #include "FellBayReview.h"
 #include "HearthReview.h"
+#include "GreatHall.h"
 #include "FellMenuReview.h"
 #include "FellLevel.h"
 #include "FellSettings.h"
@@ -215,9 +216,20 @@ bool FFellStory::ReviewVillage(APlayerController& Pad)
 }
 #endif
 
-void FFellStory::Review(APlayerController& Pad,float Dt)
+void FFellStory::Review(APlayerController& Pad,float Dt,bool& Use)
 {
 #if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(),TEXT("NightTrailReview")))
+	{
+		ReviewNightTrail(Pad,Dt,Use);
+		return;
+	}
+	const bool HallReview = FParse::Param(FCommandLine::Get(),TEXT("GreatHallReview"));
+	if (Knight.GreatHall && (HallReview || Frames.Contains(TEXT("PassedGate"))))
+	{
+		ReviewGreatHall(Pad,Dt,Use);
+		return;
+	}
 	if (Age >= 4) { Wait += Dt; }
 	auto Button = [&](FKey Key, bool Down)
 	{
@@ -233,6 +245,8 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	const bool Polish = FParse::Param(FCommandLine::Get(),TEXT("PolishReview")) || (Prologue && Knight.bHearth);
 	const bool Closeups = Polish && (Prologue || FParse::Param(FCommandLine::Get(),TEXT("Closeups")));
 	const bool DoorReview = Closeups && FParse::Param(FCommandLine::Get(),TEXT("DoorReview"));
+	const bool Threshold = DoorReview && FParse::Param(FCommandLine::Get(),TEXT("ThresholdReview"));
+	const bool Canopy = Threshold && FParse::Param(FCommandLine::Get(),TEXT("CanopyReview"));
 	const bool Playtest = Polish || FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview"));
 	const bool Journey = Playtest || FParse::Param(FCommandLine::Get(),TEXT("JourneyReview"));
 	const bool Exchange = Playtest || (Journey && FParse::Param(FCommandLine::Get(),TEXT("ExchangeReview")));
@@ -269,7 +283,17 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	{
 		if (Gestures && Step < 4) { return; }
 		FString FrameName(Name);
-		if (DoorReview) { FrameName = TEXT("DoorReview/") + FrameName; }
+		if (FParse::Param(FCommandLine::Get(),TEXT("RouteReview")))
+		{
+			static const TSet<FName> Samples = {TEXT("StoryGrip.png"), TEXT("StoryBelt.png"), TEXT("StoryKindle.png"),
+				TEXT("StoryRaise.png"), TEXT("StoryFlat.png"), TEXT("StorySwing.png")};
+			if (!Samples.Contains(FName(Name))) { return; }
+			FrameName = TEXT("Route35/") + FrameName;
+		}
+		else if (HallReview) { FrameName = TEXT("GreatHall/") + FrameName; }
+		else if (Canopy) { FrameName = TEXT("OakReview/") + FrameName; }
+		else if (Threshold) { FrameName = TEXT("Threshold/") + FrameName; }
+		else if (DoorReview) { FrameName = TEXT("DoorReview/") + FrameName; }
 		else if (EdgeReview) { FrameName = TEXT("Boundary/") + FrameName; }
 		else if (Prologue) { FrameName = TEXT("Prologue/") + FrameName; }
 		else if (Journey)
@@ -298,6 +322,13 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 					const FTransform Board = House ? House->HandContact(Side ? -1. : 1.) : Epilogue->GateContact(Side != 0);
 					const FTransform& Pose = Glove->GetComponentTransform();
 					const FVector Back = Pose.TransformVector(FVector::RightVector).GetSafeNormal();
+					if (Threshold && Epilogue)
+					{
+						const FVector Gap = Board.InverseTransformPosition(Pose.GetLocation());
+						UE_LOG(LogTemp,Display,TEXT("Threshold,%s,%s,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f"),
+							Name,Side ? TEXT("L") : TEXT("R"),Epilogue->GateReach(),Epilogue->OpeningTime(),
+							Gap.X,Gap.Y,Gap.Z,Back.Dot(Board.GetUnitAxis(EAxis::X)));
+					}
 					UE_LOG(LogTemp,Display,TEXT("DoorReview %s %s back.X=%.3f origin.X=%.2f cm"),
 						Name,Side ? TEXT("left") : TEXT("right"),Back.Dot(Board.GetUnitAxis(EAxis::X)),
 						Board.InverseTransformPosition(Pose.GetLocation()).X);
@@ -348,13 +379,74 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	{
 		if (Clock >= At && !Frames.Contains(Name)) { Frames.Add(Name); Shot(Name,DetailMesh); }
 	};
-	const float Limit = Prologue ? (Sedan ? 38.f : Knight.bHearth ? 19.f : 80.f) : (Sedan ? 182.f : Knight.bHearth ? 30.f : 85.f);
+	const float Limit = Threshold ? 50.f : Prologue ? (Sedan ? 38.f : Knight.bHearth ? 19.f : 80.f) : (Sedan ? 182.f : Knight.bHearth ? 30.f : 85.f);
 	if (Age > (EdgeReview ? 22.f : Limit))
 	{
 		UE_LOG(LogTemp,Error,TEXT("Journey: timeout %s step %d at %s"),*Knight.GetWorld()->GetMapName(),
 			Step,*Knight.GetActorLocation().ToCompactString());
 		FPlatformMisc::RequestExit(false);
 		return;
+	}
+	if (Knight.bGreatHall)
+	{
+		// Long journey checks use checkpoints. GreatHallReview walks the route.
+		if (Step == 0 && Wait > 1.f)
+		{
+			Shot(TEXT("StoryHall.png"));
+			Place(FGreatHall::Pivot,FVector(-4,72,0),112.);
+			Knight.ResetFooting();
+			Knight.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			Next();
+		}
+		else if (Step == 1 && Wait > 1.f)
+		{
+			Shot(TEXT("StoryLever.png"));
+			Use = true;
+			Next();
+		}
+		else if (Step == 2 && Knight.GreatHall->IsOpen())
+		{
+			Place(FGreatHall::Portal,FVector(220,0,0),-840.);
+			Knight.ResetFooting();
+			Knight.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			Next();
+		}
+		else if (Step == 3 && Knight.GreatHall->PortalSeen() && Wait > 1.3f)
+		{
+			Shot(TEXT("StoryPortal.png"));
+			Use = true;
+			Next();
+		}
+		else if (Step == 4 && Knight.GreatHall->PortalReady())
+		{
+			Pad.SetControlRotation(FRotator(0,180.,0));
+			Knight.Move(FVector2D(1,0),false,false);
+		}
+		else if (End >= 0)
+		{
+			Frame(End,2.4f,TEXT("Cut.png"));
+			Frame(End,4.3f,TEXT("StoryEnd.png"));
+			if (Step == 4 && End > 5.1f)
+			{
+				if (Playtest || (!Bay && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))) { FPlatformMisc::RequestExit(false); return; }
+				Tap(EKeys::Gamepad_FaceButton_Bottom);
+				Next();
+			}
+		}
+		return;
+	}
+	if (Threshold && House)
+	{
+		if (Age > .7f) { Travel(FName(FellLevel::Hearth)); }
+		return;
+	}
+	if (Threshold && Storm)
+	{
+		Frame(Burn,2.55f,TEXT("Focus.png"));
+		Frame(Burn,3.65f,TEXT("Pull.png"));
+		Frame(Burn,4.10f,TEXT("DrawnIn.png"));
+		Frame(Burn,4.38f,TEXT("Face.png"));
+		Frame(Burn,4.63f,TEXT("Inside.png"));
 	}
 	if (DoorReview && Sedan)
 	{
@@ -1126,6 +1218,86 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 	}
 	if (Knight.bHearth)
 	{
+		if (Threshold && !Frames.Contains(TEXT("CroftDone")))
+		{
+			struct FStop { FVector Position; double Pitch, Yaw; const TCHAR* File; };
+			static const FStop Stops[] = {
+				{{0,0,805},-9,7,TEXT("Village.png")},
+				{{1900,180,350},5,22,TEXT("Lane.png")},
+				{{4050,-651,35},-24,-2,TEXT("Setts.png")},
+				{{4500,-550,65},10,73,TEXT("Gables.png")},
+				{{6900,390,200},10,44,TEXT("Storeys.png")},
+				{{8710,-1845,299},6,-90,TEXT("Sanctuary.png")},
+				{{8760,-1945,312},-9,-85,TEXT("ColdWax.png")},
+				{{9400,-460,224},12,-24,TEXT("Watch.png")},
+				{{13465,-768,374},-10,74,TEXT("Dray.png")},
+				{{15386,-97,529},-57,-76,TEXT("Wood.png")},
+				{{22000,-2510,2290},-15,-42,TEXT("Wreck.png")},
+				{{46250,-11,12915},-24,-3,TEXT("SillStones.png")},
+				{{4921,-262,55},-7,98,TEXT("Croft.png")}
+			};
+			// Keep the same overlook and lane views on either side of a continuous
+			// walk. Turn with the road so the ridge stays above the cottages.
+			if (Canopy && Step == 0 && Frames.Contains(Stops[0].File))
+			{
+				const double Bend = FMath::SmoothStep(0.f,1.4f,Wait)-FMath::SmoothStep(4.f,6.f,Wait);
+				Pad.SetControlRotation(FRotator(-9.+5.*Bend,7.+13.*Bend,0.));
+				const int32 Index = FMath::FloorToInt(Wait/.4f);
+				if (Index > VillageFrame)
+				{
+					VillageFrame = Index;
+					Shot(*FString::Printf(TEXT("Descent%02d.png"),Index));
+					UE_LOG(LogTemp,Display,TEXT("Oak walk %d t=%.3f %s grounded=%d"),Index,Wait,
+						*Knight.GetActorLocation().ToCompactString(),int32(Knight.GetCharacterMovement()->IsMovingOnGround()));
+				}
+				if (Wait >= 6.f) { Button(EKeys::W,false); VillageFrame = 0; Next(); }
+				return;
+			}
+			if (Canopy && Step == 8) { FPlatformMisc::RequestExit(false); return; }
+			if (Step < int32(UE_ARRAY_COUNT(Stops)))
+			{
+				const auto& Stop = Stops[Step];
+				if (!VillageFrame++)
+				{
+					Place(Stop.Position,FVector::ZeroVector,Stop.Position.Z);
+					Knight.ResetFooting();
+					Knight.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+					Knight.GetCharacterMovement()->bForceNextFloorCheck = true;
+					Pad.SetControlRotation(FRotator(Stop.Pitch,Stop.Yaw,0));
+				}
+				if (Wait > (Step == 0 ? 2.2f : 1.14f))
+				{
+					Shot(Stop.File);
+					UE_LOG(LogTemp,Display,TEXT("Threshold: %s %s grounded=%d dt=%.2f ms"),Stop.File,
+						*Knight.GetActorLocation().ToCompactString(),int32(Knight.GetCharacterMovement()->IsMovingOnGround()),Dt*1000);
+					VillageFrame = 0;
+					if (Canopy && Step == 0)
+					{
+						Frames.Add(Stop.File);
+						Wait = 0.f;
+						Button(EKeys::W,true);
+						return;
+					}
+					Next();
+					if (Step == UE_ARRAY_COUNT(Stops)) { Button(EKeys::W,true); }
+				}
+			}
+			else if (Step == UE_ARRAY_COUNT(Stops))
+			{
+				Frame(Epilogue->GateReach(),.61f,TEXT("Lift.png"));
+				Frame(Epilogue->GateReach(),.86f,TEXT("Meet.png"));
+				Frame(Epilogue->OpeningTime(),.05f,TEXT("Contact.png"));
+				Frame(Epilogue->OpeningTime(),.7f,TEXT("Locked.png"));
+				if (Wait > 4.6f || Epilogue->OpeningTime() > .88f) { Button(EKeys::W,false); Next(); }
+			}
+			else
+			{
+				Frame(Wait,.12f,TEXT("Peel.png"));
+				Frame(Wait,.5f,TEXT("Free.png"));
+				if (Wait > .8f) { Frames.Add(TEXT("CroftDone")); Step = 0; Age = 4; Wait = 0; }
+			}
+			return;
+		}
 		if (DoorReview && Step == 0 && !Frames.Contains(TEXT("AtKeep")) &&
 			FParse::Param(FCommandLine::Get(),TEXT("VillageReview")) && ReviewVillage(Pad)) { return; }
 		if (Step == 0 && !Frames.Contains(TEXT("AtKeep")))
@@ -1135,7 +1307,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			Frames.Add(TEXT("AtKeep"));
 			const FVector Ground = Epilogue->GateApproach();
 			Knight.ConsumeMovementInputVector();
-			Place(Ground,FVector(-42.,0.,0.),Ground.Z);
+			Place(Ground,FVector(-42.,Threshold ? -212. : 0.,0.),Ground.Z);
 			auto* Movement = Knight.GetCharacterMovement();
 			Movement->SetMovementMode(MOVE_Walking);
 			Movement->bForceNextFloorCheck = true;
@@ -1176,6 +1348,13 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 			if (Wait > .84f)
 			{
 				UE_LOG(LogTemp,Display,TEXT("Polish: release before the bar, clock %.2f"),Epilogue->OpeningTime());
+				if (Threshold)
+				{
+					const FVector Ground = Epilogue->GateApproach();
+					Place(Ground,FVector(0.,165.,0.),Ground.Z);
+					Knight.ResetFooting();
+					Pad.SetControlRotation(FRotator(-5.,0.,0.));
+				}
 				Button(EKeys::W,true);
 				Step = 2;
 			}
@@ -1195,21 +1374,25 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		}
 		Frame(Epilogue->OpeningTime(),1.28f,TEXT("Brace.png"));
 		Frame(Epilogue->OpeningTime(),2.20f,TEXT("Doors.png"));
-		if (End < 0) { return; }
+		if (!Epilogue->GateOpen()) { return; }
+		Button(EKeys::W,false);
 		if (DoorReview || Prologue)
 		{
-			Button(EKeys::W,false);
 			UE_LOG(LogTemp,Display,TEXT("Prologue: gate reopened after release at %.3f s"),Age-4.f);
 			if (DoorReview && FParse::Param(FCommandLine::Get(),TEXT("SwordReview")))
 			{
+				// This dedicated route leaves Story here and starts the valley sword check.
+				End = 0.f;
 				Travel(FName(FellLevel::Valley));
 				return;
 			}
 			FPlatformMisc::RequestExit(false);
 			return;
 		}
-		Frame(End,.45f,TEXT("Cut.png"));
-		if (Step == 2) { Button(EKeys::W,false); Step = 12; }
+		Frames.Add(TEXT("PassedGate"));
+		Step = 0;
+		Wait = 0.f;
+		return;
 	}
 	Frame(Age,1.76f,Storm ? TEXT("StoryFieldWake.png") : TEXT("StoryHillWake.png"));
 	Frame(Age,2.86f,Storm ? TEXT("StoryFieldRise.png") : TEXT("StoryHillRise.png"));
@@ -1286,22 +1469,11 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 		Frame(Flame,2.73f,TEXT("StoryRecoil.png"));
 		Frame(Flame,3.61f,TEXT("StoryReturnPalm.png"));
 	}
-	if (End >= 0)
-	{
-		if (Step == 12 && End > 4.3f) { Shot(TEXT("StoryEnd.png")); Next(); }
-		if (Step == 13 && End > 5.1f)
-		{
-			if (Playtest || (!Bay && FParse::Param(FCommandLine::Get(),TEXT("ExitAfterReview")))) { FPlatformMisc::RequestExit(false); return; }
-			Tap(EKeys::Gamepad_FaceButton_Bottom);
-			Next();
-		}
-		return;
-	}
 	if (Storm)
 	{
 		if (Step == 0)
 		{
-			if (CubeOnly || HandReview)
+			if (CubeOnly || HandReview || Threshold)
 			{
 				Place(Storm->Target(),FVector(-230,0,0),-30);
 				Weather = 8.f;
@@ -1461,7 +1633,7 @@ void FFellStory::Review(APlayerController& Pad,float Dt)
 				}
 				break;
 			}
-			if (Gestures || Polish)
+			if (Gestures || Polish || FParse::Param(FCommandLine::Get(),TEXT("RouteReview")))
 			{
 				Frame(House->Reach(),.60f,TEXT("StoryRaise.png"));
 				if (DoorReview) { Frame(House->Reach(),.82f,TEXT("StoryReach.png")); }

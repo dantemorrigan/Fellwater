@@ -20,6 +20,14 @@ class FELLWATER_API AFellWight : public AActor
 
 public:
 	AFellWight();
+	static AFellWight* SpawnKnight(AFellwaterWalker& Player);
+	bool IsKnight() const { return Rival != nullptr; }
+	float PlateFraction() const;
+	float BalanceFraction() const;
+	bool Down() const;
+	bool IsVerdict() const;
+	double FinishLength() const;
+	void FinishContact(bool bFinal);
 	static TSharedPtr<struct FStreamableHandle> PreloadEncounter(UWorld* World);
 	static AFellWight* Spawn(AFellwaterWalker& Player, TOptional<FVector> SpawnPoint = {});
 	virtual void Tick(float DeltaSeconds) override;
@@ -29,7 +37,7 @@ public:
 	float GetMoveTime() const { return Time; }
 	bool WasParried() const { return bParried; }
 	float GetHealth() const { return Health; }
-	FVector Point(FName Bone) const { return Motion.Point(Bone); }
+	FVector Point(FName Bone) const;
 	FVector FacePoint(FVector Offset) const { return Motion.Tip(TEXT("Head"), Offset); }
 	FVector BoneLocal(FName Bone, const FVector& World) const;
 	FVector BoneWorld(FName Bone, const FVector& Local) const;
@@ -40,10 +48,13 @@ public:
 	bool CanFinish() const;
 	bool TryExecute(AFellwaterWalker& Knight);
 	void PierceMask();
-	double ExecutionTime() const { return Move == EWightMove::Finish && Time < FWightMotion::Duration(Move) ? Time : -1.; }
+	double ExecutionTime() const { return Move == EWightMove::Finish && Time < FinishLength() ? Time : -1.; }
 
 private:
 	friend class FFellFinale;
+	friend class UFellDuelist;
+	UPROPERTY(Transient)
+	TObjectPtr<class UFellDuelist> Rival;
 	bool bDirected = false;
 	bool bMaskPierced = false;
 	double RevealSeconds = 0.;
@@ -87,4 +98,8 @@ private:
 	bool bConnected = false;
 	bool bParried = false;
 	FVector LastSeen = FVector::ZeroVector;
+	FVector RecoilStep = FVector::ZeroVector;
+	float ChainTime = 0.f;
+	float BalanceTime = 0.f;
+	int32 ChainHits = 0;
 };

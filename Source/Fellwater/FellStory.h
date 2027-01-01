@@ -36,8 +36,13 @@ private:
 	bool Near(FVector Point, double Reach) const;
 	void Focus(FVector Point, double Alpha);
 	void Stop();
-	void Review(APlayerController& Pad, float Dt);
+	void Review(APlayerController& Pad, float Dt, bool& Use);
 #if !UE_BUILD_SHIPPING
+	friend struct FFellAuditRoute;
+	bool ReviewRoute(APlayerController& Pad, float Dt);
+	void ReviewNightTrail(APlayerController& Pad, float Dt, bool& Use);
+	TSharedPtr<struct FNightTrailReview> NightTrail;
+	void ReviewGreatHall(APlayerController& Pad, float Dt, bool& Use);
 	bool ReviewVillage(APlayerController& Pad);
 	int32 VillageFrame = 0;
 #endif
@@ -65,6 +70,7 @@ private:
 	float FieldSeconds = 0.f;
 	float StarHold = 0;
 	float Steel = -1, Flame = -1, End = -1;
+	bool bLearnedFire = false;
 	bool bDoorOpened = false, bWasPushing = false;
 	double Execution = -1;
 	bool bDoorShot = false;

@@ -1,8 +1,11 @@
 #include "FellCubeMotion.h"
 #include "FellCastHand.h"
 #include "FellHandMotion.h"
+#include "Camera/CameraTypes.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
 
 namespace
 {
@@ -102,6 +105,49 @@ void FellCubeMotion::ReflectStarlight(UPointLightComponent& Light, const FVector
 	Light.SetSpecularScale(0.f);
 	Light.SetVolumetricScatteringIntensity(0.f);
 	Light.SetIntensity(Power * Visibility * (1.f - FMath::SmoothStep(Ignition, 1.3f, Burn)));
+}
+
+void FellCubeMotion::MirrorSurface(UMaterialInstanceDynamic& Surface, const FTransform& Mirror, const FMinimalViewInfo& View,
+	float Burn, float StarGlow, float Lift)
+{
+	const FVector Local = Mirror.InverseTransformPosition(View.Location)/50.;
+	Surface.SetVectorParameterValue(TEXT("AxisNegX"),FLinearColor(-Mirror.GetUnitAxis(EAxis::X)));
+	Surface.SetVectorParameterValue(TEXT("AxisY"),FLinearColor(Mirror.GetUnitAxis(EAxis::Y)));
+	Surface.SetVectorParameterValue(TEXT("LocalEye"),FLinearColor(-Local.X,Local.Y,Local.Z,1));
+	// Keep the flash on the sound cue. Let the star field go dark only as the face fills the view.
+	const float Phase = Burn < 0.f ? .48f+.05f*StarGlow :
+		FMath::Min(.85f,Burn-.36f)+1.30f*FMath::SmoothStep(3.48f,4.88f,Burn);
+	Surface.SetScalarParameterValue(TEXT("Burn"),Phase);
+	Surface.SetScalarParameterValue(TEXT("Lift"),Lift);
+#if !UE_BUILD_SHIPPING
+	if (Burn >= Ignition && FParse::Param(FCommandLine::Get(),TEXT("ThresholdReview")))
+	{
+		const FVector ToCenter = Mirror.GetLocation()-View.Location;
+		UE_LOG(LogTemp,Display,TEXT("Cube dive: burn=%.3f distance=%.3f cm fov=%.2f aim=%.5f side=%.1f cm"),
+			Burn,ToCenter.Size(),View.FOV,ToCenter.GetSafeNormal().Dot(View.Rotation.Vector()),100.*Mirror.GetScale3D().X);
+	}
+#endif
+}
+
+void FellCubeMotion::Dive(FMinimalViewInfo& View, const FVector& Center, float Burn, UMaterialInstanceDynamic* Collapse)
+{
+	const float Pull = FMath::SmoothStep(2.6f,4.95f,Burn);
+	const float Travel = .18f*FMath::SmoothStep(Ignition,4.95f,Burn)+.82f*Pull;
+	const FVector Aim = Center-View.Location;
+	// Keep the near plane clear of the closest corner even at the 17 degree gaze limit.
+	// The front face covers the frame before the fade finishes.
+	View.PerspectiveNearClipPlane = .5f;
+	View.Location += (Aim-Aim.GetSafeNormal()*7.5)*Travel;
+	View.Rotation += (Aim.Rotation()-View.Rotation).GetNormalized()*FMath::SmoothStep(Ignition,2.6f,Burn);
+	View.Rotation.Roll += 7.*Pull;
+	View.FOV *= 1.f-.28f*Travel;
+	auto& Lens = View.PostProcessSettings;
+	Lens.VignetteIntensity = FMath::Lerp(Lens.VignetteIntensity,.99f,Travel);
+	if (Pull > 0.f && IsValid(Collapse))
+	{
+		Collapse->SetScalarParameterValue(TEXT("Power"),.46f*Pull*Pull);
+		Lens.WeightedBlendables.Array.Emplace(1.f,Collapse);
+	}
 }
 
 FTransform FellCubeMotion::Cube(const FTransform& Eye, FVector Ground, double ApproachYaw, FRotator Spin, double Time)

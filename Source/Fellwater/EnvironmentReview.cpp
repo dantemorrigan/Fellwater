@@ -29,6 +29,8 @@
 void FEnvironmentReview::Tick(AFellwaterWalker& Walker, APlayerController& Player)
 {
 	if (FScreenshotRequest::IsScreenshotRequested()) { return; }
+	static const bool bPicture = FParse::Param(FCommandLine::Get(), TEXT("PictureReview"));
+	if (bPicture || bPicturePair) { TickPicture(Walker, Player); return; }
 	UWorld* World = Walker.GetWorld();
 	const double Now = FPlatformTime::Seconds();
 	if (Frames++ == 0) { Start = Now; }

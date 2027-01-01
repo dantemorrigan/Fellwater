@@ -162,6 +162,20 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 		if (At(T) && (!RecordMix() || FCString::Strcmp(Name, TEXT("ImpactBind")) == 0))
 		{
 			const FString Path = ScreenshotFolder();
+			if (FParse::Param(FCommandLine::Get(),TEXT("RouteReview")))
+			{
+				if (FParse::Param(FCommandLine::Get(),TEXT("RouteFixes")))
+				{
+					static const TSet<FName> Check = {TEXT("CutForehand"),TEXT("CutBackhand"),TEXT("ReturnRight"),
+						TEXT("ReturnLeft"),TEXT("LowReturn"),TEXT("LightToHeavy"),TEXT("HeavyToLight")};
+					if (!Check.Contains(FName(Name))) { return; }
+				}
+				static const TSet<FName> Select = {TEXT("LoadRight"),TEXT("CutForehand"),TEXT("ReturnRight"),
+					TEXT("LoadLeft"),TEXT("CutBackhand"),TEXT("ReturnLeft"),TEXT("CutDescending"),
+					TEXT("LowReturn"),TEXT("KnightBoots"),TEXT("KnightStride"),TEXT("KnightArmed"),TEXT("CarryRun"),TEXT("KnightGuard"),
+					TEXT("SpellOpen"),TEXT("SpellReturn"),TEXT("LightToHeavy"),TEXT("HeavyToLight")};
+				if (!Select.Contains(FName(Name))) { return; }
+			}
 			const FString File = RecordMix() ? TEXT("SwordMixWood.png") : FString(Name) + TEXT(".png");
 			// A Slate capture resets the crop to the current viewport after a smaller display preview.
 			FScreenshotRequest::RequestScreenshot(Path / File, Windups, false, false, FIntRect(), true);
@@ -580,6 +594,18 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 			Shot(Time, Load.Crossing);
 			UE_LOG(LogTemp, Display, TEXT("WindupReview %s t=%.3f wrist R=%.1f L=%.1f deg"), Load.Crossing, Sword.Elapsed, Right, Left);
 		}
+		if (Sword.Cut == UFellSword::ECut::Rising && !(Returns & Bit) && Sword.Elapsed >= .18)
+		{
+			Returns |= Bit;
+			Shot(Time,TEXT("LowReturn"));
+		}
+		if (Sword.Cut <= UFellSword::ECut::Backhand && !(Returns & Bit)
+			&& Sword.Elapsed >= (Bit == 1 ? .59 : .43) && !FScreenshotRequest::IsScreenshotRequested())
+		{
+			Returns |= Bit;
+			Shot(Time,Bit == 1 ? TEXT("ReturnRight") : TEXT("ReturnLeft"));
+			UE_LOG(LogTemp,Display,TEXT("WindupReview return %s t=%.3f"),Load.Name,Sword.Elapsed);
+		}
 		if (FMath::Max(Right, Left) > PeakWristAngle)
 		{
 			PeakWristAngle = FMath::Max(Right, Left);
@@ -706,10 +732,10 @@ void FFellSwordReview::Tick(AFellwaterWalker& Walker, APlayerController& Player,
 #endif
 	Press(12.51, EKeys::Gamepad_FaceButton_Left);
 	if (Time >= 13.3 && Time < 15.1) { Look(-88,4); }
-	Shot(13.86, TEXT("KnightBoots"));
-	if (At(13.9)) { UE_LOG(LogTemp, Display, TEXT("SwordReview stowed=%.2f"), Sword.Draw); }
-	Press(14.03, EKeys::W, .83);
-	Shot(14.52, TEXT("KnightStride"));
+	Shot(14.27, TEXT("KnightBoots"));
+	if (At(14.29)) { UE_LOG(LogTemp, Display, TEXT("SwordReview stowed=%.2f"), Sword.Draw); }
+	Press(14.32, EKeys::W, .65);
+	Shot(14.72, TEXT("KnightStride"));
 	if (At(15.12)) { Look(-9,4); }
 	Press(15.18, EKeys::Gamepad_FaceButton_Left);
 	if (At(16.3)) { UE_LOG(LogTemp, Display, TEXT("SwordReview drawn=%.2f"), Sword.Draw); }

@@ -77,7 +77,7 @@ void FFellEpilogue::Sound(const TCHAR* Path, float Level, float Pitch) const
 
 void FFellEpilogue::Tick(APlayerController& Pad, float Dt, bool, FSwordInput& Input, FText& Hint)
 {
-	if (bTravelling || bCut) { return; }
+	if (bTravelling) { return; }
 	if (Locked()) { Input = {}; }
 	if (!House)
 	{
@@ -221,52 +221,63 @@ void FFellEpilogue::Lift(APlayerController& Pad, float Dt, FText& Hint)
 
 void FFellEpilogue::SetMirror(const FMinimalViewInfo& View)
 {
-	const float Pull = FMath::SmoothStep(3.4f,4.95f,Burn);
 	const float Raise = FMath::SmoothStep(2.32f,3.45f,Inspect);
 	const float Glow = FMath::Min(1.f,Hold/FellCubeMotion::GazeDuration);
-	const auto Eye = FTransform(View.Rotation,View.Location);
-	const FTransform Held = FellCubeMotion::Cube(Eye,FVector::ZeroVector,Entry.Yaw,Spin,Inspect);
-	const FVector Lifted = Held.GetLocation()+View.Rotation.RotateVector(FVector(-9,-17,-53))*(1.-Raise);
-	const FVector Center = FMath::Lerp(Lifted,View.Location,.58*Pull);
-	const FQuat Turn = Held.GetRotation();
-	Cube->SetWorldTransform(FTransform(Turn,Center,FVector(.01*FellCubeMotion::SideCm*(1.-.83*Pull))));
+	if (Burn < 0.f)
+	{
+		const FTransform Eye(View.Rotation,View.Location);
+		FTransform Held = FellCubeMotion::Cube(Eye,FVector::ZeroVector,Entry.Yaw,Spin,Inspect);
+		Held.AddToTranslation(View.Rotation.RotateVector(FVector(-9,-17,-53))*(1.-Raise));
+		Held.SetScale3D(FVector(.01*FellCubeMotion::SideCm));
+		Cube->SetWorldTransform(Held);
+	}
+	const FTransform& Mirror = Cube->GetComponentTransform();
 	if (Surface.IsValid())
 	{
-		const FVector Local = Cube->GetComponentTransform().InverseTransformPosition(View.Location)/50.;
-		Surface->SetVectorParameterValue(TEXT("AxisNegX"),FLinearColor(-Turn.GetAxisX()));
-		Surface->SetVectorParameterValue(TEXT("AxisY"),FLinearColor(Turn.GetAxisY()));
-		Surface->SetVectorParameterValue(TEXT("LocalEye"),FLinearColor(-Local.X,Local.Y,Local.Z,1));
-		Surface->SetScalarParameterValue(TEXT("Burn"),Burn < 0.f ? .48f+.05f*Glow : Burn-.36f);
-		Surface->SetScalarParameterValue(TEXT("Lift"),FMath::SmoothStep(3.52f,4.84f,Inspect));
+		FellCubeMotion::MirrorSurface(*Surface.Get(),Mirror,View,Burn,Glow,FMath::SmoothStep(3.52f,4.84f,Inspect));
 	}
 	if (Edge.IsValid())
 	{
 		const FVector EyeInMist = Veil->GetComponentTransform().InverseTransformPosition(View.Location)/50.;
 		Edge->SetVectorParameterValue(TEXT("LocalEye"),FLinearColor(EyeInMist));
-		Edge->SetVectorParameterValue(TEXT("ForwardAxis"),FLinearColor(Turn.GetAxisX()));
-		Edge->SetVectorParameterValue(TEXT("RightAxis"),FLinearColor(Turn.GetAxisY()));
+		Edge->SetVectorParameterValue(TEXT("ForwardAxis"),FLinearColor(Mirror.GetUnitAxis(EAxis::X)));
+		Edge->SetVectorParameterValue(TEXT("RightAxis"),FLinearColor(Mirror.GetUnitAxis(EAxis::Y)));
 	}
-	FellCubeMotion::ReflectStarlight(*Bounce.Get(),Center,View.Rotation,Inspect,Burn,Glow,Raise);
+	FellCubeMotion::ReflectStarlight(*Bounce.Get(),Mirror.GetLocation(),View.Rotation,Inspect,Burn,Glow,Raise);
 }
 
 float FFellEpilogue::Fade() const
 {
-	return bCut ? 1.f : FMath::SmoothStep(4.38f,4.95f,Burn);
+	return FMath::SmoothStep(4.38f,4.95f,Burn);
 }
 
 double FFellEpilogue::GateLean() const
 {
 	const double Meet = FMath::SmoothStep(.23, 1., double(Reach));
 	const double Load = FMath::SmoothStep(.03, 1.36, double(Opening));
-	return Meet * (.80 + .20 * Load);
+	const double Drive = FMath::SmoothStep(.35f,.87f,Opening)*(1.-FMath::SmoothStep(1.95f,2.78f,Opening));
+	return Meet * (.80 + .20 * Load + .16 * Drive);
 }
 
 // The torso stays square to the gate. As the neck turns, the eyes travel
 // over the near shoulder and lift slightly clear of the gorget.
-static FVector GateGlance(double Yaw, double Lean)
+static FVector GateGlance(double Yaw, double Lean, double PushYaw)
 {
-	const double Side = FMath::Sin(FMath::DegreesToRadians(Yaw));
-	return FVector(0., 10. * Side, 2. * Side * Side) * Lean;
+	const double Side = FMath::Sin(FMath::DegreesToRadians(Yaw-PushYaw));
+	return FRotator(0,PushYaw,0).RotateVector(FVector(0., 10. * Side, 2. * Side * Side)) * Lean;
+}
+
+void FFellEpilogue::AlignBody(FTransform& Base) const
+{
+	const double Load = GateLean();
+	if (Load <= 0.) { return; }
+	// Pivot the cuirass about the boots while looking over either shoulder.
+	const FVector Foot(-15.,0.,0.);
+	const double Yaw = Knight.PushYaw + FMath::FindDeltaAngleDegrees(Knight.PushYaw,Base.Rotator().Yaw)
+		* (1. - FMath::SmoothStep(0.,.52,Load));
+	const FVector Ground = Base.GetLocation() + FRotator(0.,Yaw,0.).RotateVector(Foot);
+	Base.SetRotation(FRotator(-7.3*Load,Yaw,0.).Quaternion());
+	Base.AddToTranslation(Ground - Base.TransformPosition(Foot));
 }
 
 void FFellEpilogue::Camera(FMinimalViewInfo& View) const
@@ -274,13 +285,11 @@ void FFellEpilogue::Camera(FMinimalViewInfo& View) const
 	if (OutsideTime >= 0.f)
 	{
 		const float Cover = FMath::SmoothStep(0.f,2.8f,OutsideTime);
-		const float Pull = FMath::SmoothStep(2.6f,4.95f,Burn);
 		auto& Lens = View.PostProcessSettings;
 		Lens.bOverride_SceneColorTint = true;
 		Lens.SceneColorTint = FLinearColor(1.f-.61f*Cover,1.f-.55f*Cover,1.f-.43f*Cover);
-		Lens.VignetteIntensity = .36f + .16f*Cover + .47f*Pull;
-		View.FOV += 28*Pull;
-		View.Rotation.Roll += 17*Pull;
+		Lens.VignetteIntensity = .36f+.16f*Cover;
+		if (Burn >= 0.f) { FellCubeMotion::Dive(View,Cube->GetComponentLocation(),Burn,Knight.CubeCollapse.Get()); }
 	}
 	if (Reach > 0.f)
 	{
@@ -289,14 +298,17 @@ void FFellEpilogue::Camera(FMinimalViewInfo& View) const
 		const double Weight = FMath::SmoothStep(0.f,1.f,Reach);
 		const double Catch = Weight*FMath::SmoothStep(0.f,.12f,Opening)*(1.-FMath::SmoothStep(.12f,.39f,Opening));
 		const double Load = Weight*FMath::SmoothStep(.04f,1.38f,Opening);
-		const double Release = FMath::SmoothStep(1.72f,2.57f,Opening);
+		const double Release = FMath::SmoothStep(2.17f,2.80f,Opening);
 		const double Strain = Load*(1.-.53*Release);
 		// Let the eye follow a fraction of the shoulders' travel, along
 		// the gate normal even when looking down or over a shoulder.
 		const double Lean = GateLean();
-		View.Location.X += 8.6*Lean;
+		// As the hands spread, the shoulders extend and the head falls
+		// back over the feet. Keep the player's own look rotation.
+		const double Extend = Cottage == INDEX_NONE ? FMath::SmoothStep(1.14f,2.7f,Opening) : 0.;
+		View.Location += FRotator(0,Knight.PushYaw,0).Vector() * ((8.6-12.*Extend)*Lean);
 		View.Location.Z -= 4.1*Strain+1.15*Catch;
-		View.Location += GateGlance(View.Rotation.Yaw, Lean);
+		View.Location += GateGlance(View.Rotation.Yaw, Lean, Knight.PushYaw);
 		View.PerspectiveNearClipPlane = 2.f;
 		View.Rotation.Pitch -= 4.8*Strain+.85*Catch;
 		View.Rotation.Roll += 1.8*Strain-1.3*Load*Release-.55*Catch;
@@ -311,7 +323,7 @@ void FFellEpilogue::Pose(FTransform& Left, UPoseableMeshComponent& Off, const FF
 	Knight.CalcCamera(0,View);
 	// Measure both the approach arc and the reach limit from the braced
 	// body so glancing aside cannot pull the far palm off the wood.
-	if (Reach > 0.f) { View.Location -= GateGlance(View.Rotation.Yaw, GateLean()); }
+	if (Reach > 0.f) { View.Location -= GateGlance(View.Rotation.Yaw, GateLean(), Knight.PushYaw); }
 	const FTransform Eye(View.Rotation,View.Location);
 	if (Inspect >= 0.f)
 	{
@@ -332,15 +344,18 @@ void FFellEpilogue::Pose(FTransform& Left, UPoseableMeshComponent& Off, const FF
 		const double Flat = FMath::SmoothStep(.07*I,.58+.09*I,double(Opening))*FMath::SmoothStep(.65,1.,double(Reach));
 		const FTransform Target = Hands.PalmOnWood(Contact,Side,Meet,Flat);
 		const double Swing = FMath::Sin(UE_DOUBLE_PI*Raise);
-		const FVector Arc = View.Location + FVector(24.+10.*Reach,Side*(24.-7.*Reach+3.*Swing),-35.+20.*Reach+5.*Swing);
-		const FVector Limit = Eye.GetLocation()+(Target.GetLocation()-Eye.GetLocation()).GetClampedToMaxSize(69.);
+		const FVector Arc = View.Location + FRotator(0,Knight.PushYaw,0).RotateVector(
+			FVector(24.+10.*Reach,Side*(24.-7.*Reach+3.*Swing),-35.+20.*Reach+5.*Swing));
+		// Once planted each wrist follows its leaf, even when the eyes turn.
+		const FVector Near = Eye.GetLocation()+(Target.GetLocation()-Eye.GetLocation()).GetClampedToMaxSize(69.);
+		const FVector Limit = Cottage == INDEX_NONE ? FMath::Lerp(Near,Target.GetLocation(),FMath::SmoothStep(.83,1.,Meet)) : Near;
 		Hand.BlendWith(FTransform(Target.GetRotation(),FMath::Lerp(Arc,Limit,Meet),Hand.GetScale3D()),Raise);
 		Glove.SetWorldTransform(Hand);
 		Hands.Shape(Glove,Raise,.72+.19*Meet,.52*Meet+.48*Flat,.47+.48*Flat,Meet);
 		Hands.GripContact.Plane(Glove,Contact.GetLocation(),-Contact.GetUnitAxis(EAxis::X),.19*Meet);
 		Hands.FinishPose(Glove);
 	};
-	Brace(Off,Left,0);
+	if (Cottage == INDEX_NONE) { Brace(Off,Left,0); }
 	Brace(Main,Right,1);
 }
 

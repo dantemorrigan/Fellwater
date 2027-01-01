@@ -6,6 +6,7 @@
 #include "WightRagdoll.generated.h"
 
 class UCapsuleComponent;
+class UPhysicsConstraintComponent;
 class FWightMotion;
 
 // Poseable meshes normally cull against the standing asset at the spawn point.
@@ -29,8 +30,11 @@ public:
 	UWightRagdoll();
 	void Sever(UWightMesh& Body, const FWightMotion& Motion);
 	void Release(UWightMesh& Body, const FWightMotion& Motion,
-		FVector Push, FName StruckBone, FVector Point);
+		FVector Push, FName StruckBone, FVector Point, bool bKeepGrip = false);
 	bool IsReleased() const { return bReleased; }
+	bool FindRiseBase(const AActor& Player, FTransform& Base) const;
+	void Recover();
+	void DropBlade();
 	void Strike(FName Bone, FVector Point, FVector Momentum);
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Tick) override;
 
@@ -42,6 +46,7 @@ private:
 	struct FLink
 	{
 		UCapsuleComponent* Shape = nullptr;
+		UPhysicsConstraintComponent* Joint = nullptr;
 		FTransform Socket;
 		FQuat BindRotation;
 		bool bFree = false;

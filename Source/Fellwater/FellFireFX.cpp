@@ -1,12 +1,15 @@
 #include "FellFire.h"
 
 #include "Components/AudioComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "FellSoundscape.h"
 #include "Fellwater.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Sound/SoundWave.h"
 
 void UFellFire::SetupFX()
 {
@@ -59,6 +62,7 @@ void UFellFire::SetupFX()
 		HandFX.Add(Part);
 	}
 	Scorch = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Fire/M_Ash.M_Ash"));
+	HotGouge = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Fire/M_HotGouge.M_HotGouge"));
 	Torch = Light();
 	// A finite source avoids blowing out the glove at a ten-centimetre distance.
 	Torch->SetUseInverseSquaredFalloff(false);
@@ -185,8 +189,102 @@ void UFellFire::DrawBall(const FVector& Center, double Strength, const FVector& 
 	}
 }
 
+void UFellFire::DrawBlade()
+{
+	const FVector Edge = Blade.Tip - Blade.Base;
+	const FVector Along = Edge.GetSafeNormal();
+	const FVector Up = FVector::UpVector;
+	const double Heat = Blade.Heat;
+	const double Speed = FMath::SmoothStep(140., 1780., Blade.TipSpeed.Size());
+	// The palm and blade share a light. Its source travels with the front
+	// of the fire, clear of the guard where the gauntlets meet.
+	Illuminate(Torch, Blade.Base + Edge * (.16 + .41 * Heat), .42 * Heat);
+	const float Volume = float(Heat * (.15 + .09 * Speed)) * UFellSoundscape::EffectsVolumeFor(GetWorld());
+	if (Volume > .001f && !Blade.Crackle.IsValid())
+	{
+		Blade.Crackle = UGameplayStatics::SpawnSound2D(this, Cues.FindRef(TEXT("Flame")), Volume, .92f);
+	}
+	if (Blade.Crackle.IsValid())
+	{
+		Blade.Crackle->SetVolumeMultiplier(Volume);
+		Blade.Crackle->SetPitchMultiplier(float(.92 + .22 * Speed));
+	}
+
+	// Keep steel visible between wisps. The flame leans away from the
+	// local motion of the blade, strongest near the point during a cut.
+	constexpr int32 Wisps = 10;
+	const FVector Side = BladeMesh ? BladeMesh->GetRightVector() : FVector::RightVector;
+	for (int32 I = 0; I < Wisps; ++I)
+	{
+		const double T = (I + .78 + .09 * FMath::Sin(Clock * 4. + I)) / Wisps;
+		const double Lit = FMath::SmoothStep(T - .10, T, Heat);
+		if (Lit <= 0.) { break; }
+		const double Phase = I * 2.4 + Clock * 8.1;
+		const double Flicker = .72 + .28 * FMath::Sin(Phase);
+		const double NearEye = 1.-FMath::SmoothStep(48.,124.,FVector::Dist(Viewer,Blade.Base+T*Edge));
+		const double Width = (1. - .33 * T) * Lit * (1. - .24*NearEye - .12*Speed);
+		const double Sign = (I % 2) ? -1. : 1.;
+		const double Bevel = 3.2 - 1.38*T - 1.8*FMath::Pow(T, 10.);
+		const FVector Root = Blade.Base + T * Edge + Side * (Sign * Bevel);
+		const FVector Velocity = FMath::Lerp(Blade.BaseSpeed, Blade.TipSpeed, T);
+		const FVector Air = Up * 76. + Along * 24. - Velocity * .17 + Side * (Sign * 41. + 14. * FMath::Sin(Phase));
+		const FVector Plume = Air.GetSafeNormal(UE_SMALL_NUMBER, Up);
+		const double Height = Lit * (1.-.18*NearEye) * (2.1 + 6.2*Flicker + 2.4*Speed*T);
+		Sheet(ELayer::Flame, Root + Plume*(Height*.28), Plume, Width * (2.6 + 2.8*Flicker), Height);
+	}
+
+	// Leave cinders in world space between rendered poses, even on a fast return cut.
+	const double Rate = (11. + Speed * 47.) * Heat * Step;
+	const int32 Count = FMath::FloorToInt(Rate + FMath::FRand());
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const double T = Heat * FMath::FRandRange(.15f, 1.f);
+		const FVector Velocity = FMath::Lerp(Blade.BaseSpeed, Blade.TipSpeed, T);
+		const FVector Root = Blade.Base + Edge * T - Velocity * (FMath::FRand() * Step);
+		const FVector Drift = Up * 64. + FMath::VRand() * 47. + Velocity * .06;
+		Emit(ELayer::Ember, Root, Drift, FMath::FRandRange(.05f, .13f), FMath::FRandRange(.13f, .38f));
+		if (Speed > .48 && !(I % 2)) { Emit(ELayer::Flame, Root, Drift, 5. * Speed, .067f); }
+	}
+}
+
+void UFellFire::DrawHotCut(FBurn& Patch)
+{
+	const double T = Patch.Age;
+	const double Flash = FMath::Exp(-14.*T);
+	const double Fade = 1. - FMath::SmoothStep(.62, 2.40, T);
+	const double Heat = Patch.Strength * Fade * (1. - .38*FMath::SmoothStep(.06, .83, T));
+	const FVector Up = FVector::UpVector;
+	FVector Tangent = Up.Cross(Patch.Normal).GetSafeNormal(UE_SMALL_NUMBER, FVector::RightVector);
+	if (const auto* Mark = Patch.Gouge.Get())
+	{
+		// Follow the wounded plate as it pivots, then let debris and smoke
+		// leave in world space. The glow itself stays on the steel.
+		Patch.Normal = -Mark->GetForwardVector();
+		Tangent = Mark->GetUpVector();
+	}
+	if (Patch.Coals.IsValid()) { Patch.Coals->SetScalarParameterValue(TEXT("Heat"), float(Heat)); }
+	Illuminate(Patch.Light.Get(), Patch.Center + Patch.Normal*6., Heat*(.28 + .22*Flash));
+	const FVector Source = Patch.Center + Tangent*FMath::FRandRange(-5.f,5.f) + Patch.Normal*1.6;
+	const FVector Drift = Patch.Normal*14. + Up*43.;
+	const double Sparks = (15.*Heat + 39.*Flash)*Step;
+	for (int32 I = 0; I < FMath::FloorToInt(Sparks + FMath::FRand()); ++I)
+	{
+		Emit(ELayer::Ember, Source + FMath::VRand()*1.8, Drift + Up*23. + FMath::VRand()*31.,
+			FMath::FRandRange(.09f,.21f), FMath::FRandRange(.33f,.72f));
+	}
+	if (FMath::FRand() < Step * 8.*Fade)
+	{
+		Emit(ELayer::Smoke, Source, Drift + FMath::VRand()*11., 14. + 12.*Heat, FMath::FRandRange(.64f,1.08f));
+	}
+	if (FMath::FRand() < Step * 9.*Heat)
+	{
+		Emit(ELayer::Ash, Source, Drift + FMath::VRand()*20., FMath::FRandRange(.14f,.34f), .93f);
+	}
+}
+
 void UFellFire::DrawBurn(FBurn& Patch)
 {
+	if (Patch.bFromBlade) { DrawHotCut(Patch); return; }
 	const bool Victim = Patch.Victim.IsValid();
 	const FVector Up = FVector::UpVector;
 	const FVector Normal = Victim ? Up : Patch.Normal;

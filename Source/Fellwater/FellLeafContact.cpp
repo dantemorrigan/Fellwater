@@ -43,6 +43,66 @@ namespace
 		const auto* Part = Cast<UStaticMeshComponent>(Hit.GetComponent());
 		return Part && Part->IsVisible() ? Part->GetStaticMesh() : nullptr;
 	}
+
+	void FitFirstWindfall(UWorld& World)
+	{
+		// The original dressing in blackwater_woods.py follows an approximate
+		// straight line. The scanned trunk tapers and bows away from that line.
+		UInstancedStaticMeshComponent* Fir = nullptr;
+		TArray<UInstancedStaticMeshComponent*> Fringe;
+		for (TActorIterator<AActor> It(&World); It; ++It)
+		{
+			for (auto* Group : TInlineComponentArray<UInstancedStaticMeshComponent*>(*It))
+			{
+				if (!Group->GetStaticMesh()) { continue; }
+				const FString Name = Group->GetStaticMesh()->GetName();
+				if (Name == TEXT("SM_FallenFirTree"))
+				{
+					for (int32 I = 0; I < Group->GetInstanceCount(); ++I)
+					{
+						FTransform Pose;
+						if (Group->GetInstanceTransform(I, Pose, true) &&
+							Pose.GetLocation().Equals(FVector(723.,338.,414.), 8.)) { Fir = Group; break; }
+					}
+				}
+				else if (Name == TEXT("SM_Branch_00") || Name == TEXT("SM_IcelandicMossClusters_02")
+					|| Name.StartsWith(TEXT("SM_CreeperIvy_"))) { Fringe.Add(Group); }
+			}
+		}
+		const FCollisionQueryParams Query(SCENE_QUERY_STAT(WindfallFringe), true);
+		const FBox Span(FVector(565.,-390.,275.), FVector(773.,358.,479.));
+		int32 Fitted = 0, Removed = 0;
+		for (auto* Group : Fringe)
+		{
+			const FString Name = Group->GetStaticMesh()->GetName();
+			const bool Ivy = Name.StartsWith(TEXT("SM_CreeperIvy_"));
+			TArray<int32> Loose;
+			bool Changed = false;
+			for (int32 I = Group->GetInstanceCount() - 1; I >= 0; --I)
+			{
+				FTransform Pose;
+				if (!Group->GetInstanceTransform(I, Pose, true) || !Span.IsInside(Pose.GetLocation())) { continue; }
+				const FVector P = Pose.GetLocation();
+				const FVector Axis(723. - .105 * (338. - P.Y), P.Y, 414. - .14 * (338. - P.Y));
+				const FVector Ray = Ivy ? FVector(-55.,0.,0.) : FVector(0.,0.,55.);
+				FHitResult Hit;
+				if (!Fir || Name == TEXT("SM_Branch_00") || !Fir->LineTraceComponent(Hit, Axis + Ray, Axis - Ray, Query)
+					|| FVector::DistSquared(Hit.ImpactPoint, Axis) > FMath::Square(39.))
+				{
+					Loose.Add(I);
+					continue;
+				}
+				Pose.SetLocation(Hit.ImpactPoint - Ray.GetSafeNormal() * (Ivy ? 4. : 2.5));
+				if (Group->UpdateInstanceTransform(I, Pose, true, false, true)) { Changed = true; ++Fitted; }
+			}
+			if (!Loose.IsEmpty() && Group->RemoveInstances(Loose, true)) { Removed += Loose.Num(); }
+			if (!Changed) { continue; }
+			// Wind on inverted ivy cards moves the attached ends instead of the tips.
+			if (Ivy) { Group->SetEvaluateWorldPositionOffset(false); }
+			Group->MarkRenderStateDirty();
+		}
+		UE_LOG(LogFellLeafContact, Display, TEXT("Windfall: %d attachments seated, %d loose pieces removed"), Fitted, Removed);
+	}
 }
 
 AFellLeafContact::AFellLeafContact()
@@ -63,6 +123,7 @@ AFellLeafContact::AFellLeafContact()
 AFellLeafContact* AFellLeafContact::Start(ACharacter& Walker)
 {
 	if (Walker.GetNetMode() == NM_DedicatedServer) { return nullptr; }
+	if (FellLevel::IsBlackwater(Walker.GetWorld())) { FitFirstWindfall(*Walker.GetWorld()); }
 	auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dale/Wildlife/SM_BirchLeaf.SM_BirchLeaf"));
 	auto* Collection = LoadObject<UMaterialParameterCollection>(nullptr,
 		TEXT("/Game/Frostscape/WorldSettings/MPC_GlobalWind.MPC_GlobalWind"));
@@ -71,6 +132,10 @@ AFellLeafContact* AFellLeafContact::Start(ACharacter& Walker)
 	auto* Drift = Walker.GetWorld()->SpawnActor<AFellLeafContact>(Params);
 	if (!Drift) { return nullptr; }
 	Drift->BootMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Knight/M_Bootprint.M_Bootprint"));
+#if WITH_EDITOR
+	// Finish the decal permutation before the first step can show a fallback.
+	if (Drift->BootMaterial) { Drift->BootMaterial->EnsureIsComplete(); }
+#endif
 	if (Collection) { Drift->Wind = Walker.GetWorld()->GetParameterCollectionInstance(Collection); }
 	Drift->bReview = FParse::Param(FCommandLine::Get(), TEXT("BrushReview"))
 		|| FParse::Param(FCommandLine::Get(), TEXT("HearthReview"))
@@ -85,7 +150,7 @@ AFellLeafContact* AFellLeafContact::Start(ACharacter& Walker)
 	return Drift;
 }
 
-void AFellLeafContact::PlantBoot(const FHitResult& Floor, const FVector& Heading, bool bLeft, float Load)
+void AFellLeafContact::PlantBoot(const FHitResult& Floor, const FVector& Heading, bool bLeft, float Load, bool bRubber)
 {
 	if (!BootMaterial || !FellLevel::IsTerrain(Cast<UStaticMeshComponent>(Floor.GetComponent()))) { return; }
 	const auto* Survey = GetOwner()->FindComponentByClass<UFellSoundscape>();
@@ -97,24 +162,33 @@ void AFellLeafContact::PlantBoot(const FHitResult& Floor, const FVector& Heading
 	using EGround = UFellSoundscape::EGround;
 	const EGround Ground = Survey->GroundAt(Center);
 	if (Ground == EGround::Water) { return; }
-	const float Softness = Ground == EGround::Soil ? 1.f : Ground == EGround::Shingle ? .68f : .28f;
-	const FLinearColor BootPressure(bLeft ? 0.f : 1.f, Softness * (.83f + .17f * Load), Softness);
+	const float Softness = Ground == EGround::Soil ? 1.f : Ground == EGround::Shingle ? .83f :
+		Ground == EGround::Litter ? .69f : .42f;
+	// Red mirrors the arch, green controls coverage, blue relief. Alpha 1
+	// keeps the same leather welt as the hand-placed mountain tracks.
+	const FLinearColor BootPressure(bLeft ? 0.f : 1.f, Softness * (.94f + .06f * Load), Softness, bRubber ? 0.f : 1.f);
+	static const bool NightReview = !UE_BUILD_SHIPPING && FParse::Param(FCommandLine::Get(), TEXT("NightTrailReview"));
+	const bool FirstSole = NightReview && !Tracks.ContainsByPredicate([&](const FBootMark& Other)
+	{
+		return Other.Pressure.A == BootPressure.A;
+	});
 	FBootMark& Mark = Tracks.Add_GetRef({Center, Frame.Rotator(), BootPressure, GetWorld()->GetTimeSeconds() + TrackLifetime, {}});
 	ProjectBoot(Mark, TrackLifetime);
-	if (bReview)
+	if (bReview || FirstSole)
 	{
-		UE_LOG(LogFellLeafContact, Display, TEXT("Bootprint %s at %s pressure %.2f lifetime %.0fs"),
-			bLeft ? TEXT("L") : TEXT("R"), *Center.ToCompactString(), BootPressure.G, TrackLifetime);
+		UE_LOG(LogFellLeafContact, Display, TEXT("Bootprint %s at %s pressure %.2f lifetime %.0fs sole=%s"),
+			bLeft ? TEXT("L") : TEXT("R"), *Center.ToCompactString(), BootPressure.G, TrackLifetime,
+			bRubber ? TEXT("traveler-rubber") : TEXT("knight-leather"));
 	}
 }
 
 void AFellLeafContact::ProjectBoot(FBootMark& Mark, float Remaining)
 {
 	auto* Print = NewObject<UDecalComponent>(this);
-	Print->DecalSize = FVector(3., 8., 19.);
+	Print->DecalSize = Mark.Pressure.A < .5f ? FVector(3.6, 7.3, 16.4) : FVector(4., 8., 19.);
 	Print->SetWorldLocationAndRotation(Mark.Center, Mark.Rotation);
 	Print->SetSortOrder(3);
-	Print->SetFadeScreenSize(.008f);
+	Print->SetFadeScreenSize(.0045f);
 	Print->SetDecalMaterial(BootMaterial);
 	// Re-entering a fading track must not reset the clock or its opacity.
 	FLinearColor Color = Mark.Pressure;

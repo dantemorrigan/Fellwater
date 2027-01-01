@@ -170,6 +170,10 @@ namespace Drive
 			Triangles += Indices/3;
 		}
 		if (In.Tell() != In.TotalSize()) { return; }
+		for (auto& Point : Sections[0].ProcVertexBuffer)
+		{
+			Point.Position.Z += FellRoadLift(100. * Point.UV0.X);
+		}
 		int32 Index = 0;
 		for (auto* Ground : {Highway, Trail})
 		{
@@ -187,6 +191,70 @@ namespace Drive
 UMaterialInterface* FellDriveMaterial()
 {
 	return LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/M_Enamel.M_Enamel"));
+}
+
+// Saloon's three hanging pedals share the Rubber section. Separate only
+// the moving assemblies, retaining the export's tread, bevels and finish.
+void FFellSedan::SplitPedal(FProcMeshSection& Trim, int32 Index, UMaterialInterface* Finish)
+{
+	const double Y = Index ? -31. : -19.;
+	FProcMeshSection Pedal;
+	TMap<uint32,uint32> Remap;
+	for (int32 I=0; I<Trim.ProcVertexBuffer.Num(); ++I)
+	{
+		const auto& Vertex = Trim.ProcVertexBuffer[I];
+		const FVector P = Vertex.Position;
+		if (FMath::Abs(P.Y-Y) < 3.5 && P.X > 50.6 && P.X < 60. && P.Z > 28. && P.Z < 60.)
+		{
+			Remap.Add(I,Pedal.ProcVertexBuffer.Add(Vertex));
+			Pedal.SectionLocalBox += P;
+		}
+	}
+	auto& Faces = Trim.ProcIndexBuffer;
+	int32 Keep = 0;
+	for (int32 I=0; I<Faces.Num(); I+=3)
+	{
+		if (Remap.Contains(Faces[I]) && Remap.Contains(Faces[I+1]) && Remap.Contains(Faces[I+2]))
+		{
+			for (int32 J=0; J<3; ++J) { Pedal.ProcIndexBuffer.Add(Remap.FindChecked(Faces[I+J])); }
+		}
+		else
+		{
+			for (int32 J=0; J<3; ++J) { Faces[Keep++] = Faces[I+J]; }
+		}
+	}
+	if (Pedal.ProcIndexBuffer.IsEmpty()) { return; }
+	Faces.SetNum(Keep,EAllowShrinking::No);
+	auto* Mesh = NewObject<UProceduralMeshComponent>(&Driver);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCanEverAffectNavigation(false);
+	Mesh->SetProcMeshSection(0,Pedal);
+	Mesh->SetMaterial(0,Finish);
+	Mesh->RegisterComponent();
+	Pedals[Index] = Mesh;
+}
+
+FVector FFellSedan::UpdatePedals()
+{
+	using namespace Drive;
+	const double Transfer = FMath::SmoothStep(0.,1.,BrakeReach);
+	const double Coast = FMath::SmoothStep(Passing-Lead-Slow,Passing-Lead-Slow+.4,Clock)
+		- FMath::SmoothStep(Passing+Hold-.4,Passing+Hold,Clock);
+	const double Gas = (.53 + .23*FMath::SmoothStep(Careful,Cruise,Speed)) * (1.-Coast)
+		* (1.-FMath::SmoothStep(0.,.23,BrakeReach));
+	const double Press = FMath::Max(double(BrakePressure), .5*FMath::SmoothStep(Brake,Brake+2.,Clock))
+		* FMath::SmoothStep(.78,1.,BrakeReach) * (1.-FMath::SmoothStep(1.45f,1.94f,ExitTime));
+	FVector Contact[2];
+	for (int32 I=0; I<2; ++I)
+	{
+		const FVector Pin(59., I ? -31. : -19., 59.);
+		const FQuat Turn = FRotator(8.*(I ? Press : Gas),0.,0.).Quaternion();
+		const FTransform Local(Turn, Pin-Turn.RotateVector(Pin));
+		if (auto* Pedal = Pedals[I].Get()) { Pedal->SetWorldTransform(Local*Body); }
+		Contact[I] = Local.TransformPosition(FVector(50.7,Pin.Y,35.));
+	}
+	// Roll off the accelerator and clear the brake edge before pressing.
+	return FMath::Lerp(Contact[0],Contact[1],Transfer) + FVector(-5.,0.,3.)*FMath::Sin(UE_DOUBLE_PI*Transfer);
 }
 
 bool FFellSedan::LoadCar()
@@ -296,6 +364,11 @@ bool FFellSedan::LoadCar()
 					}
 				}
 			}
+			if (Name == TEXT("Rubber"))
+			{
+				SplitPedal(Section,0,Enamel);
+				SplitPedal(Section,1,Enamel);
+			}
 			if (Text.StartsWith(TEXT("Mirror")))
 			{
 				for (auto& Point : Section.ProcVertexBuffer) { Point.UV0.X = 1. - Point.UV0.X; }
@@ -386,6 +459,7 @@ FFellSedan::FFellSedan(AFellwaterWalker& Owner) : Driver(Owner)
 		if (Ground->GetStaticMesh() && Ground->GetStaticMesh()->GetFName() == TEXT("SM_GreenHighway"))
 		{
 			RoadSurface = Ground;
+			TyreTracks.Prepare(*Ground);
 		}
 	}
 	for (TActorIterator<AExponentialHeightFog> It(Owner.GetWorld()); It; ++It)
@@ -654,6 +728,7 @@ FVector FFellSedan::RoadPoint(double Station,double Offset) const
 	P.X += Offset;
 	P.Z -= .014*FMath::Min(375.,FMath::Abs(Offset));
 	P.Z += .4*(FMath::Cos(.0077*P.Y+.014*Offset)-FMath::Cos(.0077*P.Y));
+	P.Z += FellRoadLift(Offset);
 	return P;
 }
 
@@ -687,6 +762,8 @@ void FFellSedan::Advance(double Dt,double Steer)
 	// The assisted stop still lands on the same section of the shoulder.
 	const double Rate = 1.-.16*BrakePressure;
 	Clock = FMath::Min(Trip,Clock+Dt*Rate);
+	const bool Braking = BrakePressure > .01f || Clock >= Brake-.33;
+	BrakeReach = FMath::FInterpConstantTo(BrakeReach,Braking ? 1. : 0.,Dt,3.6);
 	const double OldSpeed = Speed;
 	const double Previous = Travelled;
 	Travelled = Travel(Clock,Passing);
@@ -793,7 +870,8 @@ void FFellSedan::Present()
 		Mesh->SetWorldTransform(World);
 	}
 	if (Hands && ExitTime > 0.f) { Hands->Animate(Frame); }
-	if (Traveler) { Traveler->Drive(Body,Frame); }
+	const FVector Contact = UpdatePedals();
+	if (Traveler) { Traveler->Drive(Body,Frame,Contact); }
 	for (int32 I=0; I<2; ++I)
 	{
 		const FVector Light = Body.TransformPosition(FVector(231.,I ? 61. : -61.,64.));
@@ -811,8 +889,7 @@ void FFellSedan::Camera(FMinimalViewInfo& View) const
 	if (!bLoaded) { return; }
 	const double Settle = FMath::SmoothStep(5.4f,Drive::LastFrame,ExitTime);
 	View.FOV = FMath::Lerp(91.f,78.f,float(Settle));
-	const double LeanRight = FMath::SmoothStep(65.,118.,LookYaw);
-	View.Location = Eye.GetLocation() + Body.TransformVector(FVector(7.,8.,2.))*LeanRight;
+	View.Location = Eye.GetLocation();
 	View.Rotation = (Eye.GetRotation()*FRotator(LookPitch,LookYaw,0.).Quaternion()).Rotator();
 	View.Rotation.Pitch += (1.-Settle)*.53*(HeadPitch.Position-Pitch.Position);
 	if (Stag && Glance>0.)
@@ -826,7 +903,7 @@ void FFellSedan::Camera(FMinimalViewInfo& View) const
 		FVector Target = Body.InverseTransformVector(Stag.GetValue()-View.Location);
 		Target.X = 344.+.5*((Target.X-344.)+FMath::Sqrt(FMath::Square(Target.X-344.)+48000.));
 		const FRotator Aim = Target.Rotation();
-		View.Rotation.Yaw += Glance*FMath::Clamp(Aim.Yaw,0.,34.);
+		View.Rotation.Yaw += Glance*FMath::Clamp(Aim.Yaw,0.,FMath::Min(34.,68.-LookYaw));
 		View.Rotation.Pitch += Glance*FMath::Clamp(Aim.Pitch+1.85,-12.5,0.);
 		View.FOV -= 27.f*float(Glance);
 	}
@@ -910,8 +987,8 @@ bool FFellSedan::Tick(APlayerController& Pad,float Dt,FText& Hint)
 	if (Parked() && (UseKey || UsePad)) { bLeaving = true; }
 	if (!bLeaving)
 	{
-		LookYaw = FMath::Clamp(LookYaw+.38*X+Pan*87.*Dt,-80.,126.);
-		const double Down = FMath::Lerp(-64.,-35.,FMath::SmoothStep(78.,115.,LookYaw));
+		LookYaw = FMath::Clamp(LookYaw+.38*X+Pan*87.*Dt,-60.,68.);
+		const double Down = FMath::Lerp(-64.,-43.,FMath::SmoothStep(45.,68.,FMath::Abs(LookYaw)));
 		LookPitch = FMath::Clamp(LookPitch+.38*Y-Tilt*61.*Dt,Down,23.);
 	}
 	else
@@ -946,6 +1023,10 @@ bool FFellSedan::Tick(APlayerController& Pad,float Dt,FText& Hint)
 		BrakePressure = FMath::FInterpConstantTo(BrakePressure,Pressure,Step,1.25f);
 		Advance(Step,Steering);
 	}
+	// Match the two front contacts to the grid's signed distance from the crown.
+	const double Left = Feet[0].X - RoadPoint(Distance - (Feet[0].Y - Body.GetLocation().Y), 0.).X;
+	const double Right = Feet[1].X - RoadPoint(Distance - (Feet[1].Y - Body.GetLocation().Y), 0.).X;
+	TyreTracks.Record(-.5 * (Feet[0].Y + Feet[1].Y), Left, Right);
 	// The suspension creaks at the deeper repaired holes. Gravel starts
 	// under the first right tyre, before the second crosses the stripe.
 	for (double Patch : {56000.,74300.,93200.,126600.})

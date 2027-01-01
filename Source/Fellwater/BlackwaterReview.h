@@ -9,6 +9,7 @@ struct FBlackwaterReview
 
 private:
 	void TickPresets(class AFellwaterWalker& Walker, class APlayerController& Player);
+	TSharedPtr<struct FFellSettings> OriginalSettings;
 	enum class EStage { Settle, Capture, Walk, Finish };
 	EStage Stage = EStage::Settle;
 	int32 Leg = 0;

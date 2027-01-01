@@ -23,7 +23,8 @@ namespace FWightFX
 	float BladeStrength(float RawDamage);
 	void Emit(UWorld* World, EWightCue Cue, const FVector& Where, const FVector& Direction, float Strength = .75f);
 	void Spatter(USceneComponent& Surface, FName Bone, FVector Offset, FRotator Rotation, float Radius, float Lifetime);
-	void Wound(USceneComponent& Surface, FName Bone, FVector Point, FVector Normal, FVector Direction, float Damage, bool bArmour);
+	void Wound(USceneComponent& Surface, FName Bone, FVector Point, FVector Normal, FVector Direction, float Damage,
+		bool bArmour, float MetalDepth = 1.7f);
 }
 
 /** Particle batches shared by all impacts in the world. */

@@ -21,6 +21,7 @@ public:
 	void BeginTravel();
 	void LoadingDrawn();
 	bool IsTravelling() const { return bTravelling; }
+	static FIntPoint OptionLocation(int32 Row);
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
@@ -28,11 +29,23 @@ public:
 	virtual TOptional<TSharedRef<SWidget>> OnMapCursor(const FCursorReply& Reply) const override;
 
 private:
-	enum class EAction { Play, Explore, Valley, Moonfall, Hearth, Blackwater, Title, Spawn, Remove, SafeGround, Settings, Controls, Keyboard, Gamepad, Quit, Apply, Defaults, Back, Keep };
-	enum class EPage { Home, Places, Settings, Controls, ConfirmDisplay };
+	enum class EAction { Play, Explore, Valley, Moonfall, Hearth, Blackwater, GreatHall, NPCRoom, Title, Spawn, Remove, SafeGround, Settings, Controls, Keyboard, Gamepad, Quit, Apply, Defaults, Back, Keep, Duel };
+	friend void StartCalibrationReview(AFellwaterWalker& Walker);
+	friend void StartGraphicsAudit(AFellwaterWalker& Walker);
+	enum class EPage { Home, Places, Settings, Controls, ConfirmDisplay, Calibration, Preview };
 	void ShowHome(EAction Focus = EAction::Play);
 	void ShowPlaces();
 	void ShowSettings(bool bReturning = false);
+	void ChangeGroup(int32 Group);
+	FReply SettingsKey(const FKeyEvent& Event);
+	int32 SettingsGroup = 0;
+	FText OutputStatus;
+	FFellCalibration PreviousCalibration;
+	void ShowCalibration(int32 Focus = 0);
+	void CalibrationAction(int32 Row);
+	void LeaveCalibration(bool bSave);
+	FReply HandleCalibrationKey(const FKeyEvent& Event);
+	bool bFirstCalibration = false;
 	void PreviewDisplay();
 	void RevertDisplay();
 	void FinishRevert();
@@ -74,5 +87,6 @@ private:
 	bool bGamepad = false;
 	bool bTravelling = false;
 	bool bStoryTravel = false;
+	bool bInsideKeep = false;
 	FName Destination;
 };

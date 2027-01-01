@@ -3,6 +3,10 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "FellMenu.h"
+#include "FellCalibration.h"
+#include "Engine/PostProcessVolume.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Containers/Ticker.h"
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
@@ -19,13 +23,20 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
+void AFellwaterWalker::ApplyCalibration(const FFellCalibration& Values)
+{
+	ImageCorrection = FellCalibration::Create(*GetWorld(), Values.Black, Values.White, Values.Gamma);
+}
+
 void AFellwaterWalker::LoadSettings()
 {
 	if (Settings) { return; }
 	if (GetWorld()->WorldType == EWorldType::PIE) { EditorQuality = Scalability::GetQualityLevels(); }
 	Settings = MakeShared<FFellSettings>();
 	Settings->Load();
+	ApplyCalibration(Settings->Calibration);
 	Settings->ApplyVideo();
+	ApplyLens();
 	if (IsExplorationOnly())
 	{
 		// Negative mip bias and a narrow history filter make the distant
@@ -42,6 +53,28 @@ void AFellwaterWalker::LoadSettings()
 		Filter(TEXT("r.TemporalAACurrentFrameWeight"), .065f);
 	}
 	Settings->PreviewAudio(*Soundscape);
+}
+
+void AFellwaterWalker::ApplyLens()
+{
+	Settings->ApplyLightSources(*GetWorld());
+	if (!LensFilter)
+	{
+		auto* Glass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Titans/M_SnowLight.M_SnowLight"));
+		if (!Glass) { return; }
+		LensFilter = UMaterialInstanceDynamic::Create(Glass,this);
+		// Keep the cliff's colour grade, but apply its optical pass only once.
+		if (Cliff)
+		{
+			for (TActorIterator<APostProcessVolume> Volume(GetWorld()); Volume; ++Volume)
+			{
+				if (Volume->ActorHasTag(TEXT("CliffOptics"))) { Volume->Settings.RemoveBlendable(Glass); }
+			}
+		}
+	}
+	LensFilter->SetScalarParameterValue(TEXT("Diffusion"), .135f * Settings->Rows[FFellSettings::Diffusion].Value);
+	// The selected engine bloom pass already scatters highlights.
+	LensFilter->SetScalarParameterValue(TEXT("Scatter"), 0.f);
 }
 
 void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
@@ -65,6 +98,16 @@ void AFellwaterWalker::OpenMenu(APlayerController& Player, bool bTitle)
 #if !UE_BUILD_SHIPPING
 	if (bTitle && GetWorld()->WorldType == EWorldType::Game)
 	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("GraphicsAudit")))
+		{
+			StartGraphicsAudit(*this);
+			return;
+		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("CalibrationReview")))
+		{
+			StartCalibrationReview(*this);
+			return;
+		}
 		if (FParse::Param(FCommandLine::Get(), TEXT("StoryReview")))
 		{
 			FTSTicker::GetCoreTicker().AddTicker(TEXT("StoryTitle"), 1.f, [](float)
@@ -151,6 +194,7 @@ bool AFellwaterWalker::SpawnOpponent()
 
 void AFellwaterWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ImageCorrection.Reset();
 	FGameDelegates::Get().GetExitCommandDelegate().RemoveAll(this);
 	if (Settings) { Settings->SetPlaying(false); }
 	Warmup.Reset();

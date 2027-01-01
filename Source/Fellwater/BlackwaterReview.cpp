@@ -42,13 +42,15 @@ namespace
 // Compare the same camera without changing the player's saved options.
 void FBlackwaterReview::TickPresets(AFellwaterWalker& Walker, APlayerController& Player)
 {
-	const TCHAR* Names[] = { TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Epic") };
+	const TCHAR* Names[] = { TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Ultra") };
 	const double Now = FPlatformTime::Seconds();
 	if (Start == 0.)
 	{
-		FFellSettings Draft;
-		for (int32 Step = 0; Step <= Leg; ++Step) { Draft.Adjust(FFellSettings::Preset, 1); }
-		Draft.ApplyVideo();
+		if (!OriginalSettings) { OriginalSettings = Walker.Settings; }
+		Walker.Settings = MakeShared<FFellSettings>(*OriginalSettings);
+		Walker.Settings->SetPreset(Leg);
+		Walker.Settings->ApplyVideo();
+		Walker.ApplyLens();
 		Start = Now;
 		Stage = EStage::Settle;
 		return;
@@ -83,7 +85,9 @@ void FBlackwaterReview::TickPresets(AFellwaterWalker& Walker, APlayerController&
 	Start = 0.;
 	if (++Leg == UE_ARRAY_COUNT(Names))
 	{
+		Walker.Settings = OriginalSettings;
 		Walker.Settings->ApplyVideo();
+		Walker.ApplyLens();
 		Player.ConsoleCommand(TEXT("quit"));
 	}
 }

@@ -58,6 +58,23 @@ void FFellEpilogue::PrepareHearth(UWorld& World)
 		auto* Surface = Cast<UStaticMeshComponent>(It->GetRootComponent());
 		if (!Surface || !Surface->GetStaticMesh()) { continue; }
 		const FName Name = Surface->GetStaticMesh()->GetFName();
+		if (Name == TEXT("Cottage") || Name == TEXT("TallCroft"))
+		{
+			// A chest stop over the second tread leaves room to bend the elbows.
+			// Only the pawn needs it. Blades and traces still hit the actual wood.
+			auto* Stop = NewObject<UBoxComponent>(*It);
+			Stop->SetupAttachment(Surface);
+			Stop->SetMobility(EComponentMobility::Static);
+			Stop->SetRelativeLocation(FVector(0.,-381.,118.));
+			Stop->InitBoxExtent(FVector(53.,11.,71.));
+			Stop->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Stop->SetCollisionObjectType(ECC_WorldStatic);
+			Stop->SetCollisionResponseToAllChannels(ECR_Ignore);
+			Stop->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+			Stop->SetGenerateOverlapEvents(false);
+			Stop->SetCanEverAffectNavigation(false);
+			Stop->RegisterComponent();
+		}
 		if (Name == TEXT("SM_HearthVale")) { Terrain = Surface; }
 		if (Name == TEXT("Sphere") && Surface->GetMaterial(0) &&
 			Surface->GetMaterial(0)->GetFName() == TEXT("M_BlackspireVeil"))

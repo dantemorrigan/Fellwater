@@ -13,7 +13,7 @@ class FFellWalkerBody
 public:
 	FFellWalkerBody(AFellwaterWalker& Owner, const FFellSedan& Car);
 	static double StepLength(double Walk, double Run, double Lateral);
-	void Drive(const FTransform& Chassis, float Frame);
+	void Drive(const FTransform& Chassis, float Frame, const FVector& Contact);
 	void Tick(float Dt, double Steps, double Gait, bool HasTorch, bool HasCube, float Lean = 0.f);
 	void FitSleeves(float Take);
 	FVector BootContact(bool Left) const;
@@ -45,7 +45,7 @@ private:
 	struct FPlant
 	{
 		FVector Ball;
-		double Weight, Clearance;
+		double Clearance;
 	};
 	FPlant Plants[2];
 	void Animate(double Steps, double Gait);
@@ -64,11 +64,22 @@ private:
 	TWeakObjectPtr<UProceduralMeshComponent> Cuffs[2], Hands[2], TorchGrip, CubeGrip;
 	FFellStandingTurn Turn;
 	FVector StrideAxis = FVector::ForwardVector;
+	double SideFraction = 0.;
+#if !UE_BUILD_SHIPPING
+	struct FSideSamples
+	{
+		int32 Left = 0, Right = 0;
+		double Width = 0., HipDrop = 0., KneeStep = 0., Interval = 0.;
+		FVector LastKnee[2] = { FVector::ZeroVector, FVector::ZeroVector };
+		bool bContinuous = false;
+	} SideSamples;
+#endif
 	FVector GroundUp[2] = { FVector::UpVector, FVector::UpVector };
 	double GroundHeight[2] = {};
 	double InAir = 0., TakeoffStep = 0.;
 	FTransform BodyFrame;
 	FVector LastWrist[2];
+	FVector LastPedal = FVector::ZeroVector;
 	FVector3f Bind[Joints];
 	FClip Idle, Walk, Run;
 	FPose Skinning;

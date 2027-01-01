@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "FellRoadCanopy.h"
 
 class AFellwaterWalker;
 class APlayerController;
@@ -66,6 +67,8 @@ private:
 
 	bool LoadCar();
 	void FitMirrors();
+	void SplitPedal(struct FProcMeshSection& Trim, int32 Index, UMaterialInterface* Finish);
+	FVector UpdatePedals();
 	void Reflect(FVector Viewer, FRotator Rotation, float Field, float Dt);
 	double StationAt(double Along) const;
 	FVector RoadPoint(double Station, double Offset) const;
@@ -76,6 +79,8 @@ private:
 
 	AFellwaterWalker& Driver;
 	TMap<FName,FPart> Parts;
+	TWeakObjectPtr<UProceduralMeshComponent> Pedals[2];
+	double BrakeReach = 0.;
 	TSharedPtr<class FFellDriverHands> Hands;
 	TSharedPtr<class FFellRoadAir> Air;
 	TArray<FVector3f> Road;
@@ -83,6 +88,7 @@ private:
 	double StartArc = 0., Travelled = 0., Passing = 0.;
 	TArray<FMirror> Mirrors;
 	TWeakObjectPtr<class UStaticMeshComponent> RoadSurface;
+	FFellTyreTracks TyreTracks;
 	TWeakObjectPtr<class UExponentialHeightFogComponent> Mist;
 	int32 MirrorUpdates = 0, RoadContacts = 0, DriveFrames = 0;
 	double StartTime = 0., MaxRelief = 0.;

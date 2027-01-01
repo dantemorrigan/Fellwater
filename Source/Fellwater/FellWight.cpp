@@ -1,4 +1,5 @@
 #include "FellWight.h"
+#include "FellDuelist.h"
 #include "FellFire.h"
 
 #include "Components/CapsuleComponent.h"
@@ -155,19 +156,27 @@ bool AFellWight::Guarding() const
 	return Move == EWightMove::Block && Time >= .13f && Time < .80f;
 }
 
+FVector AFellWight::Point(FName Bone) const
+{
+	return Rival ? Body->GetSocketLocation(Rival->Joint(Bone)) : Motion.Point(Bone);
+}
+
 FVector AFellWight::BoneLocal(FName Bone, const FVector& World) const
 {
+	if (Rival) { Bone = Rival->Joint(Bone); }
 	return Body->GetSocketTransform(Bone).InverseTransformPosition(World);
 }
 
 FVector AFellWight::BoneWorld(FName Bone, const FVector& Local) const
 {
+	if (Rival) { Bone = Rival->Joint(Bone); }
 	return Body->GetSocketTransform(Bone).TransformPosition(Local);
 }
 
 bool AFellWight::SweepBlade(const FVector& PrevBase, const FVector& PrevTip, const FVector& NextBase, const FVector& NextTip,
 	FHitResult& OutHit, bool bCheckWeapon) const
 {
+	if (Rival) { return Rival->Sweep(PrevBase,PrevTip,NextBase,NextTip,OutHit,bCheckWeapon); }
 	if (!Skin) { return false; }
 	if (IsDead())
 	{
@@ -190,6 +199,7 @@ bool AFellWight::SweepBlade(const FVector& PrevBase, const FVector& PrevTip, con
 
 void AFellWight::StrikeCorpse(const FHitResult& Hit, FVector Momentum)
 {
+	if (Rival) { Rival->StrikeFallen(Hit,Momentum); return; }
 	Ragdoll->Strike(Hit.BoneName, Hit.ImpactPoint, Momentum);
 	const bool bFlesh = Hit.Item == int32(EWightSurface::Flesh);
 	FWightFX::Emit(GetWorld(), bFlesh ? EWightCue::Flesh : EWightCue::Plate, Hit.ImpactPoint, Hit.ImpactNormal);
@@ -459,6 +469,7 @@ void AFellWight::Strike(float Previous, float Start, float End)
 
 float AFellWight::TakeDamage(float Amount, const FDamageEvent& Event, AController* InstigatorController, AActor* Causer)
 {
+	if (Rival) { return Rival->Receive(Amount,Event); }
 	if (bDirected || Amount <= 0 || IsDead()) { return 0; }
 	FName Bone(TEXT("Waist"));
 	FVector Location = Point(Bone);
@@ -481,15 +492,25 @@ float AFellWight::TakeDamage(float Amount, const FDamageEvent& Event, AControlle
 	const FVector Tangent = FVector::VectorPlaneProject(Direction, Normal);
 	const FVector Spray = (Normal + .85 * Tangent).GetSafeNormal();
 	const float Strength = FWightFX::BladeStrength(Amount);
+	const bool Burning = Event.IsOfType(FFellBurnDamage::BurnID);
+	const bool Steel = !Burning && Event.IsOfType(FPointDamageEvent::ClassID) &&
+		static_cast<const FPointDamageEvent&>(Event).HitInfo.GetComponent() == Body && Causer == Target;
+	const UFellSword* Weapon = Steel && Target ? Target->FindComponentByClass<UFellSword>() : nullptr;
+	const bool Heavy = Weapon && Weapon->IsHeavyBlow();
 	if (Surface == EWightSurface::Guard)
 	{
 		Motion.Hit(Bone, Location, Direction, 0.f, Strength);
 		FWightFX::Wound(*Body, Bone, Location, Normal, Direction, Amount, true);
 		FWightFX::Emit(GetWorld(), EWightCue::Block, Location, Spray, Strength);
+		// A forceful bind can turn the incoming edge aside without inflicting damage.
+		if (Heavy && Amount >= 19.f && AttackFor(Move).First && !bConnected)
+		{
+			Enter(EWightMove::Flinch);
+			bParried = true;
+		}
 		UE_LOG(LogTemp, Display, TEXT("Wight: blade-to-blade intercept"));
 		return 0;
 	}
-	const bool Burning = Event.IsOfType(FFellBurnDamage::BurnID);
 	const bool Lingering = Burning && static_cast<const FFellBurnDamage&>(Event).bLingering;
 	if (Lingering && Health <= 0) { return 0; }
 	const bool Plate = Surface == EWightSurface::Armour;
@@ -498,7 +519,7 @@ float AFellWight::TakeDamage(float Amount, const FDamageEvent& Event, AControlle
 	const float Applied = Super::TakeDamage(Damage, Event, InstigatorController, Causer);
 	if (Applied <= 0) { return 0; }
 
-	if (!Lingering)
+	if (!Lingering && !Ragdoll->IsReleased())
 	{
 		Motion.Hit(Bone, Location, Direction, Applied, Burning ? FMath::Clamp(Applied / 48.f, .08f, 1.f) : Strength);
 	}
@@ -513,18 +534,53 @@ float AFellWight::TakeDamage(float Amount, const FDamageEvent& Event, AControlle
 	bAlert = true;
 	Lost = 0;
 	if (Target) { LastSeen = Target->GetActorLocation(); }
+	const bool Down = Ragdoll->IsReleased() || Motion.Rising();
+	if (Steel && !Down && Amount >= 5.f)
+	{
+		ChainHits = ChainTime > 0.f ? ChainHits + 1 : 1;
+		ChainTime = 1.28f;
+	}
+	if (Ragdoll->IsReleased() && !Lingering)
+	{
+		Ragdoll->Strike(Bone, Location, Direction * FMath::Min(3600.f, Amount * 100.f));
+	}
 	if (Health <= 0)
 	{
-		Enter(Move == EWightMove::Stagger ? EWightMove::Death : EWightMove::Stagger);
-		if (Move == EWightMove::Death)
+		// Don't snap a fallen body upright to offer a standing execution.
+		Enter(Down || Move == EWightMove::Stagger ? EWightMove::Death : EWightMove::Stagger);
+		if (Ragdoll->IsReleased()) { Ragdoll->DropBlade(); }
+		else if (Move == EWightMove::Death)
 		{
 			const FVector Push = Direction.GetSafeNormal()*FMath::Clamp(Amount*55., 1100., 3300.);
 			Ragdoll->Release(*Body, Motion, Push - GetActorForwardVector()*900., Bone, Location);
 		}
 	}
-	else if (const float Contact = AttackFor(Move).Contact(Time); !Lingering && (!Contact || FMath::Abs(Time - Contact) > .14f))
+	else if (!Down && !Lingering)
 	{
-		Enter(EWightMove::Flinch);
+		const FVector Away = Target ? (GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D() : -GetActorForwardVector();
+		const FVector Push = (Away + .61 * Direction.GetSafeNormal2D()).GetSafeNormal2D();
+		const float Contact = AttackFor(Move).Contact(Time);
+		const bool Chain = Steel && ChainHits >= 2 && ChainTime > 0.f;
+		const bool BreakBalance = Heavy && (Amount >= 34.f || (Chain && Amount >= 21.f));
+		if (BalanceTime <= 0.f && (BreakBalance || (Chain && ChainHits >= 3 && Amount >= 26.f)))
+		{
+			Enter(EWightMove::Flinch);
+			Time = ChainTime = 0.f;
+			RecoilStep = FVector::ZeroVector;
+			const FVector Impulse = Push * (3400. + 1850. * Strength) + FVector(0,0,420. + 370. * Direction.Z);
+			Ragdoll->Release(*Body, Motion, Impulse, Bone, Location, true);
+			UE_LOG(LogTemp, Display, TEXT("Wight: knockdown on %s, %.1f HP, chain %d"), *Bone.ToString(), Health, ChainHits);
+		}
+		else if (!Contact || FMath::Abs(Time - Contact) > .14f || (Steel && (Heavy || Head || Chain)))
+		{
+			Enter(EWightMove::Flinch);
+			if (Steel && Amount >= 8.f)
+			{
+				Time = 0.f;
+				RecoilStep = Push * (5. + Strength * (Heavy ? 19. : 10.) + (Chain ? 4. : 0.));
+				Motion.Brace(RecoilStep);
+			}
+		}
 	}
 	UE_LOG(LogTemp, Display, TEXT("Wight: received %.1f, health %.1f, stagger=%d"), Applied, Health, int32(Move == EWightMove::Stagger));
 	return Applied;
@@ -533,6 +589,7 @@ float AFellWight::TakeDamage(float Amount, const FDamageEvent& Event, AControlle
 bool AFellWight::CanFinish() const
 {
 	if (Move != EWightMove::Stagger || !IsValid(Target)) { return false; }
+	if (Rival) { return Rival->WithinReach(); }
 	const FVector Delta = GetActorLocation() - Target->GetActorLocation();
 	const FVector Look = Target->GetControlRotation().Vector().GetSafeNormal2D();
 	const FVector Line = Delta.GetSafeNormal2D();
@@ -548,6 +605,7 @@ bool AFellWight::CanFinish() const
 bool AFellWight::TryExecute(AFellwaterWalker& Knight)
 {
 	if (Target != &Knight || !CanFinish()) { return false; }
+	if (Rival) { Rival->BeginFinish(); }
 	Enter(EWightMove::Finish);
 	bMaskPierced = false;
 	FinishElapsed = 0;
@@ -664,7 +722,46 @@ void AFellWight::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (!IsValid(Target) || DeltaSeconds <= 0) { return; }
+	if (Rival) { Rival->Fight(FMath::Min(DeltaSeconds,.1f)); return; }
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
+	ChainTime = FMath::Max(0.f, ChainTime - Dt);
+	BalanceTime = FMath::Max(0.f, BalanceTime - Dt);
+	if (!bDirected && !IsDead() && Ragdoll->IsReleased())
+	{
+		// Chaos writes after this tick. Invalidate now so the next cut sees
+		// that moving pose, and keep only a low obstacle over the fallen hips.
+		Skin->Invalidate();
+		Blocker->SetCapsuleHalfHeight(42.f);
+		Blocker->SetWorldLocation(Point(TEXT("Pelvis")) + FVector(0,0,20));
+		FTransform Base;
+		if (!Ragdoll->FindRiseBase(*Target, Base)) { return; }
+		Motion.BeginRise(Base);
+		Ragdoll->Recover();
+		const FBox FallenBounds = Body->LocalPoseBounds.TransformBy(Body->GetComponentTransform());
+		SetActorLocationAndRotation(Base.GetLocation(), Base.GetRotation());
+		Body->LocalPoseBounds = (FallenBounds + FBox::BuildAABB(Base.GetLocation() + FVector(0,0,125),
+			FVector(130,130,150))).TransformBy(Body->GetComponentTransform().Inverse());
+		Enter(EWightMove::Idle);
+		UE_LOG(LogTemp, Display, TEXT("Wight: recovering at %s"), *Base.GetLocation().ToCompactString());
+	}
+	if (!bDirected && !IsDead() && Motion.Rising())
+	{
+		Motion.Pose(EWightMove::Idle, 0.f, Dt, GetActorTransform());
+		const float Height = FMath::Clamp(float(Point(TEXT("Chest")).Z - GetActorLocation().Z) * .61f, 42.f, 108.f);
+		const float HalfHeight = Motion.Rising() ? Height : 108.f;
+		Blocker->SetCapsuleHalfHeight(HalfHeight);
+		Blocker->SetRelativeLocation(FVector(0,0,HalfHeight + 2.f));
+		Skin->Invalidate();
+		if (!Motion.Rising())
+		{
+			Body->LocalPoseBounds.Init();
+			Body->UpdateBounds();
+			Pause = .22f;
+			BalanceTime = 2.1f;
+			UE_LOG(LogTemp, Display, TEXT("Wight: back on feet, %.1f HP"), Health);
+		}
+		return;
+	}
 	if (!bDirected && Move == EWightMove::Stagger)
 	{
 		if (Time >= FWightMotion::Duration(Move))
@@ -675,6 +772,17 @@ void AFellWight::Tick(float DeltaSeconds)
 	}
 	else if (!bDirected && !IsDead())
 	{
+		if (Move == EWightMove::Flinch && !RecoilStep.IsZero())
+		{
+			const float Fraction = FMath::SmoothStep(0.f, .26f, Time + Dt) - FMath::SmoothStep(0.f, .26f, Time);
+			FVector Next = GetActorLocation() + RecoilStep * Fraction;
+			if (Fraction > 0.f && FindFooting(Next) && ClearPath(GetActorLocation(), Next, 27.) &&
+				FVector::DistSquared2D(Next, Target->GetActorLocation()) > 65.*65.)
+			{
+				SetActorLocation(Next);
+			}
+			else { RecoilStep = FVector::ZeroVector; }
+		}
 		const FVector Desired = Decide(Dt);
 		if (Move == EWightMove::Idle || Move == EWightMove::Walk || Move == EWightMove::Run)
 		{

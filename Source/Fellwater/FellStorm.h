@@ -59,7 +59,7 @@ private:
     TWeakObjectPtr<USkyLightComponent> Sky;
     TWeakObjectPtr<UVolumetricCloudComponent> Clouds;
     TWeakObjectPtr<UMaterialInterface> ClearSky;
-    TWeakObjectPtr<UMaterialInstanceDynamic> Overcast, Obsidian, Collapse;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Overcast, Obsidian;
     TWeakObjectPtr<UPostProcessComponent> Grade;
     TWeakObjectPtr<UPointLightComponent> Flash;
     TWeakObjectPtr<UAudioComponent> RainLoop;

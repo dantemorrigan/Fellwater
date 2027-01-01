@@ -4,6 +4,8 @@
 #include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "FellSoundscape.h"
 #include "FellSword.h"
@@ -20,6 +22,10 @@ namespace
 	constexpr double ReleaseTime = .27;
 	constexpr double Recovery = .68;
 	constexpr float PatchBurnSeconds = 5.f;
+	constexpr float BladeSeconds = 12.f;
+	constexpr float BladeRecovery = 6.f;
+	constexpr float BladeBurnSeconds = 2.45f;
+	constexpr float CoolingTime = .72f;
 }
 
 UFellFire::UFellFire()
@@ -52,6 +58,46 @@ void UFellFire::Play(FName Cue, float Volume, float Pitch) const
 	if (Level > 0.f) { UGameplayStatics::PlaySound2D(this, Cues.FindRef(Cue), Level, Pitch); }
 }
 
+void UFellFire::BindBlade(UStaticMeshComponent& Weapon)
+{
+	BladeMesh = &Weapon;
+	if (!Weapon.GetStaticMesh()) { return; }
+	// Look up the original sections, before the blood film's dynamic
+	// instances. The hilt, guard and fittings never get the heat layer.
+	for (int32 Slot = 0; Slot < Weapon.GetNumMaterials(); ++Slot)
+	{
+		const FString Finish = GetNameSafe(Weapon.GetStaticMesh()->GetMaterial(Slot));
+		if (Finish == TEXT("M_Edge") || Finish == TEXT("M_Steel") || Finish == TEXT("M_Fuller"))
+		{
+			SteelSlots.Add(Slot);
+		}
+	}
+	if (auto* Heat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Fire/M_Embersteel.M_Embersteel")))
+	{
+		SteelGlow = UMaterialInstanceDynamic::Create(Heat, this);
+	}
+	UE_LOG(LogTemp, Display, TEXT("Fire: embersteel material=%d blade sections=%d"), int32(SteelGlow != nullptr), SteelSlots.Num());
+}
+
+void UFellFire::TemperSteel(float Seconds, float Front)
+{
+	if (!SteelGlow || !BladeMesh) { return; }
+	const bool Hot = Seconds > 0.f;
+	if (Hot)
+	{
+		SteelGlow->SetScalarParameterValue(TEXT("Heat"), FMath::SmoothStep(0.f, CoolingTime, Seconds));
+		if (Front >= 0.f) { SteelGlow->SetScalarParameterValue(TEXT("Front"), Front); }
+	}
+	if (Hot != (Cooling > 0.f))
+	{
+		for (int32 Slot : SteelSlots)
+		{
+			BladeMesh->SetOverlayMaterial(Hot ? SteelGlow.Get() : nullptr, true, Slot);
+		}
+	}
+	Cooling = Seconds;
+}
+
 void UFellFire::StopHand()
 {
 	if (Hum.IsValid()) { Hum->FadeOut(.13f, 0.f); }
@@ -78,9 +124,15 @@ void UFellFire::TransferFlame()
 	bActive = false;
 }
 
-void UFellFire::Reset()
+void UFellFire::Reset(bool bKeepBlade)
 {
 	StopHand();
+	if (!bKeepBlade)
+	{
+		if (Blade.Crackle.IsValid()) { Blade.Crackle->Stop(); }
+		TemperSteel(0.f);
+		Blade = {};
+	}
 	bActive = bEnter = bTapToClose = bLaunch = bQueuedThrow = false;
 	CastTime = Hold = -1.;
 	Raise = 0.;
@@ -91,6 +143,7 @@ void UFellFire::Reset()
 	for (auto& Patch : Burns)
 	{
 		if (Patch.Light.IsValid()) { Patch.Light->DestroyComponent(); }
+		if (Patch.Gouge.IsValid()) { Patch.Gouge->DestroyComponent(); }
 		if (Patch.Crackle.IsValid()) { Patch.Crackle->Stop(); }
 		if (Patch.Coals.IsValid()) { Patch.Coals->SetScalarParameterValue(TEXT("Heat"), 0.f); }
 	}
@@ -98,18 +151,145 @@ void UFellFire::Reset()
 	Burns.Reset();
 	Motes.Reset();
 	for (auto& Batch : Layers) { Batch.Flush(); }
-	SetComponentTickEnabled(false);
+	SetComponentTickEnabled(Blade.Remaining > 0.f);
 }
 
 void UFellFire::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Hum.IsValid()) { Hum->Stop(); }
 	if (Rise.IsValid()) { Rise->Stop(); }
+	if (Blade.Crackle.IsValid()) { Blade.Crackle->Stop(); }
 	for (auto& Patch : Burns)
 	{
 		if (Patch.Crackle.IsValid()) { Patch.Crackle->Stop(); }
+		if (Patch.Gouge.IsValid()) { Patch.Gouge->DestroyComponent(); }
 	}
 	Super::EndPlay(Reason);
+}
+
+void UFellFire::UpdateBlade(float Dt, bool bImbue, bool bReady, const FVector& Base, const FVector& Tip)
+{
+	if (!Walker || Dt <= 0.f) { return; }
+	Blade.Cooldown = FMath::Max(0.f, Blade.Cooldown - Dt);
+	if (Blade.Remaining <= 0.f)
+	{
+		// The steel stays red briefly after stowing or switching hands.
+		// This residual light cannot inflict burn damage.
+		if (Cooling > 0.f) { TemperSteel(FMath::Max(0.f, Cooling - Dt)); }
+		if (!bImbue || !bReady || Blade.Cooldown > 0.f) { return; }
+		Blade.Remaining = BladeSeconds;
+		Blade.Base = Base;
+		Blade.Tip = Tip;
+		Play(TEXT("Spark"), .47f, .88f);
+		Play(TEXT("Kindle"), .32f, 1.18f);
+		Walker->Pulse(.12f, .29f, .15f);
+		SetComponentTickEnabled(true);
+		UE_LOG(LogTemp, Display, TEXT("Fire: blade kindled for %.1f s"), BladeSeconds);
+	}
+	Blade.Remaining = bReady ? FMath::Max(0.f, Blade.Remaining - Dt) : 0.f;
+	if (Blade.Remaining <= 0.f)
+	{
+		if (Blade.Crackle.IsValid()) { Blade.Crackle->FadeOut(.16f, 0.f); }
+		if (bReady) { TemperSteel(0.f); }
+		Blade = {};
+		Blade.Cooldown = BladeRecovery;
+		if (Power <= 0.) { Torch->SetVisibility(false); }
+		Play(TEXT("Extinguish"), .28f, .91f);
+		UE_LOG(LogTemp, Display, TEXT("Fire: blade extinguished"));
+		return;
+	}
+	const float Age = BladeSeconds - Blade.Remaining;
+	const float Front = FMath::SmoothStep(0.f, .45f, Age);
+	// Let the first band of hot steel reach the fuller before any flame.
+	Blade.Heat = FMath::SmoothStep(.25f, .71f, Age) * FMath::SmoothStep(0.f, .83f, Blade.Remaining);
+	TemperSteel(FMath::Min(CoolingTime, Blade.Remaining), Front);
+	Blade.BaseSpeed = ((Base - Blade.Base) / Dt).GetClampedToMaxSize(2400.);
+	Blade.TipSpeed = ((Tip - Blade.Tip) / Dt).GetClampedToMaxSize(3000.);
+	Blade.Base = Base;
+	Blade.Tip = Tip;
+}
+
+void UFellFire::IgniteBladeHit(AFellWight& Victim, const FHitResult& Hit)
+{
+	if (Blade.Heat <= 0. || Hit.Item == int32(EWightSurface::Guard)) { return; }
+	const FVector Normal = Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	for (int32 I = 0; I < 16 * Blade.Heat; ++I)
+	{
+		const FVector Spark = FMath::VRandCone(Normal, 1.4f) * FMath::FRandRange(120.f, 420.f);
+		Emit(ELayer::Ember, Hit.ImpactPoint, Spark + FVector(0,0,76), .21, FMath::FRandRange(.13f, .45f));
+	}
+	if (Victim.IsDead() || Victim.GetHealth() <= 0.f) { return; }
+
+	// One wound per target. A fresh cut moves the fire without stacking
+	// damage or delaying the next tick during a quick succession of cuts.
+	FBurn* Patch = Burns.FindByPredicate([&Victim](const FBurn& Burn)
+	{
+		return Burn.bFromBlade && Burn.Victim.Get() == &Victim;
+	});
+	if (!Patch)
+	{
+		Patch = &Burns.AddDefaulted_GetRef();
+		Patch->bFromBlade = true;
+		Patch->Victim = &Victim;
+		Patch->Light = Light();
+		// Keep the reflection broad and local, including on the visor.
+		auto* Glow = Patch->Light.Get();
+		Glow->SetUseInverseSquaredFalloff(false);
+		Glow->SetIntensityUnits(ELightUnits::Unitless);
+		Glow->SetAttenuationRadius(84.f);
+		Glow->SetSourceRadius(9.f);
+		Glow->SetSoftSourceRadius(17.f);
+		Glow->SetLightFalloffExponent(3.2f);
+		Glow->SetLightColor(FLinearColor(1.f,.165f,.027f),false);
+	}
+	Patch->NextDamage -= Patch->Age;
+	Patch->Age = 0.f;
+	Patch->Strength = Blade.Heat;
+	Patch->Center = Hit.ImpactPoint;
+	Patch->Normal = Normal;
+	Patch->Bone = Hit.BoneName.IsNone() ? FName(TEXT("Chest")) : Hit.BoneName;
+	Patch->Local = Victim.BoneLocal(Patch->Bone, Patch->Center);
+	if (Patch->Gouge.IsValid())
+	{
+		Patch->Gouge->SetFadeOut(0.f, .37f, false);
+		Patch->Gouge.Reset();
+		Patch->Coals.Reset();
+	}
+	UPrimitiveComponent* Surface = Hit.GetComponent();
+	FName Socket = Patch->Bone;
+	if (Surface && Victim.IsKnight() && Socket == TEXT("Head"))
+	{
+		// The collision link belongs to the harness. The actual steel is
+		// a separate static mesh parented to the head socket.
+		for (USceneComponent* Part : Surface->GetAttachChildren())
+		{
+			auto* Helm = Cast<UStaticMeshComponent>(Part);
+			if (!Helm || Helm->GetAttachSocketName() != Socket) { continue; }
+			Surface = Helm;
+			Socket = NAME_None;
+			break;
+		}
+	}
+	if (Surface && HotGouge && (Victim.IsKnight() || Hit.Item == int32(EWightSurface::Armour)))
+	{
+		const double Along = FVector::Dist(Blade.Base, Patch->Center) / 107.;
+		const FVector Cut = FMath::Lerp(Blade.BaseSpeed, Blade.TipSpeed, FMath::Clamp(Along, 0., 1.));
+		const FRotator Axis = FRotationMatrix::MakeFromXZ(-Normal, Cut.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector)).Rotator();
+		const FVector Size = FVector(Victim.IsKnight() ? 8. : 4., 7.4, 13.5) * (.7 + .3*Blade.Heat);
+		if (auto* Mark = UGameplayStatics::SpawnDecalAttached(HotGouge, Size, Surface, Socket,
+			Patch->Center - Normal*2.4, Axis, EAttachLocation::KeepWorldPosition, 0.f))
+		{
+			Mark->SetWorldScale3D(FVector::OneVector);
+			Mark->SetFadeScreenSize(.0005f);
+			Mark->SetSortOrder(20);
+			Patch->Gouge = Mark;
+			Patch->Coals = Mark->CreateDynamicMaterialInstance();
+		}
+	}
+	UGameplayStatics::PlaySoundAtLocation(this, Cues.FindRef(TEXT("Impact")), Patch->Center, FRotator::ZeroRotator,
+		.24f * UFellSoundscape::EffectsVolumeFor(GetWorld()), 1.32f, 0.f, Spatial);
+	UE_LOG(LogTemp, Display, TEXT("Fire: blade ignited %s on %s, heat %.2f, gouge=%d surface=%s"),
+		*Patch->Bone.ToString(), *Victim.GetName(), Blade.Heat, int32(Patch->Gouge.IsValid()), *GetNameSafe(Surface));
 }
 
 bool UFellFire::Read(const FSwordInput& Input, float Dt, bool bCanEnter, bool bLodged)
@@ -175,6 +355,7 @@ bool UFellFire::Read(const FSwordInput& Input, float Dt, bool bCanEnter, bool bL
 	}
 	Raise = FMath::Clamp(Raise + (bActive ? Delta : -Delta) / .38, 0., 1.);
 	if (Input.Light && Power > 0. && CastTime < 0.) { bQueuedThrow = true; }
+	if (Walker && Walker->bFriendlyInSight) { bQueuedThrow = false; }
 	if (bQueuedThrow && Raise >= 1.)
 	{
 		CastTime = 0.;
@@ -326,18 +507,17 @@ void UFellFire::Burn(float Dt)
 		Patch.Age += Dt;
 		AFellWight* Target = Walker->Opponent;
 		const bool Attached = !Patch.Bone.IsNone();
-		if (Attached && Patch.Victim.IsValid())
-		{
-			Patch.Center = Patch.Victim->BoneWorld(Patch.Bone, Patch.Local);
-		}
-		if (Patch.Age >= PatchBurnSeconds || (Attached && !Patch.Victim.IsValid()))
+		const float Lifetime = Patch.bFromBlade ? BladeBurnSeconds : PatchBurnSeconds;
+		if (Patch.Age >= Lifetime || (Attached && (!Patch.Victim.IsValid() || Patch.Victim.Get() != Target)))
 		{
 			if (Patch.Light.IsValid()) { Patch.Light->DestroyComponent(); }
+			if (Patch.Gouge.IsValid()) { Patch.Gouge->DestroyComponent(); }
 			if (Patch.Crackle.IsValid()) { Patch.Crackle->FadeOut(.18f,0.f); }
 			if (Patch.Coals.IsValid()) { Patch.Coals->SetScalarParameterValue(TEXT("Heat"), 0.f); }
 			Burns.RemoveAtSwap(I);
 			continue;
 		}
+		if (Attached) { Patch.Center = Target->BoneWorld(Patch.Bone, Patch.Local); }
 		DrawBurn(Patch);
 		if (Patch.Age < Patch.NextDamage) { continue; }
 		Patch.NextDamage += .55f;
@@ -356,7 +536,8 @@ void UFellFire::Burn(float Dt)
 		Event.HitInfo.ImpactNormal = Patch.Normal;
 		Event.HitInfo.BoneName = Patch.Bone;
 		Event.ShotDirection = -Patch.Normal;
-		Target->TakeDamage(float(1.+2.*Patch.Strength), Event, Walker->GetController(), Walker);
+		const double Damage = Patch.bFromBlade ? 2.*Patch.Strength : 1.+2.*Patch.Strength;
+		Target->TakeDamage(float(Damage), Event, Walker->GetController(), Walker);
 	}
 }
 
@@ -369,7 +550,8 @@ void UFellFire::TickComponent(float Dt, ELevelTick TickType, FActorComponentTick
 	FMinimalViewInfo View;
 	Walker->CalcCamera(0.f, View);
 	Viewer = View.Location;
-	if (bLaunch) { Launch(FTransform(View.Rotation, Viewer)); }
+	if (bLaunch && !Walker->bFriendlyInSight) { Launch(FTransform(View.Rotation, Viewer)); }
+	else if (bLaunch) { bLaunch = false; }
 	if (Power > 0.)
 	{
 		// Charge still drives the casting pose until the wick catches.
@@ -384,9 +566,13 @@ void UFellFire::TickComponent(float Dt, ELevelTick TickType, FActorComponentTick
 		}
 		if (Hum.IsValid()) { Hum->SetVolumeMultiplier(Volume); }
 	}
+	else if (Blade.Remaining > 0.f) { DrawBlade(); }
 	Travel(Step);
 	Burn(Step);
 	DrawMotes(Step);
 	for (auto& Batch : Layers) { Batch.Flush(); }
-	if (Power == 0. && Shots.IsEmpty() && Burns.IsEmpty() && Motes.IsEmpty()) { SetComponentTickEnabled(false); }
+	if (Power == 0. && Blade.Remaining <= 0.f && Shots.IsEmpty() && Burns.IsEmpty() && Motes.IsEmpty())
+	{
+		SetComponentTickEnabled(false);
+	}
 }

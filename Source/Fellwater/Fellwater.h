@@ -52,18 +52,51 @@ public:
 
 private:
 	friend class AFellCombatHUD;
+	friend class UFellDuelist;
+	friend struct FDuelReview;
+	void TrackOpponent(APlayerController& Player, float Dt);
+	void ToggleLock();
+	bool bArena = false;
+	bool bLocked = false;
+	float SightLost = 0.f;
+	float BoutTime = 0.f;
+	float ResultTime = 0.f;
+	float PlayerPlate = 1.f;
+	float Stamina = 100.f;
+	float BreathDelay = 0.f;
+	bool bExhausted = false;
+	void SpendStamina(float Cost);
+	enum EDuelLesson : uint8
+	{
+		LearnLock = 1, LearnLight = 2, LearnHeavy = 4,
+		LearnGuard = 8, LearnRiposte = 16, LearnFire = 32
+	};
+	// Keep completed lessons through a rematch, without touching story saves.
+	inline static uint8 DuelLessons = 0;
+#if !UE_BUILD_SHIPPING
+	TSharedPtr<struct FDuelReview> ArenaReview;
+#endif
 	friend class FFellStory;
 	friend class UFellDialogue;
 	friend class FFellForest;
 	friend class FFellWorldBoundary;
 	friend class FFellEpilogue;
+	friend class FGreatHall;
+	friend class FTitanCliff;
 	friend class FFellSedan;
 	friend class FFellWarmup;
 	TSharedPtr<class FFellStory> Story;
+	TSharedPtr<class FFellEpilogue> ExplorationDoors;
+	TSharedPtr<class FGreatHall> GreatHall;
+	TSharedPtr<class FTitanCliff> Cliff;
+	void EnterRift();
+	float RiftVeil = 0.f;
+	bool bCrossingRift = false;
 	TSharedPtr<class FFellWarmup> Warmup;
 	TSharedPtr<struct FStreamableHandle> EncounterMesh;
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> LensFilter;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> NaveEffect;
-	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> ForestCollapse;
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CubeCollapse;
 	void StartStory();
 	void Pulse(float Low, float High, float Duration);
 	friend class UFellSword;
@@ -77,7 +110,11 @@ private:
 	friend class FWightReview;
 	friend class SFellMenu;
 	friend void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall);
+	friend void StartCalibrationReview(AFellwaterWalker& Walker);
+	void ApplyCalibration(const struct FFellCalibration& Values);
+	TSharedPtr<class ISceneViewExtension> ImageCorrection;
 	void LoadSettings();
+	void ApplyLens();
 	void OpenMenu(APlayerController& Player, bool bTitle);
 	void CloseMenu(bool bTravelling = false);
 	void ClearDuel();
@@ -131,21 +168,29 @@ private:
 		double Bob = 0.0;
 	} Head;
 	bool bPushingGate = false;
+	double PushYaw = 0.;
 	double GuardLean = 0.;
 
 	bool bPadInput = false;
-	bool bStickRun = false;
+	bool bRunToggled = false;
+	TWeakObjectPtr<class AHearthResidents> Residents;
+	bool bFriendlyInSight = false;
 	bool bTriggerDown = false;
 	bool bInitializedView = false;
 	uint8 FramesBeforeInterpolation = 0;
 	bool bMoonfall = false;
 	bool bHearth = false;
+	bool bGreatHall = false;
 	bool bBlackwater = false;
 	TSharedPtr<struct FValeMist> ValeMist;
-	bool IsExplorationOnly() const { return bHearth || bBlackwater; }
-	bool IsNight() const { return bMoonfall || bHearth; }
+	bool IsExplorationOnly() const { return bHearth || bBlackwater || bGreatHall || Cliff.IsValid(); }
+	bool IsNight() const { return bMoonfall || bHearth || bGreatHall || Cliff.IsValid(); }
 	FName ViewTag(int32 Index) const;
 #if !UE_BUILD_SHIPPING
+	friend struct FFellAuditRoute;
+	friend struct FFellGraphicsAudit;
+	friend void StartGraphicsAudit(AFellwaterWalker& Walker);
+	TSharedPtr<struct FFellAuditRoute> AuditRoute;
 	friend struct FEnvironmentReview;
 	TSharedPtr<struct FEnvironmentReview> EnvironmentReview;
 	friend struct FContactReview;
@@ -153,6 +198,7 @@ private:
 	friend struct FBlackwaterReview;
 	TSharedPtr<struct FBlackwaterReview> BlackwaterReview;
 	friend struct FVespersReview;
+	friend struct FHearthResidentsReview;
 	TSharedPtr<struct FVespersReview> VespersReview;
 #endif
 	TSharedPtr<struct FHearthReview> HearthReview;

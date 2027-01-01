@@ -61,7 +61,7 @@ void UFellDialogue::DrawCue(UCanvas& Canvas, const FText& Speaker, const FFellSu
 	using namespace FellUI;
 	const FIntPoint Size(Canvas.SizeX, Canvas.SizeY);
 	if (Size.X <= 0 || Size.Y <= 0) { return; }
-	const float S = FMath::Min3(Size.X / 1100.f, Size.Y / 960.f, FMath::Max(.74f, Size.Y / 1080.f));
+	const float S = FMath::Min3(Size.X / 1100.f, Size.Y / 960.f, FMath::Max(.74f, FellUI::CanvasScale(Size.X, Size.Y, .94f)));
 	const FString& Text = Cue.Text.ToString();
 	const FString& Name = Speaker.ToString();
 	if (ViewSize != Size || !LastText.Equals(Text, ESearchCase::CaseSensitive) || !LastSpeaker.Equals(Name, ESearchCase::CaseSensitive))
@@ -92,7 +92,7 @@ void UFellDialogue::DrawCue(UCanvas& Canvas, const FText& Speaker, const FFellSu
 	const bool bSecond = Rows.IsValidIndex(First + 1);
 	const float FirstWidth = PrefixWidth + Rows[First].LineExtent.X;
 	const float SecondWidth = bSecond ? Rows[First + 1].LineExtent.X : 0.f;
-	const float PromptScale = FMath::Min(FMath::Max(.78f, Size.Y / 1080.f), Size.X / 900.f);
+	const float PromptScale = FellUI::PromptScale(Size.X, Size.Y);
 	// Follow the prompt's actual baseline. Reserve the same inset while
 	// steering prompts fade, so the caption stays below the speed scale.
 	const float Bottom = PromptHeight > 0.f ? Size.Y * PromptHeight - 74.f * PromptScale : Size.Y * .925f;

@@ -120,6 +120,11 @@ bool FWightReview::MeasureCorpse(AFellwaterWalker& Walker, APlayerController& Pl
 void FWightReview::Shot(const TCHAR* Name, bool bUI)
 {
 	if (Captures.Contains(Name) || FScreenshotRequest::IsScreenshotRequested()) { return; }
+	if (FParse::Param(FCommandLine::Get(),TEXT("RouteReview")))
+	{
+		static const TSet<FName> Select = {TEXT("Guard"),TEXT("Parry"),TEXT("ReturnContact"),TEXT("LightContact"),TEXT("Sever"),TEXT("Grasp"),TEXT("Pierce")};
+		if (!Select.Contains(FName(Name))) { return; }
+	}
 	const bool CutsOnly = FParse::Param(FCommandLine::Get(), TEXT("CutsOnly"));
 	if (CutsOnly && !FCString::Strstr(Name, TEXT("Hit")) && FCString::Strcmp(Name, TEXT("Stagger"))) { return; }
 	if (FParse::Param(FCommandLine::Get(), TEXT("BrookReview")) &&
@@ -156,6 +161,11 @@ void FWightReview::End(APlayerController& Player, const TCHAR* Result)
 #if !UE_BUILD_SHIPPING
 	const auto* Walker = Cast<AFellwaterWalker>(Player.GetPawn());
 	if (Walker && Walker->Review) { Walker->Review->Report(); }
+	if (FParse::Param(FCommandLine::Get(),TEXT("RouteReview")))
+	{
+		UGameplayStatics::OpenLevel(&Player,FName(FellLevel::Hearth),true,TEXT("quiet?Story"));
+		return;
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("HandReview")))
 	{
 		// Go on to the cube, the pickup, the torch and the door in the same session.
@@ -178,6 +188,11 @@ void FWightReview::Tick(AFellwaterWalker& Walker, AFellWight* Wight, APlayerCont
 		return;
 	}
 
+	if (FParse::Param(FCommandLine::Get(),TEXT("RouteReview")) &&
+		Walker.Sword->Cut == UFellSword::ECut::Riposte && Walker.Sword->Elapsed >= .34)
+	{
+		Shot(TEXT("ReturnContact"));
+	}
 	const EWightMove Move = Wight->GetMove();
 	const float Clock = Wight->GetMoveTime();
 	const FVector Base = Wight->GetActorLocation();

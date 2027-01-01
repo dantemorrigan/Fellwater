@@ -5,6 +5,7 @@
 #include "FellSoundscape.generated.h"
 
 class UAudioComponent;
+class UReverbEffect;
 class UStaticMeshComponent;
 class USoundAttenuation;
 class USoundWave;
@@ -22,6 +23,8 @@ public:
 	float RadioVolume() const { return RadioLevel; }
 	void PauseTitleAmbience(bool bPause);
 	void MenuClick(bool bConfirm);
+	void PullHallLever(const FVector& Lever);
+	void MoveHallFloor(bool bMoving);
 	static float EffectsVolumeFor(UWorld* World);
 	float StoryAmbience = 1.f;
 	float StormGust = 0.f;
@@ -37,6 +40,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 
 private:
@@ -59,6 +63,14 @@ private:
 	USoundWave* Pick(FBank& Bank);
 	void Play(FBank& Bank, float Gain, float Pitch = 1.0f, bool bUI = false);
 	void FindHabitats();
+	void OpenHall();
+	void RaiseHallRail();
+	void SlideHallStone();
+	void EnterCrypt(bool bBelow);
+	void UpdatePortal(const FVector& Listener, float Dt);
+	void HallNoise(const FVector& Listener);
+	void HallStep(const FVector& Point, float Force, float Pitch);
+	void ReturnStep(int32 Clip, float Level, float Pitch, float Delay, FVector Reflection);
 	void UpdateBeds(const FVector& Listener, float Dt);
 	void UpdateTraveller(float Dt);
 	void Birdsong(const FVector& Listener);
@@ -75,6 +87,32 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USoundAttenuation> BirdRange;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UReverbEffect> HallReverb;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UReverbEffect> CryptReverb;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWave> StoneImpact;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundAttenuation> HallRange;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> PortalHum;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> PortalGlint;
+
+	TWeakObjectPtr<UAudioComponent> FloorRumble, FloorSlide;
+	FVector HallOrigin = FVector::ZeroVector;
+	bool bInHall = false;
+	float HallNoiseTime = 3.4f;
+	float PortalQuiet = .85f;
+	bool bLoggedReturn = false;
+	bool bInCrypt = false;
 
 	FBank Grass, Gravel, Splash, Boots, Brush, Gear, Breath, Birds;
 	FBank ArmourWalk, ArmourRun, Earth, LeafStep, MenuLeaf, MenuClasp;
@@ -103,6 +141,7 @@ private:
 	bool bBlackwater = false;
 	bool bGreenForest = false;
 	bool bHearth = false;
+	bool bTitanCliff = false;
 	bool bTraceAudio = false;
 
 #if !UE_BUILD_SHIPPING

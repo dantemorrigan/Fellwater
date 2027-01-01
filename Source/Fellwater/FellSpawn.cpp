@@ -6,6 +6,7 @@
 #include "FellLevel.h"
 #include "Fellwater.h"
 #include "FellWight.h"
+#include "GreatHall.h"
 
 TOptional<FVector> FindWightSpawn(const AFellwaterWalker& Player, const AFellWight* Existing)
 {
@@ -29,9 +30,11 @@ TOptional<FVector> FindWightSpawn(const AFellwaterWalker& Player, const AFellWig
 
 			// A flat wall cap or a boulder is not walkable pasture.
 			const auto* Ground = Cast<UStaticMeshComponent>(Floor.GetComponent());
-			if (!FellLevel::IsTerrain(Ground)) { continue; }
+			// The hall's flagstones support encounters but take stone impacts, not soil.
+			if (!Ground || (!FellLevel::IsTerrain(Ground) && !Ground->ComponentHasTag(TEXT("GreatHallFloor")))) { continue; }
 
 			const FVector Spot = Floor.ImpactPoint;
+			if (Ground->ComponentHasTag(TEXT("GreatHallFloor")) && FGreatHall::AboveHatch(Spot)) { continue; }
 			if (World->OverlapBlockingTestByChannel(Spot + FVector(0, 0, 110), FQuat::Identity,
 				ECC_Pawn, FCollisionShape::MakeCapsule(32.f, 108.f), Params)) { continue; }
 

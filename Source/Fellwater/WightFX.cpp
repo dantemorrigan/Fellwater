@@ -49,7 +49,7 @@ void FWightFX::Spatter(USceneComponent& Surface, FName Bone, FVector Offset, FRo
 }
 
 void FWightFX::Wound(USceneComponent& Surface, FName Bone, FVector Point, FVector Normal, FVector Direction,
-	float Damage, bool bArmour)
+	float Damage, bool bArmour, float MetalDepth)
 {
 	if (Normal.IsNearlyZero()) { return; }
 	const FTransform Frame = Surface.GetSocketTransform(Bone);
@@ -82,7 +82,7 @@ void FWightFX::Wound(USceneComponent& Surface, FName Bone, FVector Point, FVecto
 	auto* Metal = FindObject<UMaterialInterface>(nullptr, TEXT("/Game/Dale/Wight/M_SwordGouge.M_SwordGouge"));
 	if (!Metal) { return; }
 	// Decal U follows local Z. The shallow projection keeps a chest hit off the backplate.
-	if (auto* Mark = UGameplayStatics::SpawnDecalAttached(Metal, FVector(1.7, .39 + 1.54*Severity, Length),
+	if (auto* Mark = UGameplayStatics::SpawnDecalAttached(Metal, FVector(MetalDepth, .39 + 1.54*Severity, Length),
 		&Surface, Bone, Local, Axis, EAttachLocation::KeepRelativeOffset, 0.f))
 	{
 		Mark->SetFadeScreenSize(.0005f);

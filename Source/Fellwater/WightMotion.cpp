@@ -224,6 +224,29 @@ FTransform FWightMotion::SampleBone(EWightMove Action, double At, int32 Bone) co
 	return Result;
 }
 
+void FWightMotion::Brace(const FVector& Step)
+{
+	bBracing = true;
+	Left.BraceFrom = Point(TEXT("FootL"));
+	Right.BraceFrom = Point(TEXT("FootR"));
+	bLeftFirst = (Left.BraceFrom - Right.BraceFrom).Dot(Step) > 0.;
+}
+
+void FWightMotion::BeginRise(const FTransform& Base)
+{
+	// Rebase the free pelvis before moving the actor's footprint. This
+	// preserves the whole visible hierarchy at the last simulated pose.
+	Transition = Mesh->BoneSpaceTransforms;
+	const FTransform OldMesh = Mesh->GetComponentTransform();
+	const FTransform Parent = Parents[Hips] == INDEX_NONE ? OldMesh : Mesh->GetBoneTransform(Parents[Hips]);
+	const FTransform NewParent = Parent.GetRelativeTransform(OldMesh) * MeshToFeet * Base;
+	Transition[Hips] = Mesh->GetBoneTransform(Hips).GetRelativeTransform(NewParent);
+	Impacts.Reset();
+	HasBase = false;
+	Playing = EWightMove::Idle;
+	RiseTime = BlendTime = 0.f;
+}
+
 void FWightMotion::Pose(EWightMove Move, float Seconds, float Dt, const FTransform& Base)
 {
 	UPoseableMeshComponent* Body = Mesh.Get();
@@ -232,6 +255,8 @@ void FWightMotion::Pose(EWightMove Move, float Seconds, float Dt, const FTransfo
 	auto& Local = Body->BoneSpaceTransforms;
 	const bool Moving = IsStride(Move);
 	Landing = NAME_None;
+	if (Move != EWightMove::Flinch) { bBracing = false; }
+	if (Rising()) { RiseTime += Dt; }
 	if (Moving)
 	{
 		const FVector Delta = HasBase ? Base.GetLocation() - PreviousBase.GetLocation() : FVector::ZeroVector;
@@ -250,7 +275,7 @@ void FWightMotion::Pose(EWightMove Move, float Seconds, float Dt, const FTransfo
 		BlendTime = Playing == EWightMove::Count ? 1.f : 0.f;
 	}
 	Playing = Move;
-	const float Fade = Move == EWightMove::Finish ? .31f :
+	const float Fade = Rising() ? .39f : Move == EWightMove::Finish ? .31f :
 		Move == EWightMove::Flinch ? .063f : Move == EWightMove::Block ? .12f : .16f;
 	BlendTime = FMath::Min(1.f, BlendTime + Dt / Fade);
 	const float Blend = FMath::SmoothStep(0.f, 1.f, BlendTime);
@@ -264,6 +289,24 @@ void FWightMotion::Pose(EWightMove Move, float Seconds, float Dt, const FTransfo
 	{
 		FTransform Target = Moving ? SampleBone(EWightMove::Walk, WalkPhase * Duration(EWightMove::Walk), I) :
 			SampleBone(Move, Time, I);
+		if (Rising())
+		{
+			// Reuse the heel plant and folded knees from the Blender fall.
+			// Curl the shoulders up first, draw the heels in, then raise
+			// the pelvis over the feet before opening back to guard.
+			const bool Leg = I == Hips || I == Left.Thigh || I == Left.Shin || I == Left.Foot ||
+				I == Right.Thigh || I == Right.Shin || I == Right.Foot;
+			// Sample the pelvis and both leg chains at the same time so the
+			// planted foot height survives the sharp change in hip pitch.
+			const float Start = Leg ? .38f : .11f;
+			const float Lift = FMath::SmoothStep(Start, Start + .68f, RiseTime);
+			FTransform Fold = SampleBone(EWightMove::Death, 1.06 - .55 * Lift, I);
+			if (I == Waist || I == Chest || I == Throat || I == Nape || I == Head)
+			{
+				Fold.BlendWith(SampleBone(EWightMove::Stagger, .64, I), Lift);
+			}
+			Target.BlendWith(Fold, 1.f - FMath::SmoothStep(.99f, 1.58f, RiseTime));
+		}
 		if (Moving)
 		{
 			if (RunWeight > 0.f) { Target.BlendWith(SampleBone(EWightMove::Run, Phase * Duration(EWightMove::Run), I), RunWeight); }
@@ -285,6 +328,7 @@ void FWightMotion::Pose(EWightMove Move, float Seconds, float Dt, const FTransfo
 	CoilNeck(Dt, Time);
 	SwingAttachments(Base, Dt, Time, Reset);
 	Body->RefreshBoneTransforms();
+	if (RiseTime >= 1.58f) { RiseTime = -1.f; }
 }
 
 void FWightMotion::Hit(FName Bone, const FVector& WorldPoint, const FVector& WorldDirection, float AppliedDamage, float Strength)
@@ -463,7 +507,34 @@ void FWightMotion::Respond(const FTransform& Base, float Dt, float Time, bool Re
 		Bend[Apron].Roll -= 17.*Away*Echo;
 	}
 
-	const FTransform L = Joints[Left.Foot], R = Joints[Right.Foot];
+	FTransform L = Joints[Left.Foot], R = Joints[Right.Foot];
+	if (Rising())
+	{
+		const double Plant = FMath::SmoothStep(0.f, .32f, RiseTime);
+		for (FTransform* Boot : {&L, &R})
+		{
+			FVector Ankle = Boot->GetLocation();
+			Ankle.Z = FMath::Lerp(Ankle.Z, FMath::Clamp(Ankle.Z, 9., 12.), Plant);
+			Boot->SetLocation(Ankle);
+		}
+	}
+	if (bBracing && Time < .49f)
+	{
+		// The leading boot catches the body. The other remains planted in
+		// world space until the first one has taken the weight.
+		const auto Catch = [&](FSide& Side, FTransform& Boot, bool First)
+		{
+			const double Start = First ? .01 : .23;
+			const double T = FMath::SmoothStep(Start, Start + .24, double(Time));
+			if (T >= 1.) { return; }
+			Side.Planted = false;
+			FVector Local = FMath::Lerp(Base.InverseTransformPosition(Side.BraceFrom), Boot.GetLocation(), T);
+			Local.Z = Boot.GetTranslation().Z + (First ? 6. : 4.) * FMath::Sin(UE_DOUBLE_PI * T);
+			Boot.SetLocation(Local);
+		};
+		Catch(Left, L, bLeftFirst);
+		Catch(Right, R, !bLeftFirst);
+	}
 	const FVector LK = Joints[Left.Shin].GetLocation(), RK = Joints[Right.Shin].GetLocation();
 	for (int32 I = 0; I < Joints.Num(); ++I)
 	{
@@ -488,6 +559,7 @@ void FWightMotion::CoilNeck(float Dt, float Time)
 	const double Speed = Momentum.Size2D() / RunSpeed;
 	NeckPhase += Dt * (3.85 + 1.7*Speed + .65*FMath::Sin(BreezeTime*1.81));
 	double Strength = 1.;
+	if (Rising()) { Strength = FMath::SmoothStep(.50f, 1.15f, RiseTime); }
 	if (Playing == EWightMove::Finish)
 	{
 		Strength -= .92*FMath::SmoothStep(.48, 1.50, double(Time));

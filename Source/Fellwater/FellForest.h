@@ -44,6 +44,10 @@ public:
 	FVector FocusPoint() const;
 
 private:
+#if !UE_BUILD_SHIPPING
+	friend class FFellStory;
+	friend struct FFellAuditRoute;
+#endif
 	static constexpr float DrawReady = 1.4f;
 	static constexpr float WalkStart = .84f;
 	static constexpr float Fright = WalkStart + 4.8f;
@@ -80,6 +84,7 @@ private:
 	TSharedPtr<FFellWalkerBody> Walker;
 	TWeakObjectPtr<UDirectionalLightComponent> Sun;
 	float SunPower = 0.f, DayFogDensity = 0.f;
+	FLinearColor DaySunColor = FLinearColor::White;
 	FLinearColor DayFogColor = FLinearColor::Black;
 	TWeakObjectPtr<USkyLightComponent> Sky;
 	TWeakObjectPtr<UExponentialHeightFogComponent> Fog;

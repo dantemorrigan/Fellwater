@@ -2,6 +2,7 @@
 #include "FellSedan.h"
 #include "FellForest.h"
 #include "FellEpilogue.h"
+#include "GreatHall.h"
 #include "Fellwater.h"
 #include "FellStorm.h"
 #include "FellCubeAudio.h"
@@ -47,24 +48,33 @@ FFellStory::FFellStory(AFellwaterWalker& Owner) : Knight(Owner)
 {
 	Start = Knight.GetActorLocation();
 	Entry = Knight.GetControlRotation();
-	Knight.Sword->SetStoryWeapon(Knight.bHearth);
+	const bool Armed = Knight.bHearth || Knight.bGreatHall;
+	Knight.Sword->SetStoryWeapon(Armed);
 #if !UE_BUILD_SHIPPING
-	bReview = (FParse::Param(FCommandLine::Get(),TEXT("BoundaryReview"))
+	bReview = (FParse::Param(FCommandLine::Get(),TEXT("NightTrailReview"))
+		|| FParse::Param(FCommandLine::Get(),TEXT("BoundaryReview"))
 		|| FParse::Param(FCommandLine::Get(),TEXT("PrologueReview"))
 		|| FParse::Param(FCommandLine::Get(),TEXT("PolishReview")) || FParse::Param(FCommandLine::Get(),TEXT("PlaytestReview")) || FParse::Param(FCommandLine::Get(),TEXT("JourneyReview")) || FParse::Param(FCommandLine::Get(),TEXT("StoryReview")) || FParse::Param(FCommandLine::Get(),TEXT("InterfaceReview"))
-		|| FParse::Param(FCommandLine::Get(),TEXT("HandReview")))
+		|| FParse::Param(FCommandLine::Get(),TEXT("HandReview")) || FParse::Param(FCommandLine::Get(),TEXT("GreatHallReview")))
 		&& !Knight.GetWorld()->URL.HasOption(TEXT("Finished"));
 #endif
+	if (!Armed)
+	{
+		if (auto* Warp = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/Storm/M_Collapse.M_Collapse")))
+		{
+			Knight.CubeCollapse = UMaterialInstanceDynamic::Create(Warp,&Knight);
+		}
+	}
 	if (Knight.bBlackwater)
 	{
 		Sedan = MakeShared<FFellSedan>(Knight);
 		// Load the walking rig and the flock before the opening fade.
 		Trail = MakeShared<FFellForest>(Knight,*Sedan);
 	}
-	else if (Knight.bHearth)
+	else if (Armed)
 	{
 		Age = 4;
-		Epilogue = MakeShared<FFellEpilogue>(Knight);
+		if (Knight.bHearth) { Epilogue = MakeShared<FFellEpilogue>(Knight); }
 	}
 	else if (Knight.bMoonfall)
 	{
@@ -187,11 +197,17 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 		if (Use) { Knight.bPadInput = true; }
 		if (Pad.WasInputKeyJustPressed(EKeys::E)) { Use = true; Knight.bPadInput = false; }
 	}
-	if (bReview) { Review(Pad,Dt); }
+#if !UE_BUILD_SHIPPING
+	if (bReview && !(FParse::Param(FCommandLine::Get(),TEXT("RouteReview")) && ReviewRoute(Pad,Dt)))
+	{
+		Review(Pad,Dt,Use);
+	}
+#endif
 	if (bTravel) { return Input; }
 	if (End >= 0)
 	{
 		End += Dt;
+		Knight.Soundscape->StoryAmbience = 1.f-FMath::SmoothStep(.35f,2.75f,End);
 		if (End > 4 && (Pad.WasInputKeyJustPressed(EKeys::Enter) ||
 			Pad.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom) || Pad.WasInputKeyJustPressed(EKeys::LeftMouseButton)))
 		{
@@ -227,6 +243,15 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 		return {};
 	}
 	if (Age < 4) { return Input; }
+	if (Knight.GreatHall)
+	{
+		if (Knight.GreatHall->Tick(Dt,Use))
+		{
+			Knight.EnterRift();
+			return {};
+		}
+		Hint = Knight.GreatHall->Prompt();
+	}
 	if (CanMove()) { Knight.ReadControls(Pad,Dt,Input); }
 	if (Storm)
 	{
@@ -237,12 +262,6 @@ FSwordInput FFellStory::Tick(APlayerController& Pad, float Dt)
 	if (Epilogue)
 	{
 		Epilogue->Tick(Pad,Dt,Use,Input,Hint);
-		if (Epilogue->Ended())
-		{
-			End = 0.f;
-			Hint = FText::GetEmpty();
-			UE_LOG(LogTemp,Display,TEXT("Story: END OF DEMO at Blackspire"));
-		}
 	}
 	return Input;
 }
@@ -286,9 +305,12 @@ void FFellStory::Valley(APlayerController& Pad, float Dt, bool Use)
 			{
 				Filter->Set(1.f,ECVF_SetByGameOverride,TEXT("Fellwater.Mirror"));
 			}
-			if (auto* Sharpen = Console.FindConsoleVariable(TEXT("r.Tonemapper.Sharpen")))
+			for (const TCHAR* Name : { TEXT("r.Tonemapper.Sharpen"), TEXT("r.FidelityFX.FSR.Sharpness") })
 			{
-				Sharpen->Set(0.f,ECVF_SetByGameOverride,TEXT("Fellwater.Mirror"));
+				if (auto* Sharpen = Console.FindConsoleVariable(Name); Sharpen && Sharpen->GetFloat() > 0.f)
+				{
+					Sharpen->Set(0.f,ECVF_SetByGameOverride,TEXT("Fellwater.Mirror"));
+				}
 			}
 			Hint = FText::GetEmpty();
 			UE_LOG(LogTemp,Display,TEXT("Story: cube acquired"));
@@ -354,7 +376,9 @@ void FFellStory::Valley(APlayerController& Pad, float Dt, bool Use)
 	Knight.CalcCamera(0,View);
 	const FTransform Eye(View.Rotation,View.Location);
 	const double ApproachYaw = (Storm->Target()-Knight.GetPawnViewLocation()).Rotation().Yaw;
-	const FTransform Held = FellCubeMotion::Cube(Eye,Storm->Target(),ApproachYaw,Spin,Inspect);
+	// Release the mirror from eye space before the camera starts moving into it.
+	const FTransform Held = Burn >= 0.f ? Storm->GetCube()->GetComponentTransform() :
+		FellCubeMotion::Cube(Eye,Storm->Target(),ApproachYaw,Spin,Inspect);
 	const float Glow = FMath::Min(1.f,StarHold/FellCubeMotion::GazeDuration);
 	Storm->Update(Dt,Weather,Inspect,Held,Burn,Glow);
 	CubeAudio->Update(Dt,Inspect,Burn,SpinSpeed,Glow);
@@ -379,6 +403,10 @@ void FFellStory::Moonfall(APlayerController& Pad, float Dt, bool Use, FSwordInpu
 	auto& Blade = *Knight.Sword;
 	auto& Fire = *Blade.Fire;
 	const bool PadMode = Knight.bPadInput;
+	if (!bLearnedFire)
+	{
+		Input.MagicPressed = Input.MagicHeld = Input.Imbue = false;
+	}
 	if (Steel < 0)
 	{
 		Input.Draw = Input.Heavy = Input.Block = false;
@@ -459,6 +487,7 @@ void FFellStory::Moonfall(APlayerController& Pad, float Dt, bool Use, FSwordInpu
 			}
 			else
 			{
+				bLearnedFire = true;
 				Hint = PadMode ? LOCTEXT("FirePad","Hold [LB] to conjure a fireball") : LOCTEXT("Fire","Hold [Q] to conjure a fireball");
 			}
 		}
@@ -560,19 +589,13 @@ void FFellStory::Camera(FMinimalViewInfo& View) const
 		View.Rotation.Roll += 2.4*Flinch-1.1*Recoil;
 		View.Rotation.Pitch += 5.3*Flinch-1.45*Recoil;
 	}
-	if (Burn > 2.6f)
-	{
-		const float Pull = FMath::SmoothStep(2.6f,4.95f,Burn);
-		View.PostProcessSettings.VignetteIntensity = .39f+.6f*Pull;
-		View.FOV += 37*Pull;
-		View.Rotation.Roll += 23*Pull;
-	}
+	if (Storm && Burn >= 0.f) { FellCubeMotion::Dive(View,Storm->Center(),Burn,Knight.CubeCollapse.Get()); }
 }
 
 bool FFellStory::Draw(AFellCombatHUD& Hud,int32 Width,int32 Height) const
 {
 	const float Fade = FMath::Max3(Sedan ? FMath::Max(Sedan->ExitFade(),1.f-FMath::SmoothStep(.25f,2.1f,Age)) : 1-FMath::SmoothStep(.32f,1.65f,Age),
-		FMath::SmoothStep(4.38f,4.95f,Burn), Epilogue ? Epilogue->Fade() : 0.f);
+		FMath::SmoothStep(4.38f,4.95f,Burn), Epilogue ? Epilogue->Fade() : FMath::SmoothStep(.35f,2.2f,End));
 	if (Fade > 0) { Hud.DrawRect(FLinearColor(0,0,0,Fade),0,0,Width,Height); }
 	if (!Sedan && Age < 1.66f)
 	{
@@ -610,14 +633,7 @@ void FFellStory::AlignBody(FTransform& Base) const
 {
 	if (Epilogue && Epilogue->GateLean() > 0.)
 	{
-		// Shift the cuirass over the planted boots before solving the elbows.
-		// The palm anchors stay in leaf space when the player looks away.
-		const double Load = Epilogue->GateLean();
-		const FVector Foot(-15.,0.,0.);
-		const double Yaw = FRotator::NormalizeAxis(Base.Rotator().Yaw) * (1. - FMath::SmoothStep(0.,.52,Load));
-		const FVector Ground = Base.GetLocation() + FRotator(0.,Yaw,0.).RotateVector(Foot);
-		Base.SetRotation(FRotator(-7.3*Load,Yaw,0.).Quaternion());
-		Base.AddToTranslation(Ground - Base.TransformPosition(Foot));
+		Epilogue->AlignBody(Base);
 		return;
 	}
 	if (Age >= 4 && !(Inspect >= 0 && Inspect < FellCubeMotion::Upright) &&
@@ -702,10 +718,6 @@ void FFellStory::Pose(const FTransform& Base, FTransform& Right, FTransform& Lef
 	if (Handle && Blade.IsSheathed())
 	{
 		Blade.CastHand.Push(*Main,Right,Eye,House->HandContact(1.),1.,House->Reach(),House->Flatten());
-		if (Blade.CastingBlend() <= 0.)
-		{
-			Blade.CastHand.Push(*Off,Left,Eye,House->HandContact(-1.),-1.,House->Reach(),House->Flatten());
-		}
 	}
 	if (Handle) { return; }
 	const FTransform Cube = Storm->GetCube()->GetComponentTransform();

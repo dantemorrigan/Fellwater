@@ -19,6 +19,9 @@ public:
 	bool Initialize(UPoseableMeshComponent& Body);
 	static float Duration(EWightMove Move);
 	void Hit(FName Bone, const FVector& WorldPoint, const FVector& WorldDirection, float AppliedDamage, float Strength);
+	void Brace(const FVector& Step);
+	void BeginRise(const FTransform& Base);
+	bool Rising() const { return RiseTime >= 0.f; }
 	void Pose(EWightMove Move, float Seconds, float Dt, const FTransform& Base);
 	FName Footfall() const { return Landing; }
 	FVector Point(FName Bone) const;
@@ -32,6 +35,7 @@ private:
 	{
 		int32 Thigh, Shin, Foot, Arm, Elbow, Wrist, Hand, Cloth;
 		FVector Contact = FVector::ZeroVector;
+		FVector BraceFrom = FVector::ZeroVector;
 		FVector Normal = FVector::UpVector;
 		double Floor = 0.;
 		double ArmInjury = 0., LegInjury = 0.;
@@ -73,6 +77,8 @@ private:
 	double NeckPhase = 0., PeakHeadTravel = 0.;
 	bool RecordSwing = false;
 	FSide Left, Right;
+	bool bBracing = false, bLeftFirst = false;
+	float RiseTime = -1.f;
 	int32 Hips, Waist, Chest, Throat, Nape, Head, Jaw, Apron;
 	FTransform PreviousBase;
 	FVector Momentum = FVector::ZeroVector;

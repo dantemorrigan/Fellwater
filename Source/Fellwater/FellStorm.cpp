@@ -180,11 +180,6 @@ void FFellStorm::Init(APawn* Pawn)
     Post.bOverride_SceneColorTint = true;
     Post.bOverride_VignetteIntensity = true;
     Post.bOverride_SceneFringeIntensity = true;
-    if (auto* Material = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/Storm/M_Collapse.M_Collapse")))
-    {
-        Collapse = UMaterialInstanceDynamic::Create(Material,Pawn);
-        Post.WeightedBlendables.Array.Emplace(0.f,Collapse.Get());
-    }
     Grade->RegisterComponent();
     Parts.Add(Grade.Get());
 
@@ -455,11 +450,6 @@ void FFellStorm::Update(float Delta, float StormSeconds, float InspectSeconds, c
     Post.SceneColorTint = FLinearColor(.76f,.87f,.97f)*(1.f+Flare*5.f);
     Post.VignetteIntensity = .31f+.68f*Pull;
     Post.SceneFringeIntensity = 6.f*Pull;
-    if (Pull>0 && Collapse.IsValid())
-    {
-        Collapse->SetScalarParameterValue(TEXT("Power"),Pull);
-        Post.WeightedBlendables.Array[0].Weight = 1.f;
-    }
     if (Downpour>0)
     {
         RainLoop->SetVolumeMultiplier(.73f*Downpour*Volume*(1.f-.8f*FMath::SmoothStep(.45f,1.7f,InspectSeconds))
@@ -486,8 +476,6 @@ void FFellStorm::Update(float Delta, float StormSeconds, float InspectSeconds, c
     {
         Steam(View.Location,Age);
         CubeCenter = Held.GetLocation();
-        if (Pull > 0) CubeCenter = FMath::Lerp(CubeCenter,View.Location,.58*Pull);
-        const FQuat Turn = Held.GetRotation();
         const float Lift = FMath::Clamp((InspectSeconds-FellCubeMotion::LiftOff+.28f)/1.32f,0.f,1.f);
         StarDust(View.Rotation,Lift);
         if (Age >= FlashEnd)
@@ -498,17 +486,13 @@ void FFellStorm::Update(float Delta, float StormSeconds, float InspectSeconds, c
                 + .54f*FMath::SmoothStep(.08f,.65f,InspectSeconds);
             FellCubeMotion::ReflectStarlight(*Flash.Get(),CubeCenter,View.Rotation,InspectSeconds,BurnSeconds,StarGlow,Reveal);
         }
-        Cube->SetWorldTransform(FTransform(Turn,CubeCenter,FVector(.01*FellCubeMotion::SideCm*(1.-.83*Pull))));
+        if (BurnSeconds < 0.f)
+        {
+            Cube->SetWorldTransform(FTransform(Held.GetRotation(),CubeCenter,FVector(.01*FellCubeMotion::SideCm)));
+        }
         if (Obsidian.IsValid())
         {
-            Obsidian->SetVectorParameterValue(TEXT("AxisNegX"),FLinearColor(-Turn.GetAxisX()));
-            Obsidian->SetVectorParameterValue(TEXT("AxisY"),FLinearColor(Turn.GetAxisY()));
-            const FVector Local = Cube->GetComponentTransform().InverseTransformPosition(View.Location)/50.;
-            Obsidian->SetVectorParameterValue(TEXT("LocalEye"),FLinearColor(-Local.X,Local.Y,Local.Z,1));
-            // M_Obsidian ramps the star from 0 to full glow over Burn = 0.48 .. 0.53.
-            const float Phase = BurnSeconds < 0.f ? .48f + .05f*StarGlow : BurnSeconds-.36f;
-            Obsidian->SetScalarParameterValue(TEXT("Burn"),Phase);
-            Obsidian->SetScalarParameterValue(TEXT("Lift"),Lift);
+            FellCubeMotion::MirrorSurface(*Obsidian.Get(),Cube->GetComponentTransform(),View,BurnSeconds,StarGlow,Lift);
         }
     }
     const float Freeze = FMath::SmoothStep(1.05f,1.97f,BurnSeconds);

@@ -3,8 +3,10 @@
 #include "CoreMinimal.h"
 
 class FFellCastHand;
+class UMaterialInstanceDynamic;
 class UPoseableMeshComponent;
 class UPointLightComponent;
+struct FMinimalViewInfo;
 
 namespace FellCubeMotion
 {
@@ -25,6 +27,9 @@ namespace FellCubeMotion
 
 	void ReflectStarlight(UPointLightComponent& Light, const FVector& Center, const FRotator& View,
 		float Inspect, float Burn, float StarGlow, float Visibility);
+	void MirrorSurface(UMaterialInstanceDynamic& Surface, const FTransform& Mirror, const FMinimalViewInfo& View,
+		float Burn, float StarGlow, float Lift);
+	void Dive(FMinimalViewInfo& View, const FVector& Center, float Burn, UMaterialInstanceDynamic* Collapse);
 	FTransform Cube(const FTransform& Eye, FVector Ground, double ApproachYaw, FRotator Spin, double Time);
 	void Support(FTransform& Left, UPoseableMeshComponent& Glove, const FFellCastHand& Poses,
 		const FTransform& Eye, const FTransform& Cube, double ApproachYaw, double Time, double Burn);

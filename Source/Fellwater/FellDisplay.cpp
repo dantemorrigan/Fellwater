@@ -6,8 +6,15 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Modules/ModuleManager.h"
+#include "Scalability.h"
+#include "SceneUtils.h"
 #include "UnrealClient.h"
+#include "UObject/UnrealType.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
 
 #if FELL_WITH_NVIDIA
 #include "DLSSLibrary.h"
@@ -153,19 +160,37 @@ void FFellSettings::SaveDisplay() const
 	UGameUserSettings* User = GEngine->GetGameUserSettings();
 	if (!User) { return; }
 
+	// SaveSettings() would flush the entire branch and confirm the preview
+	// before the menu has committed. Stage only the display fields we own.
+	Scalability::SaveState(GGameUserSettingsIni);
+	const FString Section = User->GetClass()->GetPathName();
+	auto SetNumber = [&Section](const TCHAR* Key, int32 Value)
+	{
+		GConfig->SetInt(*Section, Key, Value, GGameUserSettingsIni);
+	};
+	// A new profile needs the engine's validated version or UE resets it at startup.
+	if (const auto* Version = FindFProperty<FUInt32Property>(User->GetClass(), TEXT("Version")))
+	{
+		SetNumber(TEXT("Version"), Version->GetPropertyValue_InContainer(User));
+	}
 	const FOutput Output = FOutput::Current();
 	const auto& Screens = FSlateApplication::Get().GetCachedDisplayMetricsByRef().MonitorInfo;
-	if (Screens.IsValidIndex(Output.Monitor)) { User->SetDisplayProperties(Screens[Output.Monitor].ID, Output.Monitor); }
-	User->SetScreenResolution(Output.Size);
-	User->SetFullscreenMode(Output.Mode);
-	User->SetVSyncEnabled(UseVSync());
-	if (Output.Mode != EWindowMode::Windowed && User->GetPreferredFullscreenMode() != Output.Mode)
+	if (Screens.IsValidIndex(Output.Monitor))
 	{
-		// Preserve the newly confirmed fullscreen preference for Alt+Enter.
-		User->ApplyResolutionSettings(false);
+		const auto& ID = Screens[Output.Monitor].ID;
+		GConfig->SetString(*Section, TEXT("DisplayID"), *ID, GGameUserSettingsIni);
+		GConfig->SetString(*Section, TEXT("LastUserConfirmedDisplayID"), *ID, GGameUserSettingsIni);
+		SetNumber(TEXT("DisplayIndex"), Output.Monitor);
+		SetNumber(TEXT("LastUserConfirmedDisplayIndex"), Output.Monitor);
 	}
-	User->ConfirmVideoMode();
-	User->SaveSettings();
+	SetNumber(TEXT("ResolutionSizeX"), Output.Size.X);
+	SetNumber(TEXT("ResolutionSizeY"), Output.Size.Y);
+	SetNumber(TEXT("LastUserConfirmedResolutionSizeX"), Output.Size.X);
+	SetNumber(TEXT("LastUserConfirmedResolutionSizeY"), Output.Size.Y);
+	SetNumber(TEXT("FullscreenMode"), Output.Mode);
+	SetNumber(TEXT("LastConfirmedFullscreenMode"), Output.Mode);
+	if (Output.Mode != EWindowMode::Windowed) { SetNumber(TEXT("PreferredFullscreenMode"), Output.Mode); }
+	GConfig->SetBool(*Section, TEXT("bUseVSync"), UseVSync(), GGameUserSettingsIni);
 }
 
 void FFellSettings::DetectDisplay()
@@ -213,6 +238,7 @@ void FFellSettings::RefreshUpscaling()
 
 bool FFellSettings::Supports(int32 Index, int32 Value) const
 {
+	if (Index == AntiAliasing) { return Value == 4 ? bSMAA : Value != 3 || bTSR; }
 	if (Index == WindowMode && Value == EWindowMode::Fullscreen)
 	{
 		const FViewport* View = GameViewport();
@@ -265,8 +291,19 @@ void FFellSettings::ApplyDisplay() const
 		UStreamlineLibraryReflex::SetReflexMode(Modes[EffectiveReflex()]);
 	}
 #endif
-	const int32 AA = Rows[AntiAliasing].Value;
-	ApplyCVar(TEXT("r.AntiAliasingMethod"), Method != Native || AA == 3 ? 4 : AA);
+	constexpr EAntiAliasingMethod NativeAA[] = { AAM_None, AAM_FXAA, AAM_TemporalAA, AAM_TSR, AAM_SMAA };
+	// A registered third-party upscaler replaces the engine's temporal pass.
+	const auto AA = Method == Native ? NativeAA[Rows[AntiAliasing].Value] : AAM_TSR;
+	ApplyCVar(TEXT("r.AntiAliasingMethod"), AA);
+	if (bFSR)
+	{
+		ApplyFloat(TEXT("r.FidelityFX.FSR.Sharpness"), Method == FSR ? Rows[FSRSharpness].Value * .01f : 0.f);
+	}
+	// DLSS no longer has a sharpening control. Tone mapping runs after upscaling and before the HUD.
+	float Sharpen = AA == AAM_TSR ? .05f : .20f;
+	if (Method == DLSS) { Sharpen = Rows[DLSSSharpness].Value * .01f; }
+	if (Method == FSR) { Sharpen = 0.f; }
+	ApplyFloat(TEXT("r.Tonemapper.Sharpen"), Sharpen);
 	if (Method == FSR)
 	{
 		ApplyCVar(TEXT("r.FidelityFX.FSR.QualityMode"), Quality);
@@ -292,14 +329,106 @@ void FFellSettings::SetPlaying(bool bPlaying) const
 	if (Mode == 1 && Supports(FrameGeneration, Mode)) { ApplyCVar(Interpolation, 1); }
 }
 
+FText FFellSettings::DisplayStatus() const
+{
+	const FViewport* View = GameViewport();
+	if (!View) { return LOCTEXT("EditorOutput", "Editor viewport"); }
+	const FText Range = View->GetSceneHDREnabled() ? LOCTEXT("ActiveHDR", "HDR active") : LOCTEXT("ActiveSDR", "SDR");
+#if PLATFORM_WINDOWS
+	// Read the active display mode, not the highest supported refresh rate.
+	const auto& Screens = FSlateApplication::Get().GetCachedDisplayMetricsByRef().MonitorInfo;
+	const int32 Index = View->GetCurrentMonitorIndex();
+	const HMONITOR Monitor = Screens.IsValidIndex(Index) ? static_cast<HMONITOR>(Screens[Index].NativeHandle) : nullptr;
+	if (Monitor)
+	{
+		MONITORINFOEXW Info{};
+		Info.cbSize = sizeof(Info);
+		DEVMODEW Mode{};
+		Mode.dmSize = sizeof(Mode);
+		if (::GetMonitorInfoW(Monitor, &Info) && ::EnumDisplaySettingsW(Info.szDevice, ENUM_CURRENT_SETTINGS, &Mode)
+			&& Mode.dmDisplayFrequency > 1)
+		{
+			return FText::Format(LOCTEXT("MonitorOutput", "{0} Hz  ·  {1}"), int32(Mode.dmDisplayFrequency), Range);
+		}
+	}
+#endif
+	return Range;
+}
+
 FText FFellSettings::DisplayHint(int32 Index) const
 {
-	if (Index == Subtitles) { return LOCTEXT("SubtitlesHelp", "Show dialogue as text. Your choice is saved immediately."); }
+	switch (Index)
+	{
+	case Preset: return LOCTEXT("PresetHelp", "Set graphics, camera effects and upscaling together. Ultra uses the most GPU time.");
+	case Distance: return LOCTEXT("DistanceHelp", "Draw trees and objects farther away. Higher levels increase CPU and GPU load.");
+	case Textures: return LOCTEXT("TextureHelp", "Higher levels keep sharper textures in video memory. Lower this if textures load slowly.");
+	case Shadows: return LOCTEXT("ShadowHelp", "More detailed shadows cost GPU time. Off also disables ray-traced shadows.");
+	case Effects: return LOCTEXT("EffectsHelp", "Adjust fog, reflections and particle detail. Lower this for smoother play in dense fog.");
+	case PostProcess: return LOCTEXT("PostHelp", "Adjust screen effects such as ambient occlusion. Individual lens controls still apply.");
+	case RayShadows:
+		if (!bRayCapable) { return LOCTEXT("NoRayHelp", "Ray-traced shadows require a compatible GPU and renderer."); }
+		return Enabled(Index)
+			? LOCTEXT("RayHelp", "Trace shadows for more accurate contact and soft edges. High GPU cost in forests.")
+			: LOCTEXT("RayLocked", "Turn on shadows to enable ray tracing.");
+	case RenderScale: return Enabled(Index)
+		? LOCTEXT("ScaleHelp", "Lower the internal resolution to save GPU time. The interface stays at output resolution.")
+		: LOCTEXT("ScaleLocked", "Turn off upscaling to adjust render scale manually.");
+	case Diffusion: return LOCTEXT("LensHelp", "Blend nearby pixels to soften fine detail. Off keeps edges crisp and skips the lens pass.");
+	case Bloom: return LOCTEXT("BloomHelp", "Adjust the glow around bright lights. Set to zero to skip bloom.");
+	case Grain: return LOCTEXT("GrainHelp", "Add fine film texture, strongest in shadows. Zero gives a cleaner image.");
+	case Aberration: return LOCTEXT("FringeHelp", "Add subtle colour separation near the screen edges.");
+	case MotionBlur: return LOCTEXT("BlurHelp", "Soften fast movement. Off keeps the scene sharper while turning.");
+	case FrameLimit: return LOCTEXT("CapHelp", "Limit rendered frames per second to reduce GPU load and power use.");
+	case SprintMode: return LOCTEXT("SprintHelp", "Hold to sprint while pressed, or toggle sprint with each press.");
+	}
+	if (Index == ImageCalibration)
+	{
+		return Enabled(Index)
+			? LOCTEXT("CalibrateHint", "Preview black level, white level and gamma. Apply saves the result with the other settings.")
+			: LOCTEXT("SDRHint", "Image calibration is available with standard SDR output only.");
+	}
+	if (Index == Subtitles) { return LOCTEXT("SubtitlesHelp", "Show spoken dialogue as text. Apply saves your choice."); }
 	if (Index >= Master && Index <= SoundEffects)
 	{
-		return LOCTEXT("VolumeHelp", "Apply saves the mix. Back restores the previous levels.");
+		switch (Index)
+		{
+		case Master: return LOCTEXT("MasterHelp", "Adjust all game audio together. Back restores the previous mix.");
+		case Music: return LOCTEXT("MusicHelp", "Adjust the soundtrack independently of the car radio.");
+		case Voice: return LOCTEXT("VoiceHelp", "Adjust spoken dialogue. Raise this if voices are hard to hear.");
+		case Radio: return LOCTEXT("RadioHelp", "Adjust the radio inside the car.");
+		case Ambience: return LOCTEXT("AmbienceHelp", "Adjust environmental sounds such as wind and water.");
+		default: return LOCTEXT("EffectsVolumeHelp", "Adjust sounds such as footsteps, impacts and doors.");
+		}
 	}
+	if (Index == AntiAliasing)
+	{
+		return Rows[Upscaler].Value == Native
+			? LOCTEXT("NativeAAHelp", "FXAA is fast. TSR costs more and stabilises fine detail. MSAA requires forward shading.")
+			: LOCTEXT("TemporalAAHelp", "Turn off upscaling to choose anti-aliasing. MSAA is unavailable with deferred shading.");
+	}
+	if (Index == ShadowMethod)
+	{
+		if (!bVirtualShadows) { return LOCTEXT("NoVirtual", "Virtual shadow maps are unavailable on this renderer."); }
+		return Enabled(ShadowMethod)
+			? LOCTEXT("ShadowMethodHelp", "Virtual shadow maps can reveal finer detail but may cost more GPU time in dense foliage.")
+			: LOCTEXT("ShadowMethodLocked", "Enable shadows and turn off ray-traced shadows to choose a shadow map method.");
+	}
+	if (Index == Anisotropy) { return LOCTEXT("AFHelp", "Auto follows texture quality. Higher levels keep surfaces clear at shallow angles."); }
+	if (Index == BloomMethod) { return bConvolution
+		? LOCTEXT("FFTInfo", "Convolution uses a lens kernel and costs more GPU time than Standard.")
+		: LOCTEXT("NoFFT", "Convolution is unavailable on this renderer."); }
+	if (Index == CinematicDOF) { return LOCTEXT("DofHelp", "Soften distant scenery while keeping nearby objects in focus. Adds a GPU blur pass."); }
 	if (GIsEditor) { return LOCTEXT("Standalone", "Use standalone play for window modes, DLSS, FSR and Reflex."); }
+	if (Index == DLSSSharpness)
+	{
+		return Enabled(Index) ? LOCTEXT("DLSSSharpnessHelp", "Sharpen the scene after DLSS, before the HUD is drawn.")
+			: LOCTEXT("NeedDLSS", "Select NVIDIA DLSS to adjust its sharpening.");
+	}
+	if (Index == FSRSharpness)
+	{
+		return Enabled(Index) ? LOCTEXT("FSRSharpnessHelp", "Adjust AMD FSR's contrast-adaptive sharpening. Set to 0% to disable it.")
+			: LOCTEXT("NeedFSR", "Select AMD FSR to adjust its sharpening.");
+	}
 	if (Index == Resolution)
 	{
 		if (Rows[WindowMode].Value == EWindowMode::WindowedFullscreen)
@@ -318,8 +447,9 @@ FText FFellSettings::DisplayHint(int32 Index) const
 			? LOCTEXT("SyncHelp", "Sync frames to the display refresh rate to reduce tearing.")
 			: LOCTEXT("SyncConflict", "Turning on VSync will turn off DLSS frame generation.");
 	}
-	if (Index == Reflex && bReflex)
+	if (Index == Reflex)
 	{
+		if (!bReflex) { return LOCTEXT("NoReflex", "Reflex requires a supported NVIDIA GPU and driver."); }
 		return Rows[FrameGeneration].Value >= 2
 			? LOCTEXT("ReflexRequired", "DLSS frame generation requires Reflex.")
 			: LOCTEXT("ReflexHelp", "Reflex reduces input latency. Boost keeps GPU clocks high.");
@@ -328,11 +458,17 @@ FText FFellSettings::DisplayHint(int32 Index) const
 	{
 		if (!Enabled(FrameGeneration)) { return LOCTEXT("NoFG", "Frame generation is unavailable on this display path."); }
 		if (!Supports(VSync, 1)) { return LOCTEXT("NoSync", "This DLSS frame generation mode temporarily disables VSync."); }
-		return LOCTEXT("FGHelp", "Frame generation pauses in menus and while loading.");
+		return LOCTEXT("FGHelp", "Insert extra frames for smoother motion. May add latency. Pauses in menus and while loading.");
 	}
-	if (Rows[Upscaler].Value != Native || Index == Upscaler || Index == UpscaleQuality)
+	if (Index == Upscaler)
 	{
-		return LOCTEXT("UpscaleHelp", "DLSS and FSR control render scale and anti-aliasing.");
+		return Enabled(Index) ? LOCTEXT("UpscaleHelp", "DLSS and FSR control render scale and anti-aliasing. Only supported options appear.")
+			: LOCTEXT("NoUpscale", "No supported upscaler is available on the current GPU and driver.");
+	}
+	if (Index == UpscaleQuality)
+	{
+		return Enabled(Index) ? LOCTEXT("UpscaleQualityHelp", "Performance renders fewer pixels. Quality preserves more detail at a higher GPU cost.")
+			: LOCTEXT("NeedUpscaler", "Select DLSS or FSR to choose an upscaling quality level.");
 	}
 	return FText::GetEmpty();
 }

@@ -2,12 +2,306 @@
 
 Fellwater is a first-person UE 5.9 demo. The original valley and masked
 wight are based on the supplied landscape views and character illustration.
-The revised story connects all four locations. Keep each map available
-separately through **Free Exploration**.
+The story continues through Hearth Vale and Blackspire Hall to the
+Cliff of the Fallen Titans. The portal below the hall leads to the cliff.
+See the [location menu](README.md#fellwater-menu-and-prompts) for direct starts.
 The frame-rate target is approximately 60 FPS at 2560 × 1440
 on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
 
+## Main integration · 1 January 2027
+
+The current UE 5.9 source includes the village residents, Shepherd's Lane,
+the castle and portal route, the mountain pass, Duel Arena, the route
+fixes, loading art, display settings and SDR calibration. The sword keeps
+the restored 0.8 action set. The Windows playtest still uses the earlier
+0.9.0 source. The checklists below combine historical tests, later fixes,
+manual reviews and future work. An unchecked item can describe a test
+that has never run or a result specific to an older build.
+
+**Verified in Development.** The VS Code build task found the target up
+to date. One launch through the profile's game executable with the
+[layout check](README.md#development-checks) reached the title, settings,
+Green Forest drive and idle arena HUD. All eight captures were 2560 × 1440
+in a window with TAA at 100% scale, upscaling and frame generation off.
+Duel initialised 17 simulated bodies and 16 joints. The process logged
+`FellLayout complete` and exited normally. The check used scripted input.
+
+### Current priorities
+
+- **Next route check.** Walk from the village to the throne without
+  checkpoints. Recheck the second riser where GateCrypt stopped, use the
+  lever, climb back up, then descend and cross to the cliff. Review village
+  streaming, shadows, footsteps, music transitions and frame times in motion.
+- **Image stability.** Full-screen flashes remain unresolved. Capture an
+  occurrence alongside render and display timing. The short
+  [graphics audit](GRAPHICS_AUDIT.md) did not establish a cause.
+- **Interactions.** Review the residents' delivery and Rowan's speech,
+  plus the outstanding Duel contact, rematch and controller checks.
+  The existing arm-clearance measurements still require visual review.
+- **Compatibility and packaging.** Physical display changes, 4K, HDR,
+  gamepad use and the current cooked route need separate verification.
+  Review redistribution rights before a new release.
+
 ## Changes since the 0.9.0 playtest
+
+### Display, graphics and image stability audit
+
+- [x] Split Display and the four Graphics categories. Verify staged edits,
+  reset, discard, a single Apply, isolated disk settings and a Custom
+  profile across a process restart. Check the 15-second timeout using
+  the unchanged window size. Keep SDR calibration separate from exposure.
+- [x] Fit the menu, HUD, subtitles and prompts to the output. Keep gold
+  selection marks clear of the first letter. Inspect the title, settings,
+  steering hint and arena bars in a 2560 × 1440 window. Check 4K by layout
+  calculation only.
+- [x] Compare four presets over nine viewpoints and retain 81 measured
+  intervals with targeted reconstruction, shadow, FG and optics controls.
+  Isolate the Low forest leak to shadow distance and verify 42 m coverage.
+  See [graphics measurements and scope](GRAPHICS_AUDIT.md).
+- [ ] Reproduce the reported flashes with paired display and render evidence.
+  The short route had zero threshold events in 14,338 scene and 14,959
+  pre-Present samples. Retain the issue below until the cause is known.
+- [ ] Verify physical mode-switch rollback, window resizing, device input,
+  long translated labels, subtitles at viewing distance and 4K/console safe
+  areas on suitable hardware. Recheck a legacy profile and failed saves.
+
+### Night trail, movement and image stability
+
+- [x] Reproduce hard black wedges on bark and rock by switching just the
+  flashlight back to inherited ray shadows. Compare `RayControl`, `Ultra`
+  and `High` from one position. Use shadow maps for the moving beam and
+  keep the sun's RT option. Remove the default Ultra distance blur and
+  diffusion. Migrate exact matches for the previous Ultra preset.
+- [x] Compare leather and rubber prints under the same light. Narrow the
+  traveller's lateral stride and ease reversals. Across 119 side-step frames
+  the maximum ankle offset was 33.75 cm and hip correction was 0.01 cm.
+- [x] Add **Sprint mode**. Verify Toggle on a profile without the key,
+  save and reload both modes, and check Shift and L3 events. Speed changed
+  from 505 to 205 cm/s on a second tap or on release in Hold mode.
+- [x] Compare the same short sprint in a 2560 × 1440 Development window.
+  Median / p95 engine frame times were 14.91 / 15.76 ms on High with DLSS
+  Quality, 17.29 / 17.84 ms with FSR 2x added and 21.78 / 22.50 ms on
+  Ultra with DLAA. Ultra remains over the 16.67 ms target. Including a
+  longer run with DLSS Quality, RT and FSR 2x, the screen grid detected no
+  broad single-frame flashes across 1,241 presentations. See
+  `Saved/Logs/NightTrailReview.log` and `Saved/Logs/NightTrailDetail.log`.
+- [ ] Capture the intermittent flicker during a longer night run, matching
+  fullscreen transitions with the presented frames and a display recording.
+  Check local texture shimmer separately. The windowed samples cannot
+  establish a monitor fault or rule one out. Check a physical controller
+  and the cooked decal in the next playtest.
+
+### First-run SDR image calibration
+
+- [x] Provide black level, white level, gamma and matching display patterns.
+  Keep the saved curve independent from scene exposure and graphics presets.
+- [x] Verify first entry, Preview, Reset, Continue, the saved file, title
+  reload and cancellation from Display in `Saved/Logs/CalibrationReview.log`.
+  The shader drew with test values +3, −2 and 2.35. The centre patch moved
+  from code 128 to 134 while the side references stayed at 128. Both dark
+  and bright step charts retained five distinct levels.
+- [x] Compare High and Ultra in the same 2560 × 1440 game window with
+  frame generation off. Median frame times were 12.67 ms with DLSS Quality
+  and 20.16 ms with DLAA. The two-second valley pan covers one viewpoint.
+- [ ] Check calibration retention after a full process restart and verify
+  the shader in the next scheduled package. HDR calibration is outside this
+  SDR path. Physical controller and HDR hardware checks remain open.
+
+### Graphics controls and cinematic presets
+
+- [x] Add the source controls for native AA including UE 5.9 SMAA, texture
+  filtering, separate DLSS and FSR sharpening, camera effects and optional
+  virtual shadow maps. Retain the deferred renderer and existing RT support.
+- [x] Define High and Ultra, track Custom across picture settings, read old
+  camera keys and keep automatic anisotropy for previous profiles.
+- [x] Check Development with `-EnvironmentReview -PictureReview` in one
+  1600 × 900 window. The view reported native AA values 0, 1, 2, 4 and 5.
+  Filtering read back 1, 2, 4, 8 and 16. FSR used RCAS at 0.15 with tone
+  mapper sharpening off. DLSS Quality and DLAA used 0.10 and 0.05 with
+  RCAS off. Confirm the earlier Ultra bloom kernel, far DoF, menu and settings
+  round trip in the isolated session. See `Saved/Logs/PictureReview.log`.
+- [x] Measure the same pan on High with conventional and virtual shadow maps
+  at 1° with RT off, then Ultra with RT on. Median GPU time was 9.22,
+  9.57 and 12.10 ms respectively. See README for frame and GPU p95.
+- [ ] Check temporal shimmer on the fine fern leaves beside the wall
+  during sustained movement. The six review captures show differences
+  in shade and distant focus but cannot establish stability over time.
+- [ ] Verify packaged SMAA textures, bloom kernel and shadow shader
+  support when the next package is scheduled. Check sustained 1440p
+  performance on the other maps.
+
+### Demo playthrough follow-up
+
+- [x] Drive the pedals from throttle and braking. Limit the seated view,
+  share the knight's stride with the traveller, lower the running arms,
+  relax idle fingers and implement the original Hold sprint mode.
+- [x] Adjust the road profile, lines, tracks, tree cover, windfall and
+  night transition. Strengthen wet tread detail. Expose camera diffusion,
+  bloom and motion blur. Extend shadow range and revise the RT geometry budget.
+- [x] Gate Story fire on the rear torch prompt. Close the barred window.
+  Slow light cuts, brace small doors with one palm and protect residents
+  from attacks. Adjust the hat, vigil and delivery route.
+- [x] Check the route in Development at 1280 × 720 using checkpoints.
+  In Route35, releasing sprint changed speed from 505 to 205 cm/s.
+  Story fire was unavailable before the rear torch and lit afterwards.
+  In Route35B the attack input facing Ellis was blocked and he delivered
+  the chest. The later speed sample on the forest path was stationary.
+- [ ] Check sole contact behind the wheel, forest clearance, the delivery
+  and night lighting beyond the tested trail section. Measure RT
+  residency and shadow transitions on the full climb. The test applied
+  the 640 MiB pool but went directly to the gate checkpoint.
+- [ ] Finish arm clearance on the knight. In Route35B all four cuts hit,
+  the parry and execution triggered, and the blade crossed the aim point
+  in all five checks. The arm clearance warnings fell from 83 to 32
+  across 4,474 final samples. At 0.345 s into Riposte, clearance improved
+  from −59.88 to +22.12 mm. Some other cuts got worse.
+  These are measurements, not confirmed visible intersections.
+
+  | Action | Recording time (s) | Stroke time (s) | Remaining concern |
+  | --- | ---: | ---: | --- |
+  | Rising | 4.6705 | 0.5391 | −57.55 mm between arms, left little finger up to 5.72 mm into the grip |
+  | Forehand | 32.3822 | 0.5961 | −33.94 mm between arms, edge deviation 89.3° at stroke time 0.3831 s |
+  | Backhand | 45.6494 | 0.1271 | −6.62 mm between arms. At 0.437 s the cuff hides the hands but leaves the reticle visible |
+  | Execution | 48.2943 | — | −27.50 mm between arms |
+
+  The named captures show no clear hand crossing. The worst samples were
+  out of view. There are no numbered film frames for those instants.
+  The 113–117 ms intervals around the riposte do not establish a wrist
+  flip. Review the intermediate poses, thumb, idle, draw, stow and spell
+  transitions before signing off on the full animation set.
+
+### Blackspire Hall and the portal
+
+- [x] Model the hall, east window, ruined piers, fallen galleries and the
+  enthroned king. Leave both upper stairs blocked. Bind the old lever to
+  the split seal, its rising rail and the stone sounds.
+- [x] Build the spiral, lower passage and ring. Join the weathered keep
+  to the hall on the Hearth map. Keep the two-handed gate push and
+  align the light through the breach with the moon over the village.
+- [x] Connect the catacombs to the [Cliff of the Fallen Titans](#cliff-of-the-fallen-titans)
+  by lighting the ring with E / Y, waiting for the runes and walking in.
+  Retain some indirect light throughout the spiral and let the player's
+  eyes adjust to the dark. Hold both leaves under pressure all the way
+  to their 31.5-degree stops. Only the initial latch can fall back.
+- [x] Replace the hand pull with a context action. Keep movement and
+  view controls available as the mechanism turns. Tie the rising rail
+  to the end of the lever stroke.
+- [x] Soften the light at the roof breach, join the cave ceiling and
+  seat the exposed rock scans in the floor. Check the passage clearance.
+- [x] Route35B reached the threshold without a map change, confirmed that
+  both upper stairways blocked the player, opened the well in 7.30 s and reached
+  the crypt 8.4 m down. The portal became ready after 3.61 s. The knight
+  crossed 2.54 s later, triggering one load of TitanCliff. The first
+  walking check covered 9.16 m with the knight camera, combat HUD, ground
+  contact and a snow trail. The next two views used checkpoints.
+- [x] GateCrypt at 1280 × 720 held the door clock at 1.243 s during
+  a 0.48 s pause. Both hands were visible looking straight ahead when
+  they met the gate and when pressure resumed. At 2.491 s the outer
+  edges of the gloves left the frame. The gate reached both stops
+  after 2.8 s of pressure and the knight walked through.
+- [ ] Check the front steps of the throne dais. The centred GateCrypt
+  walk stopped at local X 5768, Y 0, capsule Z 110.17 on the approach
+  to the second riser. Route35B had reached the throne on this path.
+  Starting at the lever skips this approach.
+- [x] CryptDescent started at the lever in Hearth. The treads, handrail,
+  timber supports, floor and dormant portal were visible without fire.
+  The flame lit the nearby stone and bones at the bottom of the stair.
+- [ ] Review the return climb, the rail at jump height and the acoustic
+  balance on headphones.
+  Check the portal snow and wind in motion and the new destination in a
+  cooked build. The editor reported high texture compilation memory
+  estimates during travel. It completed the crossing and exited normally.
+
+### Duel Arena · Court of Eight
+
+- [x] Give the arena its own map and title entry. Equip the rival with
+  the player's harness, helmet, grips, longsword and sword actions.
+- [x] Track a visible opponent, show armour and balance, resolve weapon
+  contact, interrupt swings and apply impulses to the struck limb.
+  Track wear on the helm, torso, arms and legs separately.
+- [x] Add flame along the blade and a short burn after contact. Author
+  Last Vigil and Iron Verdict in `ArtSource/Knight/Duel.blend` and
+  keep the sampled tracks in `Source/Fellwater/DuelActions.inl`.
+- [x] In both knight bouts in `Mirror01` at normal speed the rival fell,
+  hit the paving and got up with 17 simulated bodies and 16 joints.
+  Both executions released the body. The wight fell with 23 bodies
+  at 48.8 HP, hit the ground in 0.89 s and rose at 20.6 HP.
+- [x] Check the revised guard and camera in `Mirror02` at 1280 × 720.
+  The first swing met the guard at 0.454 s (frame 44). The riposte
+  dealt 12.9 HP to the torso (49–50). The collar meets the helmet
+  in stance. The overhead windup leaves the target visible (153, 362).
+  Both bouts ended in victory. The blade ignited, interrupted the
+  swing, scorched the arm and dealt six further ticks of 2 HP.
+- [x] Show health, plate durability, stamina and short input-specific
+  lessons. Check the heated blade and recovery at 1280 × 720 in
+  `Weight01`. Stamina fell to 41 and returned to 100. The knight rose
+  from the paving over frames 133–165. The wide stance at 69, high
+  elbows at 75, bright patch at 88 and low ankle at 150 needed work.
+- [x] Lower the rival's guard, limit reach at the shoulders, keep both
+  gauntlets with the forearms and roll each boot through ground contact.
+  Attach a cooling hot cut to the struck plate or helmet.
+- [x] Check the narrower guard and contact in `Weight02` at 1280 × 720.
+  Both gauntlets met their sockets in 263 samples per side. Approach
+  width peaked at 22 cm over frames 37–73. The two hot cuts are visible
+  at 97. The head hit at 111 interrupted the swing. The knight was back
+  on his feet at 165.
+- [ ] Check the later changes to the trailing boot and gauntlet roll in
+  the next play session. In `Weight02` the left boot dragged about 51 cm
+  at 147–155. The right wrist bent 102° at 241 on the slash follow-through.
+- [ ] Refine the wrist path after Riposte (0.311–0.347 s, 50–52) and
+  at the start of Rising (0.145–0.179 s, 167–168). Check the visible
+  overlap against the forearm clearance estimates of −60 and −55 mm.
+  The second pair is out of shot. Lower the near cuff at the Iron
+  Verdict cut (0.514 s, 459). The detached hand is visible at 461.
+  The previous flame covered the visor at 366–368 and 427–428.
+- [ ] Check critical health, exhaustion, and the 1080p and 1440p HUD.
+- [ ] Check entry from the title, defeat and rematch with a physical
+  controller and include the arena in the next cooked Windows test.
+
+### Hearth Vale, the ascent and the cube
+
+- [x] Give each of the twelve crofts a separate roof arrangement. Raise
+  four upper storeys, light the lane and frame the village with a low
+  wall, five openings and a watchtower. Keep the cottages closed.
+- [x] Lay 44 broken stretches of paving. Dress the yards and the ascent
+  with stores, three wrecks and six woodland finds. Vary the woodland
+  colours and add flowering banks in Hearth and Moonfall.
+- [x] Replace the Vespers altar fittings and wax, extinguish the tapers
+  and remove the two warm point lights in the saved level.
+- [x] Share the two-handed push between the cottage thresholds and
+  Blackspire. Place each glove on its own board and sound the bolt once
+  per attempt. Only the castle gates can advance the story.
+- [x] Pull the viewpoint towards the floating cube through ignition
+  and the fade, with the spinning face held in the centre of the frame.
+- [x] Run `-ThresholdReview` in Development at 1600 × 900. The camera
+  closed from 38 to 7.5 cm in 284 samples with no reversal. All 13
+  survey stops were grounded. Croft 04 caught the bolt once and
+  stayed closed. Release at −212 cm reset the bar and a second push
+  at +165 cm reached the cut. See `Saved/Logs/Threshold.log` and
+  `Saved/Screenshots/Threshold`.
+- [x] Save shader usage flags on eight shared materials and use full
+  shadow geometry on the six stretches of road. Confirm in a short
+  return to the watchtower that the wall has its stone finish, the
+  paving has no triangular shadows and the material warnings have
+  cleared. See `Saved/Logs/HearthRoad.log`.
+- [x] Keep the first 80 m of oak shading and taper the response of
+  distant foliage up to 205 m. In the 1600 × 900 Lane comparison,
+  average Rec. 709 luma below the keep fell from 78.6 to 66.3 out of
+  255 for the oak pass. The overlook, lane, two-storey cottages and
+  watchtower retained their original framing. The six-second descent
+  recorded 15 grounded samples with no visible band across the crowns.
+  See `Saved/Logs/HearthDistant.log` and `Saved/Screenshots/OakReview`.
+- [x] Applied the same distance range to the needles and impostors of
+  all 23,377 Hearth spruces. The fixed editor view shows fewer pale
+  crowns below the keep. See `EditorNeedlesBefore.png` and
+  `EditorNeedles.png` in the same folder.
+- [ ] On the next regular Hearth playthrough, check the spruce transition
+  in motion. The recorded descent predates the spruce material change.
+- [ ] Check for a short afterimage on release in continuous play. The
+  screenshots show a faint trail on Peel and EasePressure. The large
+  Brace offset in the log is a pre-solve turn of the capsule.
+- [ ] Walk the other porches in Free Exploration and check the high
+  road at 1440p on the target hardware.
 
 ### GreenForest, Hearth and sword review
 
@@ -165,8 +459,19 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   over 4,430 frames, with zero airborne frames. See
   `Saved/Profiling/PolishWood.csv`. The review uses checkpoints.
 
-- [x] Use the supplied island animation in the Play launcher, during map
-  travel and while the scene warms up. The atlas preserves all 90 frames.
+- [x] Prepare the 1440p loading artwork from editable castle and crescent
+  outlines and Alegreya SC lettering. Keep all 90 reflection frames at
+  40 ms each. The launcher, map loader and HUD use the same atlas.
+- [x] Check one windowed Development warm-up frame at 2560 × 1440.
+  DLSS Quality rendered the world at 1708 × 961. The HUD matched the
+  native artwork and water tile 73 (zero-based) with zero differing RGB
+  pixels. See `Saved/Screenshots/Loading/PreparingGraphics-1440p.png`.
+  The run stopped after warm-up. The menu review reported a missing player
+  after the viewport closed. The Shipping package remains unchanged.
+- [ ] At the next story playtest, inspect the transition from the launcher
+  to the game and the reflection during a map change at 1440p.
+- [x] Introduce the original island animation in the Play launcher, during
+  map travel and while the scene warms up. The first atlas kept all 90 frames.
   At 1600 × 900, both Development captures in `Saved/Screenshots/Loading`
   matched the source GIF pixel for pixel. All 20 sampled transition
   frames into Hearth Vale showed the caption and background. One brightness
@@ -176,7 +481,7 @@ on a 10 GB RTX 3080, i5-14600KF and 16 GB system RAM, subject to visual quality.
   Cook finished with 1,269 packages. UnrealPak listed all five game
   maps, both valley meshes, the sky and stone materials and four trim
   textures. The staged sedan matches the exported file. The package has
-  not been launched or published. The private archive remains unchanged.
+  not been launched or published. The playtest archive remains unchanged.
 - [ ] Check the local Shipping build on the story route from **Start Demo**
   and verify the transition to the highway at the target display resolution.
 
@@ -364,6 +669,47 @@ The display settings still apply.
 - [ ] Check a physical controller, mouse clicks, exclusive fullscreen,
   borderless desktop sizing and a monitor change. Check the new low carry and camera
   while circling an opponent on a slope.
+
+## NPC development
+
+- [x] Save Shepherd's Lane as `/Game/Lab/NPCRoom`. Keep the encounter
+  isolated from the story and accessible through Free Exploration.
+- [x] Fit Rowan's head, both ears, eyes and clothes in Blender. Export
+  28 bones and eight actions. Fit the boots to the lane's collision plane.
+- [x] Record nine English shepherd lines with Sound, add four replies
+  per page, and remember fear, reassurance and repeat visits until reset.
+- [x] Author 17 facial shapes and bake the mouth cues for all nine lines.
+  Follow voice playback, blend facial reactions and aim the eyes at the
+  player. Build FellwaterEditor without a runtime speech dependency.
+- [x] Import seven materials and check both ears, eyes, teeth, collar and
+  boot placement in Development. All 19 state samples matched, including
+  walking, running, panic, reassurance, death and reset.
+- [ ] Check the start of the frightened line and repeated greeting during
+  the next play session. The mixer reported an earlier clip's position
+  on startup. A clock correction and softer fill at the dark porch were
+  added after the play check. Verify lip contact on "black" and the
+  rounded vowel in "ewe" against the audio.
+- [ ] Check comfort with a physical gamepad and judge face, gaze and
+  motion at conversation distance in Shepherd's Lane.
+
+### Hearth Vale residents
+
+- [x] Fit three additional residents to the shepherd rig. Export two
+  mesh detail levels, the seated vigil and both chest-carrying actions.
+  Share the existing knight harness for the two tower posts.
+- [x] Import three rigs with two LODs each and run the six-person
+  Development check at 1600 × 900. At the crossroads, 214 frames per
+  sample averaged 12.14 ms hidden and 12.13 ms visible. The walker
+  reached the aisle from the lane in 11.96 s without leaving the ground.
+  The tower and gate used camera cuts. See `Saved/Logs/HearthFolkReview.log`
+  and the twelve captures under `Saved/Screenshots/HearthResidents`.
+- [ ] Verify the per-boot adjustment at the fence and closer gallery
+  view on the next visit. Both changes compiled after the check. The
+  original boot samples were up to 2.34 cm off the bank. Leaves obscured
+  the close view of the sentries. Check Ellis yielding to the player and
+  gripping the crate through a turn, and listen for Rowan's greeting.
+- [ ] Review character variety and motion before adding repair work,
+  exchanges of goods or more routes. Bram and Ellis have rigid faces.
 
 ## Project changes since the 0.8.0 playtest
 
@@ -667,8 +1013,8 @@ from the highway to Blackspire.
 - [x] **Hearth Vale and Blackspire.** Let the player explore the village
   at night and follow the winding road uphill to the castle. The player
   starts opening the enormous doors. At the first movement of the doors,
-  play a distinct sound and cut instantly to full black. End the demo
-  there, before the player can see inside.
+  play a distinct sound and cut instantly to full black. The 0.9.0
+  playtest ended there. In source the cut now leads to Blackspire Hall.
 
 ### Verification and remaining checks
 
@@ -761,8 +1107,8 @@ from the highway to Blackspire.
 
 ## Dialogue and subtitles · 0.9.0 source
 
-- [x] Add a default-on switch under **Settings → Audio** with immediate
-  persistence. Keep unsaved video and volume edits separate.
+- [x] Add a default-on switch under **Settings → Gameplay & audio**.
+  Stage subtitles with the other categories until Apply.
 - [x] Read localized Sound Wave cues or timed line segments. Track each
   speaker's audio position, handle interruptions and clear voices at
   world shutdown. Reserve space for story and combat prompts.
@@ -823,10 +1169,51 @@ the four settings, and hear the arrangement respond to exploration,
 a threat, combat and recovery. Verify smooth map transitions, clear
 speech and effects, and music volume after restarting.
 
-## Future location · Village of the Dead Titans
+## Cliff of the Fallen Titans
 
-Deferred concept, working title. A small, complete snowbound village stands
-among dozens of fallen giants in a frozen desert. Houses, doorways and the
+- [x] Author a separate mountain pass with a descending trail, a frozen
+  tarn, three fallen warriors, two wyrm remains and an 18-house village.
+  Keep the black and scarlet ruins across a collapsed viaduct.
+- [x] Set grey twilight, moving snow and a dusty rose haze over the ridges.
+  Keep the direct map launch for development.
+- [x] Replace the village buildings with stone and timber homes and an open
+  sun court. Group frosted spruces below exposed rock, and keep the low
+  blowing snow local to the pass.
+- [x] Check the nine lookouts in-game and sample the main trail every
+  half metre. All 1,751 samples had ground and the capsule sweeps were
+  clear. The missing span had no deck along the centre line.
+- [x] Capture paired views of the jaw, snowbank and parapet and measure
+  CPU thread and GPU times in one Development session. Keep the
+  geometry changes local to this map pending visual review.
+- [x] Compare the optional Snow light volume against Dusk at three
+  fixed cameras. The pass and bridge changed by under 0.03 ms per frame.
+  The village rose from 6.20 to 6.77 ms at 1600 × 900 on the RTX 3080.
+  These single-run measurements predate the knight and lighting revision.
+- [x] Replace the survey pawn with FellwaterGameMode. A Development walk
+  verified possession of the knight, his camera, body, sword, combat HUD
+  and floor contact at the pass, village and viaduct. The knight ran and
+  walked 9.17 m at the pass and raised the casting hand in the sun court.
+  The three short samples averaged 82.2, 84.3 and 83.6 FPS respectively
+  with DLSS at 1600 × 900 before the bridge shadow correction.
+- [x] Align the moonlight with the disc, ease back the diffusion, break
+  up lines of falling snow and dress the approach and settlement with
+  loaded carts, broken casks, firewood, worn footprints and loose shale.
+- [x] Restore the full Nanite fallback for the viaduct, carry the snow
+  track across the abutment, and add larger stains and frost on the bones.
+  Editor views confirmed the rectangular shadow disappeared. The trail
+  and missing span checks still passed with the revised collision mesh.
+- [ ] Review the bridge in motion with the player's graphics settings
+  and check the large bones against the dark slopes from the trail.
+- [ ] Walk the full trail after crossing the ring, check the limits of the
+  side paths and return to the title through the pause menu.
+  The checkpoint route verified arrival and the first few metres.
+- The treeline instances `MI_MossyLog` and `MI_DeadBranches` import the
+  current normal maps. Their soft package lists retain two old
+  `NormalLOD0` names. Check for unresolved references during the next cook.
+
+The earlier Village of the Dead Titans concept extended the settlement
+among dozens of fallen giants in a frozen desert. This larger population
+of giants remains a design reference. Houses, doorways and the
 paths between them are human in scale. Seen from a lane between two houses,
 a single frozen hand might rise above both roofs. The bodies lie half buried
 in drifting snow. Fractured limbs, frozen eyes and splintered armour preserve
@@ -847,11 +1234,17 @@ references for scale and atmosphere only. Do not reuse God of War assets.
 - [Santa Monica Studio environment art breakdown](https://magazine.artstation.com/2018/06/santa-monica-studio-god-war-art-blast-environment/)
 - [Ethan Ayer, Jotunheim Glittering Fields](https://ethanayervfx.artstation.com/projects/YKNgvX)
 
-## Private development
+## Source and Windows builds
 
-- Keep the UE project and editable assets on private `main` with Git LFS.
+- The public `main` branch holds the UE project and editable assets with
+  Git LFS. Check individual asset terms before redistribution.
+- [x] Add a [VS Code launch profile](README.md#play-from-vs-code-on-windows)
+  that builds the current Development Editor target before play and stops on
+  build errors. The current profile starts the game in a 2560 × 1440
+  window. **Ctrl+Shift+B** uses the same build task.
 - [ ] Package the Windows demo after the remaining features are complete.
-  Verify launch without Unreal Editor and access to all four maps.
+  Verify launch without Unreal Editor, the story through the portal,
+  all six Free Exploration entries and the separate Duel Arena.
 
 ## Upscaling and latency
 
@@ -1738,7 +2131,7 @@ references for scale and atmosphere only. Do not reuse God of War assets.
 - [ ] Check the cuff seam, elbow and chest edges close up and the temporal
   trails at the fastest point of a cut.
 
-## Next review
+## Earlier combat and valley review notes
 
 For combat, inspect glancing blows as the wight turns at arm's length.
 Check the final guard and recovery against a moving pauldron on a slope.
@@ -1760,7 +2153,7 @@ attempt should leave both characters free of automatic alignment.
 ## Windows playtest · 0.9.0
 
 - [x] Package Win64 Shipping from `7ccd71b` and publish the
-  [private playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.9.0-playtest.1)
+  [0.9.0 playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.9.0-playtest.1)
   with all archive volumes, runtime prerequisites, credits and SHA-256 checksums.
 - [x] Verify the packaged menu, Start Demo, first driving subtitle, steering
   hints and pause menu exit on an RTX 3080 at 1600 × 900. Check all five maps,
@@ -1773,7 +2166,7 @@ attempt should leave both characters free of automatic alignment.
 
 ## Windows playtest · 0.8.0
 
-The private GitHub playtest covers the existing meadow-to-chapel story,
+The 0.8.0 playtest covers the original meadow-to-chapel story,
 four exploration maps and graphics settings. The Win64 Shipping build
 reached the meadow with DLSS Quality, FSR 2x frame generation and Reflex On
 selected. The pause menu retained those choices. Ask testers to finish the

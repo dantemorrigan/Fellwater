@@ -6,6 +6,7 @@
 #include "FellLeafContact.h"
 #include "FellStory.h"
 #include "FellSword.h"
+#include "GreatHall.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 
@@ -26,6 +27,7 @@ void AFellwaterWalker::ResetFooting()
 
 bool AFellwaterWalker::HasFirmGround(const FVector& Center) const
 {
+	if (GreatHall && FGreatHall::AboveHatch(Center)) { return false; }
 	const auto* Capsule = GetCapsuleComponent();
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(SafeFooting), false, this);
 	if (GetWorld()->OverlapBlockingTestByChannel(Center, FQuat::Identity, ECC_Pawn, Capsule->GetCollisionShape(), Query))
@@ -107,7 +109,6 @@ bool AFellwaterWalker::ReturnToFooting(int32 Index)
 	Footing.LastProbe = Spot;
 	bPushingGate = false;
 	Footing.Pause = .45f;
-	bStickRun = false;
 	Head = {};
 	Head.LastPosition = Spot;
 	Sword->ResetView();

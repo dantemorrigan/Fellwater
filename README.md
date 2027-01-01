@@ -1,7 +1,8 @@
 # Fellwater
 
-Fellwater 0.9.0 brings the revised four-location story and two-handed
-sword combat together in the UE 5.9 Windows playtest.
+Fellwater is a first-person UE 5.9 demo for Windows. The current source
+continues past the gates of Blackspire to the Cliff of the Fallen Titans.
+The [0.9.0 playtest](#windows-playtest) ends at the gates.
 Start at the wheel of a cream and orange
 sedan, follow the trail into Green Forest and meet the Hollow. Beyond
 the forest, explore on foot in blackened plate with a two-handed
@@ -14,14 +15,37 @@ screen-space reflections. Its bed and banks are part of the terrain collision.
 
 ## Source changes since the 0.9.0 playtest
 
-The downloadable 0.9.0 build predates these changes. On the development
-machine, open `Saved/PlaytestFixes/Windows/Fellwater.exe` for the local
-Win64 Shipping revision. Keep the entire Windows folder together. The
-project version stays at 0.9.0. The Windows package lives outside Git.
-UnrealPak verified the package contents. Gameplay checks ran in Development.
-Use the [Windows source build](#windows-source-build) for the latest hand
-and sword work, story animation, trail surfaces and lighting. These changes
-postdate the local package.
+Use [F5 in VS Code](#play-from-vs-code-on-windows) or the
+[Windows source build](#windows-source-build) to play the current version.
+The project version remains 0.9.0. Both the downloadable playtest and the
+older local Shipping revision in `Saved/PlaytestFixes/Windows` predate this
+integration. Git tracks the project source. Windows builds are distributed separately.
+
+**Start Demo** follows the story. **Free Exploration** includes
+[Blackspire Hall](#blackspire-hall) and [Shepherd's Lane](#shepherds-lane-npc-test-scene).
+Choose **Duel Arena** from the title to fight the Ashen Knight.
+The [graphics audit](GRAPHICS_AUDIT.md) covers the settings and picture
+checks. Intermittent full-screen flicker remains unresolved.
+
+- In the source build, follow the right lane on the crown of the highway.
+  Double yellow lines mark the winding no-passing stretch, with white lines
+  at the edges, following [FHWA MUTCD Part 3](https://mutcd.fhwa.dot.gov/pdfs/11th_Editionr1/part3r1.pdf#page=4).
+  The asphalt stands 7 cm above the verge and tapers into the shoulder.
+  The driver's right boot follows the accelerator and brake. Tyre marks
+  follow the driven line. On foot, wet ground shows a deeper tread through
+  shading. The print does not deform the collision surface.
+- The traveller leaves a split chevron tread with a grooved heel. The
+  knight leaves a leather sole with a welt and separate heel. The traveller
+  takes lower, narrower sidesteps and shifts weight smoothly on reversals.
+  Light cuts take about 10% longer.
+- Press **Left Shift** or click **LS** to start or stop sprinting. Select
+  **Settings → Gameplay & Audio → Sprint mode → Hold** and **Apply** to
+  sprint only while holding the control. Profiles without a sprint setting
+  start in **Toggle**. The choice is independent of the picture preset.
+- Follow Ellis to the stack beside the fourth croft. After setting down
+  the chest he returns to the shepherds empty-handed. Villager movement
+  interpolates every frame. Aiming at a resident hides the reticle and
+  blocks sword attacks and spell casts.
 
 - In Blackwater, light through the western cloud break catches the wet
   trail. When the birds scatter, the storm cuts the direct light faster
@@ -29,6 +53,13 @@ postdate the local package.
 - Follow the worn footpath beside the wall, the shale track at Moonfall
   and the twin wheel ruts in Hearth. Damp soil, exposed rock and the
   contact of small stones and leaves follow the local grade.
+- Follow the lanterns through the walled village. Try a barred cottage
+  door, look for lost cargo along the ascent and press either leaf at
+  Blackspire. The knight now moves into the face of the cube
+  during the crossings from the valley and Moonfall.
+- Beyond the gates, explore [Blackspire Hall](#blackspire-hall). A
+  mechanism beside the throne opens a way to the portal beneath the hall.
+  Enter it to reach the [Cliff of the Fallen Titans](#cliff-of-the-fallen-titans).
 - The traveler plants each foot separately on uneven ground. The Hollow
   times his steps to distance. The cube settles into the palm as the hand
   takes its weight, and the gate push carries through into the release.
@@ -58,9 +89,12 @@ postdate the local package.
   and brake more quickly when you release the stick.
 - Keep pressing forward at Blackspire to push while looking to either side.
   Use **Pause → Unstuck** if you need to return to previously visited ground.
-- Compare **Settings → Ray-traced shadows** in the same view. With ray
-  tracing off the game uses fewer, shorter shadow cascades. Distant trees
-  stay visible beyond the direct shadow range.
+- Compare **Settings → Lighting & shadows → Ray-traced shadows** in the same view. When off,
+  cascade reach and resolution follow shadow quality. The RT geometry
+  pool is 640 MiB. Its 20% warning threshold is 128 MiB. Warnings remain
+  enabled. The hand-held flashlight uses shadow maps for nearby Nanite
+  surfaces even with ray-traced sunlight. The moving beam lights solid
+  surfaces without leaving its previous positions in the fog history.
 - In the valley, follow the new pools and gravel bars beyond the ford.
   A shorter spur meets the field wall. Loose stone marks the breaks.
   The distant ground uses a mix of grass, heather and exposed stone.
@@ -73,10 +107,9 @@ postdate the local package.
 
 ## Windows playtest
 
-The [private 0.9.0 Windows playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.9.0-playtest.1)
+The [0.9.0 Windows playtest](https://github.com/dantemorrigan/Fellwater/releases/tag/v0.9.0-playtest.1)
 includes the highway, Blackwater Wood, Fellwater Valley, Moonfall and
-the climb through Hearth Vale to Blackspire. A GitHub account with
-repository access is required to download the build.
+the climb through Hearth Vale to Blackspire.
 
 Save both numbered **Fellwater-0.9.0-Win64.7z** parts in one folder
 (3.38 GB total). Compare the files with **SHA256SUMS.txt** if needed.
@@ -96,7 +129,8 @@ steps to reproduce any issue. Keep this build within the test group.
 
 ## Get the project
 
-The private `main` branch contains the UE 5.9 project and editable art.
+The public `main` branch contains the UE 5.9 project and editable art.
+See [asset sources](#asset-sources) for credits and redistribution limits.
 The tag `v0.9.0-playtest.1` identifies the exact source for the Windows
 build. With repository access and Git LFS installed, run the following
 in PowerShell.
@@ -123,6 +157,23 @@ The launcher uses UE 5.9 and prebuilt
 Development Editor modules. To edit the map, open `Fellwater.uproject`
 in Unreal Editor 5.9 and press Play.
 
+### Play from VS Code on Windows
+
+Open the folder containing `Fellwater.uproject` in VS Code with the Microsoft
+C/C++ extension and the [Windows build tools](#windows-source-build) installed.
+Build tasks and launch profiles require a trusted workspace. Close any running
+copy of Fellwater or Unreal Editor first.
+
+- **F5** runs **Fellwater: Play**. UnrealBuildTool checks the current checkout,
+  incrementally builds `FellwaterEditor Win64 Development` and starts the game
+  in a 2560 × 1440 window through the loading screen. A failed build stops launch.
+- **Ctrl+Shift+B** runs the same build without starting the game.
+
+Saved local C++ changes and saved Unreal assets work without a commit or a
+new package. Import changes from external art tools into Unreal first.
+Exit from the game menu once the loading screen closes. If UE 5.9 is installed
+elsewhere, update the paths in `Tools/BuildFellwater.cmd` and `.vscode/launch.json`.
+
 ### Window mode, resolution and vertical sync
 
 In this source build, open **Settings → Display** in the standalone game.
@@ -145,7 +196,7 @@ settings to be selected together.
 
 ### Upscaling, frame generation and Reflex
 
-Open **Settings → Display** from the title or pause menu in the Windows
+Open **Settings → Graphics → Upscaling & AA** from the title or pause menu in the Windows
 DX12 game. Choose the options below and press **Apply**. On a new profile
 all three features start off. Unavailable modes are skipped. Use the
 [local plugins](#optional-rendering-plugins) to enable them after cloning.
@@ -154,6 +205,7 @@ all three features start off. Unavailable modes are skipped. Use the
 | --- | --- |
 | Upscaling | Off, NVIDIA DLSS or AMD FSR. One upscaler controls both render scale and anti-aliasing. Switching it off restores the manual choices under Graphics. |
 | Upscaling quality | DLAA or Native AA at full resolution, Quality, Balanced, Performance and Ultra Performance where supported. |
+| DLSS sharpness / FSR sharpness | Each has a separate 0–100% control. DLSS uses sharpening during tone mapping. FSR uses its own RCAS pass with tone mapper sharpening disabled. Both operate before the HUD. |
 | Frame generation | Off, AMD FSR 2x or supported DLSS multipliers from 2x to 6x. This choice is independent of upscaling. Generation pauses in menus and during map warm-up. VSync compatibility depends on the selected mode. |
 | NVIDIA Reflex | Off, On or On + Boost. DLSS frame generation keeps Reflex at least On. |
 
@@ -175,7 +227,7 @@ Preparation continues if the progress window is closed early. Check
 `Saved/Logs/PrepareGameCache.log` if preparation fails.
 
 This optional pass fills Unreal's local Derived Data Cache for the WindowsEditor
-target used by `-game`. It covers project packages including the four maps and
+target used by `-game`. It covers project packages including the maps and
 assets referenced by path from C++. The gold bar counts packages, then shows
 the current batch of shader or asset jobs. A new batch starts its own count.
 A moving star marks stages where the engine has no reliable total.
@@ -192,11 +244,18 @@ up the scene. The reflection loops every 3.6 seconds. Loading ends as
 soon as the scene is ready, even midway through the animation. The
 separate cache preparation tool still reports queue progress.
 
-The original 1600 × 900 animation is in `ArtSource/Interface/Loading.gif`.
-Run `python Tools/loading_art.py` with Pillow to rebuild
-`Content/Interface/Canvas/Loading.png`. The script checks all 90 frames
-against the source. The atlas ships with the game. Players need no
-extra software.
+In the source build, the loading screen uses a 2560 × 1440 layout.
+The launcher, Unreal's map loader and the in-game overlay share
+`Content/Interface/Canvas/Loading.png`. At 1440p the game draws the
+640 × 400 artwork and the 360 × 64 water strip at native resolution,
+independently of the scene's DLSS or FSR render scale. The existing
+Windows playtest still uses the earlier artwork.
+
+For art changes, edit `ArtSource/Interface/Loading.svg`. The lettering uses
+the bundled Alegreya SC Medium font. Run `python Tools/loading_art.py` with
+Pillow, NumPy and `resvg-py` to export the atlas. The exporter traces the
+four highlights in each of the 90 frames of the original `Loading.gif`
+and renders their contours at the target size. Players need no extra software.
 
 On entering a location the game draws the other route cameras and looks
 to either side and behind
@@ -205,7 +264,7 @@ Frame generation resumes after two gameplay frames. Switching viewpoints
 or returning to safe ground clears the previous camera history.
 Texture requests run more often
 with extra temporary upload space during loading. The normal streaming
-schedule resumes before play. All four free exploration maps also prepare
+schedule resumes before play. Free exploration maps also prepare
 the wight mesh and impact effects before the first summon.
 
 The local cache holds compiled shader data and processed assets. Graphics
@@ -231,6 +290,12 @@ opaque loading frame when travelling to another map.
 | Moonfall Chapel | The forest trailhead | Yes |
 | Hearth Vale | The village overlook | Yes |
 | Blackwater Wood | Under the first fallen fir | Yes |
+| Blackspire Hall | Inside the castle gates | Yes |
+| Shepherd's Lane | Rowan's conversation and movement test | No |
+
+The hall entry starts inside the keep on the Hearth map. The standalone
+`GreatHall` map is also available for development. Reach the Cliff of the
+Fallen Titans through the portal below the hall.
 
 Use **Back**, Esc, right click or controller B to return to the title from
 the location list. **Settings** is available at the title and during play.
@@ -250,6 +315,45 @@ Alegreya small caps, with italic descriptions and bolder key legends.
 Story and combat prompts use the same lettering and distinguish keyboard
 keys from controller buttons. The round sight has a small star at its centre.
 
+### Shepherd's Lane (NPC test scene)
+
+In the current source build, choose **Free Exploration → Shepherd's Lane**
+or open `/Game/Lab/NPCRoom` and press Play. Rowan is a shepherd looking
+for a lost ewe in the middle of the night. Ask who is still awake to hear
+about the village oven, or follow the sound of a little brass bell.
+The lane is separate from the story and the 0.9.0 playtest archive.
+
+| Action | Keyboard / mouse | Xbox |
+| --- | --- | --- |
+| Move and look | WASD and mouse | Left and right sticks |
+| Face Rowan within 3.45 m and talk | E | A |
+| Choose a reply | 1–4 or up/down then Enter or E | Y / X / B / A |
+| Idle, walk, run, panic | 1 / 2 / 3 / 4 outside dialogue | D-pad up / left / right / down |
+| Play death | 5 | Y |
+| Reset both actors | R | View |
+| Leave dialogue or return to title | Esc | Menu |
+
+Each of the nine voiced exchanges offers four replies. Warn Rowan about
+a wolf to make him recoil and run. Approach him again to hear what
+happened last winter. Reassure him about the miller's dog and speak to
+him again. He remembers the encounter until reset or level exit. The
+fall disables conversation until reset. The scene has no quest or save
+changes. The conversation panel stays visible independently of subtitles.
+
+Rowan follows the player with his eyes. His eyelids, brows and cheeks
+react to the conversation, and his lips and jaw follow each recording's
+timed speech cues. The scene uses the existing dialogue player and
+requires no external facial animation service.
+
+The [Blender source and export notes](ArtSource/Rowan/README.md) cover
+the character, speech and materials. For a Development check, open the
+map with `-game -NPCRoomReview -ExitAfterReview -windowed -ResX=2560 -ResY=1440 -ForceRes`.
+The review exercises actual input and saves `NPC*.png` under `Saved/Screenshots`.
+The final shots target both profiles and the resting, rounded, closed and
+open mouth poses. The extra camera angles only appear during review.
+The latest changes to speech timing and light at the porch still need
+an in-game check.
+
 ### Walking through vegetation
 
 In **Fellwater Valley**, press **4** for the glade. Cross the stream and
@@ -257,7 +361,8 @@ walk through the hawthorn beneath the low oak beside the larger tree.
 In **Blackwater Wood**, follow the right side of the path through the ferns
 and under the hanging ivy on the first windfall.
 
-On all four maps grass bends under each boot separately. The leg solver
+In the valley, Moonfall, Hearth and Blackwater, grass bends under each
+boot separately. The leg solver
 supplies the contact position and releases the grass as the foot rises.
 Taller shrubs and overhead foliage follow the last 0.67 seconds of body
 movement. Wind still moves the plants independently.
@@ -284,7 +389,7 @@ fallen fir. Look down to see the knight's armour. Press **R** or controller
 Use **1–4** or D-pad up, right, down and left to visit the entrance, hollow,
 windfall and ridge. Pause and movement controls work as usual.
 
-Blackwater Wood follows **Settings → Frame limit** like every other map.
+Blackwater Wood follows **Settings → Display → Frame limit** like every other map.
 Choose **Unlimited** and press **Apply** to remove the in-game FPS cap.
 VSync is independent and can still limit FPS to the display refresh rate.
 The map keeps the same render scale, ray-traced shadows and foliage settings.
@@ -335,16 +440,36 @@ each destination. The review uses the same frame limit as normal play.
 
 ### Hearth Vale
 
-Choose **Free Exploration** → **Hearth Vale** to start above the empty village.
-Follow the winding road or cross the pasture on foot. The climb ends at
-the closed gate of Blackspire. Houses and castle are exteriors. The twelve
+Choose **Free Exploration** → **Hearth Vale** to start above the village.
+Follow the winding road or cross the pasture on foot. Open the gate
+at the top of the climb or choose Blackspire Hall to start inside. The twelve
 cottage doorways measure about 201–226 cm from top step to lintel, above
-the knight's 180 cm capsule. The doors stay closed. The encounter menu
+the knight's 180 cm capsule. Walk against a cottage door to try it. The
+knight braces with one hand and hears the iron bolt catch.
+Let go to lower the hand. The bolt holds in both modes. The encounter menu
 lets you summon a wight on clear ground.
+
+Four houses have a projecting upper storey. Look for paired dormers,
+carved stag heads, twin flues and small lantern towers. Fifteen street
+lamps lead through the low curtain wall toward the east watchtower.
+Worn patches of stone paving break up the ruts. Past the last arch of
+trees, three carts have lost wheels or cargo. The woods beside the road
+hold six groups of bones. Silver ferns, lilac and honey-coloured flowers
+grow in pockets along the night trails in Hearth and Moonfall.
+
+In the current source build, six people appear when play begins.
+From viewpoint **2**, look for Rowan and Bram at the paddock rail.
+Approach to hear Rowan ask about his missing ewe. Bram replies with a gesture.
+Ellis carries a wooden chest along the verge and stops for passing
+travelers. Brother Abel sits in a front pew at Vespers. Two sentries
+watch the road from the east tower. These are ambient encounters.
+Choose **Shepherd's Lane** for Rowan's interactive conversation.
+See the [resident sources and import steps](ArtSource/Hearth/Residents/README.md).
 
 The saved level uses 3.78 lux of base moonlight and sky intensity 3.52.
 At Vespers the two shafts enter through the right-hand lancets parallel
-to the moon. The windows and candles provide the warm local light.
+to the moon. The altar and votive stand hold cold wax and blackened
+wicks. The brass ring on the carved oak cross catches light from the east window.
 Both pasture meshes have local night materials.
 Their root planes follow the terrain across each clump. Grass that streams
 in near the player uses the same materials and checks the centre and four
@@ -361,7 +486,23 @@ through the damaged roof on the right to see where the ivy came in.
 Use **1–4** (D-pad up, right, down, left) to jump to the village overlook,
 crossroads, ascent and gate. Open `Content/Hearth/Hearth.umap` to edit the
 level. The editable building sources are `ArtSource/Hearth/Cottage.blend`
-(including the fence) and `Blackspire.blend`. The 12 crofts share one house model.
+(including the fence), `TallCroft.blend`, `Roofworks.blend` and `Blackspire.blend`.
+The 12 plots use different combinations of storeys, roof work and yard props.
+Edit the wall, tower and street lamps in `Watch/HearthWatch.blend`.
+The carter's load, bones and worn paving are in `Roadside/Roadside.blend`
+and `Setts/Setts.blend`. See the [anatomy credits](ArtSource/Hearth/Roadside/SOURCES.md)
+and [Poly Haven prop credits](ArtSource/Hearth/Supplies/SOURCES.md).
+The level already includes these changes. To reinstall the groups in an
+older Hearth map with Vespers, run [hearth_village.py](Tools/hearth_village.py)
+in the editor with Hearth open. It reimports the furniture, replaces
+its tagged groups, clears small plants under finds and saves the level.
+The installer also runs [hearth_finishes.py](Tools/hearth_finishes.py).
+Run that file alone to enable Nanite on the window and metal finishes
+and instancing on five masonry finishes without changing the level.
+The six road meshes keep their full triangle count in ray-traced shadows.
+After reimporting the paving, run [hearth_setts.py](Tools/hearth_setts.py)
+to restore those mesh settings without moving the stones.
+Keep a copy of any hand edits to those groups before rerunning it.
 The survey in `Tools/hearth_survey.py` feeds the initial Unreal import in
 `Tools/hearth.py`. Run `Tools/hearth_weather.py` in the editor after that
 initial import to replace the original grass strip and add the mist banks.
@@ -459,7 +600,7 @@ the level. The installer stops if it finds an existing chapel.
 
 For a scale and collision check, launch the Development Editor executable
 with the project path followed by
-`/Game/Hearth/Hearth -game -windowed -ResX=1600 -ResY=900 -ForceRes -VespersReview`.
+`/Game/Hearth/Hearth -game -windowed -ResX=2560 -ResY=1440 -ForceRes -VespersReview`.
 This starts on the road, walks the knight to the altar and exits. The log
 records capsule dimensions, arch clearance and airborne frames. The six
 `Vespers*.png` views in `Saved/Screenshots` include the approach, doorway,
@@ -500,10 +641,25 @@ The cottage mesh keeps the full window frames at close range. Below a
 screen size of 0.24 the second mesh LOD omits the thin internal bars.
 `M_Wick` lowers the brightness of distant glass, particularly at grazing
 angles. The spruce at the last bend stands clear of the lit gable.
-`M_OakCanopy` softens highlights and uses 43% of the shaded leaf colour
-for light transmission. The colour multiplier falls from 0.80 at 35 m
-to 0.64 at 95 m. The old road and church fills remain disabled in the
-Outliner. The moon lights the mist. The windows and candles add local
+`M_OakCanopy` keeps the original leaf shading within 80 m. From 80 to
+205 m, a second distance ramp softens the moonlit oak crowns where the
+outer woods lack self-shadow. The far colour multiplier is 0.26, light
+transmission falls from 43% to 12%, specular from 0.23 to 0.055 and
+roughness rises from 0.76 to 0.93. The leaf mask, normal map, wind and
+tree placement are unchanged. Run [hearth_canopy.py](Tools/hearth_canopy.py)
+in Unreal to upgrade an older Hearth material without saving the level.
+
+Both spruce varieties use Hearth-specific materials for the needles and
+their final impostor LOD. They share the oak transition from 80 to 205 m.
+The distant spruce materials retain 43% of the original base colour, 16%
+of the transmitted colour and 35% of the specular response. The daylight
+forest still uses the original materials. To restore missing spruce
+overrides after rebuilding the stands, run
+[hearth_needles.py](Tools/hearth_needles.py) with Hearth open in Unreal.
+It saves the level when it assigns materials.
+
+The old road and church fills remain disabled in the
+Outliner. The moon lights the mist. The windows and street lamps add local
 light without creating bright discs in the fog. To update the mist above
 the bellcote, run `vespers_surfaces.canopy_mist(refresh=True)` in Unreal
 Python with `Tools` on the import path.
@@ -528,6 +684,148 @@ Terrain, rocks and foliage use the project's existing enhanced surfaces.
 The local lunar map uses Real-ESRGAN x4plus on Moonfall's 2K LROC source.
 The forest panorama retains its original 8192 × 4096 pixels.
 
+### Blackspire Hall
+
+Approach the seam between the castle doors and hold **W** or push the
+left stick forward. Both hands press against the oak. With full pressure
+the latch releases after 0.55 seconds and the push ends at 2.8 seconds.
+The leaves stop at 31.5 degrees each, leaving room for the knight to pass.
+Release forward during the push to stop the doors. Press forward again to
+continue. The hall and hillside share the same Hearth Vale map.
+**Free Exploration → Blackspire Hall** starts in the same hall. The hall is 72 m long and 32 m wide. Follow
+the torn carpet beneath the chandeliers or take either aisle. Both stairways
+to the upper gallery have collapsed.
+
+The old king sits beneath the east window. Look at the lever to the left
+of the throne. Press **E / Y** when **Pull Lever** appears. The handle
+turns on its own while you remain free to move and look around. The rail
+rises and the stone seal splits in two. Return to the centre of the hall.
+Enter the spiral from the throne side, to your left as you face the doors.
+Sixty steps lead down
+8.4 m. Listen for the shorter echo near the timber supports. Follow the
+spent torches and bones to the ring. Stand within three metres and look
+at it until **Awaken Portal** appears. Press **E / Y** once to light the
+ring. Its 24 runes ignite in sequence. Wind and snow come through the
+opening as it stabilises over 3.6 seconds. Walk through the opening to
+reach the Cliff of the Fallen Titans. Standing still leaves you in the
+crypt. If already pressed against the stone, step back and approach again.
+
+The braziers are cold. Moonlight enters through the broken roof and real
+apertures behind the throne. Upper windows outside the accessible rooms
+remain decorative. Your eyes adjust as you descend the spiral. Hold
+**Q / LB** to bring out details in the stonework and side passages.
+
+Open [GreatHall.blend](ArtSource/Blackspire/GreatHall.blend) in Blender 5.3.
+The collections hold linked placements of each master. Run
+[hall_blender.py](Tools/hall_blender.py) on the saved file to export the
+masters, then reimport the changed FBXs in Unreal. Edit actor placements,
+lights and growth in `Content/Hearth/Hearth.umap` for gameplay.
+`Content/Blackspire/GreatHall.umap` remains the standalone authoring scene. The
+[initial import](Tools/blackspire_hall.py) requires an unused level path
+and the legacy FBX importer. The king and ossuary reuse the project's
+[CC0 anatomical meshes](ArtSource/Hearth/Roadside/SOURCES.md).
+
+For a Development walkthrough, launch the editor target with
+`/Game/Hearth/Hearth?Story -game -windowed -ResX=2560 -ResY=1440 -ForceRes -GreatHallReview`.
+The route starts at the gate checkpoint. Inspect the frames under
+`Saved/Screenshots/GreatHall` and the log entries for `GreatHallReview`
+and `Blackspire audio`. Add `-GateAndCrypt -GripRun=GateCrypt` for a shorter
+check of the gate, including a pause during the push, and the descent
+with and without fire. It saves six views under `Saved/Screenshots/GateCrypt`
+and exits in the passage. To inspect only the descent, start on
+`/Game/Hearth/Hearth?Story?InsideKeep` with `-game -GreatHallReview
+-GateAndCrypt -GripRun=CryptDescent`. This starts the check at the lever.
+For the full route add `-TitanWalk` to inspect the knight and HUD after
+walking through the portal. To check only the lever, start at
+`/Game/Blackspire/GreatHall?Story` with `-game -GreatHallReview -LeverOnly`.
+This check waits for the prompt and records the handle at rest, in motion
+and at its stop before exiting when the passage opens.
+
+For the combined Development check, run the editor target with the project
+file followed by these arguments on one line.
+
+```text
+/Game/Blackwater/GreenForest?Story -game -windowed -ResX=2560 -ResY=1440 -ForceRes -RouteReview -GreatHallReview -SwordReview -WindupReview -MixedReview -ChainReview -TitanWalk -GripRun=Route35
+```
+
+This uses checkpoints for the drive, woodland, Moonfall, combat and
+village. The knight walks from the castle gate down to the portal.
+Compare the named frames in `Saved/Screenshots/Route35` with
+`Saved/Logs/Route35.csv`. The shorter `-RouteFixes` variant skips the
+pedal and Moonfall checks. Give a follow-up a distinct `-GripRun` name.
+
+### Cliff of the Fallen Titans
+
+Open [TitanCliff](Content/Titans/TitanCliff.umap) in UE 5.9 and press Play.
+The pass uses FellwaterGameMode and the same knight, camera, controls,
+combat HUD and display settings as the other exploration maps. You
+arrive with the sword drawn. The pass is an exploration area beyond
+the Blackspire portal. It has no direct title entry or onward story trigger.
+To launch it directly after building FellwaterEditor,
+run this from the project root in PowerShell.
+
+```powershell
+& 'E:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' "$PWD\Fellwater.uproject" /Game/Titans/TitanCliff -game -windowed -ResX=2560 -ResY=1440 -ForceRes
+```
+
+Walk with **WASD**, look with the mouse, press **Left Shift** to toggle running and press
+**Space** to jump. **R** sheathes or draws the sword. Tap **Q** to
+raise the casting hand or hold it to charge a fireball. The regular
+gamepad bindings apply. The packed trail descends to
+18 stone and log homes around a terraced shrine. A bronze sun wheel
+hangs between the broken pylons. The red moon lights the shattered
+armour at the edge of the track and the tips of spears above the
+spruce trees. A side trip across the frozen tarn
+leads to the jaws of a wyrm. Follow the uphill cut for the remains of
+the viaduct. The black and scarlet fortress is out of reach. Falling
+into the gorge returns you to the trail.
+
+| Development keys | Lookouts |
+| --- | --- |
+| 1, 2, 3 | Pass, broken helm, seated titan |
+| 4, 5, 6 | Fallen sentinel, sun court, tarn |
+| 7, 8, 9 | Sword ridge, fortress approach, broken bridge |
+
+Edit [Titans.blend](ArtSource/Titans/Titans.blend) in Blender 5.3.
+Run [titan_blender.py](Tools/titan_blender.py) in the saved file to
+export local FBX masters. The anatomical pieces reuse the project's
+[Blender Studio CC0 source](ArtSource/Hearth/Roadside/SOURCES.md).
+The homes, shrine and beacons have their own editable masters in this
+file. The village reuses small props, lamps, carts and fencing from
+Hearth Vale. The pass uses Frostscape snow, PN spruces, Megascans
+rocks, the local lunar texture and the FellWind loop. Footsteps on
+packed snow mix existing earth and gravel recordings. Winter foliage,
+mountain finishes, sky, blizzard and scarlet masonry are local to
+`Content/Titans`. In the Twilight folder, Dusk sets the base exposure,
+grain and a motion-only shutter. The camera applies the shared lens
+filter once, including on this map. Edit **Diffusion** and **Scatter**
+in `M_SnowLight` to tune the narrow filter and wider light spill.
+
+Keep Nanite enabled on `SeveredSpan` with **Fallback Target** set to
+**Percent Triangles** and **Fallback Percent Triangles** at 100%.
+The thin snow cover shares a mesh with the 410 m piers. Simplifying
+the fallback can cast false shadows across the entire width of the road.
+The [snow material](Tools/titan_rime.py) blends the trail across the
+western abutment in world space.
+
+Reimport edits in the saved map. The [initial installer](Tools/titan_cliff.py)
+expects the legacy FBX importer, the survey from the Blender export and
+an unused map path. In Development, add `-TitanWalk` to walk and run
+on the pass, raise the casting hand in the village and approach the
+bridge. It records three knight views under `Saved/Screenshots/Titans`.
+Use `-TitanSurvey` for the nine lookouts.
+Add `-TitanStudy` to the direct launch command for a fixed-camera
+comparison of the wyrm skull, a snowdrift and the parapet. This uses
+the three `Before_` meshes in `Content/Titans`. It writes two PNGs per
+view and `Geometry.csv` in the same screenshot folder. Each row averages
+180 frames after warm-up. The game, render and RHI threads overlap.
+The bridge comparison includes a reshaped snow apron and parapet.
+Use `-TitanGrade` in place of `-TitanStudy` to switch **Snow light** off
+and on at the pass, village and bridge. This produces six `Grade*.png`
+frames, `Grade.csv` and a log of the resolved view settings. The two
+comparisons are separate. Each can follow `-TitanSurvey` in one
+Development session, which exits after capture.
+
 ### Ground detail and night skies
 
 The three routes use different lighting and surface finishes. In Fellwater,
@@ -535,7 +833,7 @@ low sunlight passes through the trees above the stream. Mist follows the
 water and the gap between the slopes. At Moonfall, silver light picks out
 wet roots, mossy rocks and the chapel steps. In Hearth, warm light spills
 from the windows onto the verges. Ivy hangs from five cottage roofs.
-All four locations use the same frame limit, editable from the pause menu.
+The locations share a frame limit, editable from the pause menu.
 
 Walk along the stream bank or look down at the edges of either night path.
 Loose shale gives way to damp soil and patches of low greenery. Small stones,
@@ -612,14 +910,16 @@ wrist palm up as he stands. The glove and cube sway together until release.
 Blue light runs up the bevels as the cube lifts. A few stars rise from the
 glove and fade as the cube settles into a hover. The open hand continues to
 move with the knight's breathing. Rotate the bright star toward the camera
-and keep it facing you for one second to activate it.
-After crossing to Moonfall, take the sword beside the door. Ignite the lone
-torch behind the building with a charged fireball. The knight turns his
+and keep it facing you for one second to activate it. The cube holds its
+size and position while the view moves towards the star. The face fills
+the view before the fade. The returning cube uses the same movement.
+After crossing to Moonfall, take the sword beside the door. Approach the
+unlit torch behind the building. Its first spell prompt unlocks fire
+for the rest of the journey. Ignite the torch with a charged fireball. The knight turns his
 left wrist over the wick and lets the flame catch. As he draws his hand
 back, the palm turns up and the thumb relaxes toward the index finger.
 Return to the door. Walk against either side to push it. With his sword
-sheathed and both hands free, the knight raises both hands, touches the
-wood with his fingertips and presses his palms flat. The lift follows
+sheathed, the knight braces a single palm against the wood. The lift follows
 the plank orientation, including when he looks past the jamb. The door swings to the right as you
 enter. Push from the other side to reverse it. You can stop, back away
 or change direction. Pushing near the free edge gives more leverage.
@@ -631,13 +931,14 @@ Both the sword and the lit torch are required. Enter the back room to trigger
 the scripted encounter. When control returns, walk back out through
 the door. Turn the returning cube until its star faces you. Explore
 Hearth Vale at night and follow the road uphill. Walk into the gates of
-Blackspire between the rings and keep pressing forward with both hands
+Blackspire anywhere along either wooden leaf and keep pressing forward with both hands
 planted. Once braced, turning the head moves the eyes around the neck
 while both hands follow the gates. Releasing forward
-before the bar lifts lets the doors settle back. The screen cuts to black as
-the doors begin to move.
-Confirm at the end card to return to the title. Leaving early restarts
-the story on the highway next time.
+before the bar lifts lets the doors settle back. Walk between the open
+leaves into [Blackspire Hall](#blackspire-hall), pull the lever and
+descend to the portal. Crossing takes you to the Cliff of the Fallen Titans.
+Return to the title via the pause menu. Restarting Story takes you back
+to the highway.
 
 | Story action | Keyboard / mouse | Xbox Series |
 | --- | --- | --- |
@@ -648,7 +949,9 @@ the story on the highway next time.
 | Pick up or light the torch | E | Y |
 | Rotate the cube | Move mouse | Right stick |
 | Charge the flame | Hold Q | Hold LB |
-| Push the unlocked door or castle gates | Walk against it with WASD | Walk against it with the left stick |
+| Try a cottage door, push the chapel door or open the story gates | Walk against the wood with WASD | Walk against the wood with the left stick |
+| Pull the lever or awaken the portal | E | Y |
+| Cross the active portal | Walk forward | Left stick forward |
 | Pause / resume | Esc or Tab | Menu or View |
 | Return from END OF DEMO | Enter or click | A |
 
@@ -709,6 +1012,85 @@ along the hillside and under the trees.
 The night soundscape uses wind and nearby foliage, with footsteps changing
 between grass, shale and the chapel floor.
 
+### Duel Arena (development)
+
+Choose **Duel Arena** on the title screen for a one-on-one fight in the
+Court of Eight. This is a separate map (`Content/Duel/Duel.umap`) in the
+source build. It has its own entry outside Free Exploration and does not
+advance the story. The earlier Windows playtest does not include the arena.
+
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Toggle target lock during a fight | Middle mouse | Press right stick |
+| Quick cut or heavy cut | Left or right click | RT or RB |
+| Kindle a drawn blade | C | B |
+| Guard, then counter at the clash | Hold F, then left click | Hold LT, then RT |
+| Finish a staggered knight at close range | E | Y |
+| Rematch after the result appears | Enter | A |
+
+Your health and armour are at the upper left. The red bar tracks health,
+silver shows remaining armour and the shorter green bar tracks stamina.
+On the opponent's display the gold line shows balance. An arena lesson
+appears briefly when relevant and retires once learned for this session.
+
+Quick cuts cost 15 stamina, heavy cuts 29 and a parry 9. A riposte is
+free. Sprinting drains 13 per second. At zero, walk and let the green
+bar recover to the first notch before sprinting, guarding or starting
+another cut. Stamina recovers more slowly under guard.
+
+The helm, torso, arms and legs wear
+separately. Repeated hits open a zone to greater damage. A heavy strike
+or riposte can knock an unbalanced knight off his feet. Step in when
+he staggers at zero health. Face him from about a metre away to use
+**Last Vigil** with bare steel or **Iron Verdict** with a burning blade.
+Use **Restart Duel** in the pause menu to reset both fighters mid-bout.
+
+Heat travels from guard to point. The cutting edges glow more brightly
+than the fuller, with small tongues of flame following the blade.
+The enchantment lasts up to 12 seconds and needs six seconds to recharge.
+Drawing magic into the left hand or sheathing the sword puts the flame
+out. The cooling metal can still glow for 0.72 s after the fire damage
+stops. Landing a cut refreshes a short burn. The cut on a plate follows
+the struck joint or helmet and cools over 2.4 seconds. Edit the blade
+and contact materials in `Tools/duel_steel.py` and `Tools/duel_scorch.py`.
+Lock and fire also work in free encounters. Losing sight of an opponent
+for half a second or moving beyond 22.5 metres releases the lock.
+
+The rival uses the player's plate, helmet, grips, longsword and Blender
+cuts. Edit the two finishing actions in `ArtSource/Knight/Duel.blend`
+and export them with `Tools/duel_actions.py` to `DuelActions.inl`.
+The knight's 17 Chaos bodies follow the fighting pose under active
+control. Between strikes the rival lowers the guard toward his belt.
+Both hands share a grip limited by the reach of the shorter arm in
+each pose. Steps and turns transfer weight between planted boots.
+Knockdowns and death release the pose drives. Joint limits and damping
+remain active. A surviving knight gathers his legs and rises from
+a crouch at the position where his pelvis came to rest. The head
+and sword hand can separate during the paired finishes. Plate wear
+leaves marks and reduces protection. The plates stay on the harness.
+The player's armour uses one shared durability value. The player retains
+the first-person defeat camera. In Iron Verdict the near vambrace can
+briefly hide the cut to the sword hand.
+
+For a real-time Development check, open `/Game/Duel/Duel` with
+`-game -DuelReview -GripRun=Mirror -log=Mirror.log`. The first bout
+tests a guard, counter and bare steel. The second includes sheathing
+and drawing the sword, magic and a burning finish. The third checks a
+wight's fall and recovery. Add `-KnightOnly` to stop after the knight bouts.
+Match `DuelFilm` in the log with `Saved/Screenshots/Mirror` and the
+`film` column in `Saved/Logs/Mirror.csv`. The review supplies combat
+inputs directly and exits on completion or timeout.
+
+For the separate movement and heating check use `-DuelReview -WeightReview`
+with a new `-GripRun` and log name. It captures the approach, a change
+of direction, impact, recovery and the end of the enchantment. The
+`DuelWeight` records give world positions in centimetres for the hips,
+chest and ankles, plus facing and blade heat at each captured frame.
+`DuelCuff` gives the distance in millimetres from the gauntlet socket
+to the wrist bone, the wrist angle in degrees and the elbow drop in
+centimetres. Side 0 is the rival's right. Check these against the
+silhouette in adjacent frames, especially as the blade crosses the body.
+
 ### Encounters and controls
 
 On any free exploration map, open **Encounter** with **Tab** or **View**. The game pauses while you
@@ -719,35 +1101,178 @@ encounter. Both actions restore player health. A failed placement leaves the
 existing encounter intact. Defeat and the starting point shortcut return you to
 free exploration. The menu is unavailable during an execution or defeat.
 
-Use the mouse or navigate with up and down, adjust with left and right
-and confirm with Enter. On a controller use the D-pad, A and B. In
-Settings, **Apply** saves menu choices under `[Fellwater.Menu]` in
-`GameUserSettings.ini`. A change of window mode or output size needs
-confirmation first. Unreal stores the confirmed dimensions and mode.
-**Back** discards pending edits, including volume previews. Changing
-[**Subtitles**](#dialogue-and-subtitles) saves that choice immediately.
-**Defaults** stages the original values for the next Apply.
+### Image calibration
 
-Choose a quality preset and press **Apply**. Each preset sets the baseline TAA, render
-scale, view distance, texture quality, shadows, effects and post processing.
-The output resolution, frame limit, VSync, upscaling and audio remain independent
-of the preset. DLSS and FSR take precedence over its baseline scale and TAA.
+On the first standalone start with standard sRGB output, **Image calibration**
+opens before the title menu. Existing profiles without a calibration record
+start with neutral levels. To revisit it, use **Settings → Display → Image
+calibration** from the title or pause menu.
 
-| Preset | Render scale | Sun shadows | Volumetric fog grid (pixel size × depth slices) |
-| --- | ---: | --- | --- |
-| Low | 70% | 1 cascade up to 768 px | 24 × 32 |
-| Medium | 80% | 1 cascade up to 1024 px | 20 × 40 |
-| High | 90% | 2 cascades up to 1280 px | 16 × 48 |
-| Epic | 100% | Hardware ray tracing or 2 cascades up to 1536 px | 12 × 64 |
+1. Adjust **Black level** until the two birds are just visible. Keep the
+   steps below them distinct.
+2. Adjust **White level** until you can distinguish all five bright bands.
+3. Use **Gamma** to match the centre grey to the fixed side patches.
+   Check the gradient and choose **Preview** to see the game scene.
+
+Use the sliders or the directional pad. Up and down move between controls,
+left and right adjust the selected value. A or Enter selects an action.
+B or Escape returns from Preview. **Reset** restores 0, 0 and 2.20 in
+the current draft. **Continue** saves only the calibration and completion
+flag under `[Fellwater.ImageCalibration]` in `GameUserSettings.ini`.
+On later visits **Use settings** stages the levels until you press **Apply**
+in Settings. **Back** cancels the current calibration edit. Picture presets
+and the main **Reset** keep your saved calibration.
+
+The game adjusts the shadows, highlights and midtones after tone mapping,
+before drawing the HUD. The endpoints stay fixed. The neutral curve skips
+the extra shader pass. HDR output and custom output gamma paths bypass
+the SDR controls. The game does not change desktop or monitor settings.
+
+The Development check below needs a fresh, isolated `Saved/CalibrationReview.ini`.
+It exercises first entry, Preview, Reset and Continue, reads the saved file
+and reopens the title in the same process. It cancels a second edit in
+Display and measures High and Ultra on the same short valley pan.
+It exits automatically. The sample values +3, −2 and 2.35 exercise the
+controls and are independent of the player's calibration.
+
+```powershell
+& 'E:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' "$PWD\Fellwater.uproject" /Game/Dale/Fellwater -game -windowed -ResX=2560 -ResY=1440 -ForceRes -CalibrationReview "-GameUserSettingsINI=$PWD\Saved\CalibrationReview.ini" -log=CalibrationReview.log
+```
+
+### Picture settings
+
+Select a category on the left, or use Q/E, Page Up/Down or LB/RB.
+Use the arrow keys or D-pad to move and adjust. Enter or A activates a row.
+**Display** shows refresh rate and output status alongside resolution, window
+mode, VSync, frame cap and image calibration. **Graphics** groups the preset
+and texture settings under **Quality**, with separate **Lighting & shadows**,
+**Upscaling & AA** and **Post-processing** pages. **Gameplay & audio** includes
+sprint mode, subtitles and the volume sliders.
+
+Edits follow you between pages. **Apply** or Y saves all categories together
+in `GameUserSettings.ini`. On Windows the game writes a sibling file before
+replacing the previous profile. Changed display modes and resolutions require
+**Keep Changes** within 15 seconds. **Discard**, Esc, right click or B drops
+pending edits and restores the mix. **Reset** stages defaults for the next
+Apply. See the [graphics audit](GRAPHICS_AUDIT.md) for measurements and limits.
+
+The compact menu fits an inset 1920 × 1080 design surface to the output
+viewport. The page and its hit targets scale together. At 1440p the menu
+and arena bars are about 12% smaller than before, action prompts 10%
+smaller and subtitles 6% smaller. Text uses the final output size even
+when the 3D scene renders at a lower resolution.
+
+Low uses two 768 px conventional cascades in the forest with a 42 m
+sun-shadow reach. This prevents a bright patch on the first trail bend.
+Other maps retain their existing shadow ranges.
+
+In **Upscaling & AA**, switch **Upscaling** off to choose **Off**, **FXAA**,
+**TAA**, **TSR** or **SMAA**. Unreal 5.9 includes SMAA.
+MSAA requires forward shading and is unavailable in this deferred project.
+DLSS and FSR take over anti-aliasing and render scale while active.
+Frame generation, Reflex, window settings, VSync, frame limit and audio
+stay independent of the picture preset.
+
+Choose a preset and press **Apply**. High targets 60 FPS at 2560 × 1440
+on the reference RTX 3080. The short valley sample met this target on
+High. The earlier cinematic Ultra preset exceeded the 16.67 ms frame budget.
+
+| Preset | Reconstruction | Sun shadows | Anisotropy | Fog grid (pixel size × depth slices) |
+| --- | --- | --- | --- | --- |
+| Low | TAA, 70% | 1 cascade up to 768 px | Auto, 4x | 24 × 32 |
+| Medium | TAA, 80% | 2 cascades up to 1024 px | Auto, 8x | 20 × 40 |
+| High | DLSS Quality or TSR at 75% | 2 cascades up to 1280 px | 16x | 16 × 48 |
+| Ultra | DLAA or TSR at 100% | Hardware ray tracing or 3 cascades up to 1536 px | 16x | 12 × 64 |
+
+High uses 10% DLSS sharpness, 25% lens diffusion, Standard bloom at 0.30,
+0.04 grain, no chromatic aberration or depth blur, and 0.20 motion blur.
+Ultra keeps full-resolution reconstruction, the higher shadow and fog
+settings, 10% DLSS sharpness and Standard bloom at 0.30. It uses 0.02
+grain and disables lens diffusion, chromatic aberration, depth of field
+and motion blur. An exact match for the previous Ultra preset upgrades
+automatically. Custom profiles retain their selected effects. Convolution
+bloom remains available with a supported platform and kernel. FSR sharpness
+starts at zero.
+
+**Anisotropic filtering** offers Auto, Off, 2x, 4x, 8x and 16x. Auto follows
+texture quality at 4x, 8x, 16x and 16x. A manual value survives a texture
+quality change. Reselecting a full preset restores its own filtering choice.
+With shadows enabled, turn **Ray-traced shadows** off to compare **Shadow maps**
+and **Virtual shadow maps** on supported hardware. Virtual maps remain
+opt-in. The grass that receives tree shadows can have its own casting disabled.
+The traveller's flashlight uses shadow maps even when sunlight uses ray
+tracing. This keeps the beam from tracing simplified tree and rock meshes.
+The moving beam also skips volumetric scattering to avoid trails in the fog.
+
+**Lens diffusion** softens edges independently of bloom. Adjust bloom intensity
+from 0 to 1, film grain from 0 to 0.20 and chromatic aberration from 0 to 0.30.
+**Cinematic depth of field** offers Off and Far only, with half the distance
+blur radius at 100 m. **Motion blur** offers Off or 0.20–0.40. The story can
+still add brief optical effects during scripted events.
 
 Low retains ground cover, ambient occlusion, atmospheric clouds and dynamic
 shadows. **Off** remains a separate manual shadow setting. You can still
 override the render scale (50–100%), anti-aliasing or individual groups.
 The menu shows **Custom** when these differ from the selected preset.
-Older saves retain their overrides. Reselect a preset to adopt its scale.
+Older settings retain manual AA and render scale. The old Epic quality
+index is now called Ultra. Older profiles start with Auto filtering, retain
+their bloom strength and use the nearest available motion blur level
+while preserving Off. Reselect a preset to adopt its full settings.
 At a frame cap, a lighter preset may reduce GPU time without increasing FPS.
 
-For a Development comparison, close the editor and run the following from
+Before the Ultra lens changes, the calibration review recorded the following windowed 2560 × 1440
+output on an RTX 3080 with frame generation and VSync off. The camera
+panned for two seconds on each preset. The sample excludes the first
+0.25 seconds and screenshot time. These figures describe this view only.
+
+| Preset | Input resolution | Frames | Frame median / p95 (ms) | GPU median / p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| High, DLSS Quality | 1708 × 961 | 139 | 12.67 / 13.25 | 12.10 / 12.56 |
+| Ultra, DLAA | 2560 × 1440 | 88 | 20.16 / 20.73 | 19.53 / 19.98 |
+
+For a separate shadow and anti-aliasing check, use an isolated settings file
+and one 2560 × 1440 window. The camera pans over the same view on High,
+High with virtual maps and Ultra. Check the resolved upscaler, camera
+properties, shadow method, frame and GPU timings in `Saved/Logs/PictureReview.log`
+and up to six `Saved/Screenshots/Picture*.png` captures. Loading the saved
+options again within this session does not verify a cold restart.
+
+One RTX 3080 Development run at 1600 × 900 used a two-second pan per
+mode with frame generation and VSync off. Sampling excluded the first
+0.25 seconds and the screenshot. Both map methods used the same 1° sun
+with ray-traced shadows off. The virtual maps added 0.35 ms of median
+GPU time here. Ultra changes multiple settings at once.
+
+| Mode | Frames | Frame median / p95 (ms) | GPU median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| High, DLSS Quality, conventional maps | 177 | 9.79 / 10.77 | 9.22 / 9.82 |
+| High with virtual maps, DLSS Quality | 172 | 10.19 / 11.09 | 9.57 / 10.04 |
+| Ultra, DLAA, ray-traced shadows | 136 | 12.86 / 13.85 | 12.10 / 12.73 |
+
+```powershell
+& 'E:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' "$PWD\Fellwater.uproject" /Game/Dale/Fellwater -game -windowed -ResX=2560 -ResY=1440 -ForceRes -EnvironmentReview -PictureReview "-GameUserSettingsINI=$PWD\Saved\PictureReview.ini" -log=PictureReview.log
+```
+
+For a Development check on the dark trail, close other game sessions and run
+the command below from the project root. Keep the window focused. The check
+writes a separate `Saved/NightTrailReview.ini` profile. It compares both sole
+patterns and the same flashlight view with inherited ray shadows (`RayControl`),
+Ultra and High. It then runs the same path with frame generation off and on
+and checks Shift in both sprint modes and L3 in Toggle.
+
+```powershell
+& 'E:\UE5\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe' "$PWD\Fellwater.uproject" /Game/Blackwater/GreenForest?Story -game -windowed -ResX=2560 -ResY=1440 -ForceRes -NightTrailReview "-GameUserSettingsINI=$PWD\Saved\NightTrailReview.ini" "-abslog=$PWD\Saved\Logs\NightTrailReview.log"
+```
+
+For a targeted follow-up, add `-NightTrailDetail` and use `NightTrailDetail.log`.
+This measures sidesteps without a screenshot pause, then runs with DLSS
+Quality, RT sunlight and FSR 2x and captures the settings menu. See
+`Saved/Screenshots/NightTrail` for the frames. The log counts abrupt
+one-frame changes across a grid sampled from the final SDR game window.
+Local shimmer, sustained brightness shifts and physical display behaviour
+can escape this check. GPU readback adds overhead to frame times.
+
+For a separate Development comparison, close the editor and run the following from
 the project root in PowerShell. The review applies all four presets in
 sequence at the forest entrance, takes a screenshot before each five-second
 sample, restores the original video settings and exits without saving edits.
@@ -760,7 +1285,7 @@ See `Saved/Logs/PresetReview.log` for FPS and p99 frame times and
 
 **Master volume**, **Music**, **Voice**, **Radio**, **Ambience** and
 **Sound effects** have separate sliders. **Apply** saves the mix.
-**Back** restores the previous levels. **Subtitles** saves immediately.
+**Discard** restores the previous levels. **Apply** also saves subtitles.
 Moving the selection with the mouse, keyboard or D-pad makes a short
 parchment sound. A small metal clasp clicks on activation, on return
 and when you release a volume slider. These sounds follow **Sound effects**
@@ -770,7 +1295,7 @@ and remain audible while the game is paused.
 | --- | --- | --- |
 | Pause or open Encounter in free exploration | Tab or Esc | View or Menu |
 | Walk and look | WASD and mouse | Left and right sticks |
-| Run | Hold Left Shift | Press left stick to toggle |
+| Run (Toggle by default, Hold optional) | Left Shift | Left stick click (LS) |
 | Jump | Space | A |
 | Draw or put away the sword | R | X |
 | Raise or lower the casting hand | Tap Q | Tap LB |
@@ -814,9 +1339,9 @@ hurt reactions and timed subtitles. An opponent's damaging hit has a
 cooldown has elapsed. The two takes alternate on playback.
 
 At the title or in pause,
-open **Settings → Audio → Subtitles**. Click the row or an arrow, or use
-the D-pad and A. The default is **On**. Changing the switch writes only
-`Subtitles=1` or `Subtitles=0` to `[Fellwater.Menu]` immediately. Speech
+open **Settings → Gameplay & audio → Subtitles**. Click the row or an arrow, or use
+the D-pad and A. The default is **On**. **Apply** saves
+`Subtitles=1` or `Subtitles=0` under `[Fellwater.Menu]`. Speech
 continues with subtitles off. Returning from pause shows the current cue.
 
 The gameplay HUD centres up to two lines below combat prompts and raises
@@ -1182,8 +1707,9 @@ The current source uses the early combat controls from `650b98a`.
 The 0.9.0 Windows playtest download has a different sword revision.
 The source retains the newer story, gauntlet and equipment interactions.
 
-In free exploration the knight starts with the sword drawn in the valley
-and sheathed at the other three destinations. Press once per cut. Tap again as
+The knight starts with the sword drawn in the valley and at the cliff.
+It starts sheathed in Moonfall, Hearth, Blackwater Wood and Blackspire Hall
+in Free Exploration. Press once per cut. Tap again as
 the blade accelerates to queue the next cut. Forehand, backhand and a
 descending finish form the regular sequence. A high cut and a rising
 return form the slower heavy sequence. You can switch attack types during
@@ -1342,15 +1868,15 @@ the collar as the torso leans into the run.
 The armour casts the same pose on the ground. Drawing the sword with **R**
 or **X** on Xbox shifts his weight into the fighting stance.
 
-Each boot leaves a separate impression on soft terrain. Look for a rounded
-heel and a tapered toe on the muddy road. Gravel, leaves and turf take a
+Each boot leaves a separate impression on soft terrain. Look for the knight's
+rounded heel and tapered toe or the traveller's grooved rubber tread. Gravel, leaves and turf take a
 lighter mark. Water, timber floors and solid props receive no new prints.
 Tracks persist for 20 minutes of play on the current map, fading during
 the last minute. Walking out of sight releases their render components.
 Returning restores the remaining lifetime. Reloading the map clears them.
 The editable decal is `/Game/Dale/Knight/M_Bootprint`. Running
 `Tools/bootprint.py` in Unreal replaces its graph using the existing mud
-scan and the contact profile measured from `SK_Harness`.
+scan and contact profiles from `SK_Harness` and `Traveler.bin`.
 
 A light breeze passes over the grass, shrubs, spruce and deciduous trees.
 Near the stone wall, look for blue butterflies over the flowers. Mayflies
@@ -1400,7 +1926,17 @@ level of combat and movement together.
 
 ### Development checks
 
-Use `/Game/Blackwater/Blackwater -game -PolishReview -windowed -ResX=1600 -ResY=900 -ForceRes`
+For a short integration check, use the [VS Code launch profile](#play-from-vs-code-on-windows)
+with `-GraphicsAudit -AuditRestart -AuditLayout` and
+`-GameUserSettingsINI=<absolute path to Saved/GraphicsAudit.ini>` appended
+to its arguments. Use a fresh audit profile and preserve earlier
+`Saved/Screenshots/Audit*.png` captures first. The check requires a
+2560 × 1440 window. It visits the title, settings, the start of the drive
+and the idle arena HUD, then exits with `FellLayout complete` in
+`Saved/Logs/Fellwater.log`. It skips first-run calibration and combat input.
+Older display tests below deliberately switch resolutions.
+
+Use `/Game/Blackwater/Blackwater -game -PolishReview -windowed -ResX=2560 -ResY=1440 -ForceRes`
 after the project path for a single Development pass. The four forest walks
 lead into a checkpoint review of the drive, handoff, valley movement, storm,
 Moonfall, Vespers and gate. This route skips sections of the story and
@@ -1413,7 +1949,7 @@ to the gate and saves frames in `Saved/Screenshots/Polish/Closeups`.
 
 For just the trail controls, the full weather interval and a release
 before the gate bar lifts, start `/Game/Blackwater/GreenForest?Story`
-with `-game -PrologueReview -windowed -ResX=1600 -ResY=900 -ForceRes`.
+with `-game -PrologueReview -windowed -ResX=2560 -ResY=1440 -ForceRes`.
 Keep the window focused during the flashlight sequence. It uses in-engine
 input events, pauses mid-press, and jumps from the first twig to the
 field and from the strike to Blackspire. Inspect `Saved/Screenshots/Prologue`
@@ -1429,7 +1965,7 @@ the cliff, start in `/Game/Hearth/Hearth?Story` with the same flag. See
 `Saved/Screenshots/Boundary` and the `Boundary:` entries in the log.
 
 For the combined Development check, start the editor executable with
-`/Game/Blackwater/GreenForest?Story -game -PlaytestReview -windowed -ResX=1600 -ResY=900 -ForceRes`
+`/Game/Blackwater/GreenForest?Story -game -PlaytestReview -windowed -ResX=2560 -ResY=1440 -ForceRes`
 after the project path. Use a separate `-GameUserSettingsINI=<absolute path>`
 for timings. Add `-NoVSync` to compare uncapped rates.
 The review samples the car, forest handoff, sword, manual recovery and
@@ -1607,6 +2143,27 @@ the gate checkpoint. See `Saved/Screenshots/DoorReview` and the
 `DoorReview` log lines. A negative back.X means the back of the glove
 faces away from the wood. Origin.X is the glove pivot in plank space,
 not fingertip clearance. Adjacent triggers can share a frame.
+
+For the village and the cube, run
+`/Game/Dale/Fellwater?Story -game -PolishReview -Closeups -DoorReview -ThresholdReview`.
+This Development route starts beside the cube, skips the Moonfall walk,
+samples the village and ascent, walks into a locked cottage and tests
+both gate leaves away from the seam. To omit the cube, start on
+`/Game/Hearth/Hearth?Story`. Match `Saved/Screenshots/Threshold` to the
+`Cube dive`, `Threshold:` and `Threshold,` rows in the log. The last rows
+record the capture name, hand, reach, seconds under load, glove pivot
+in centimetres relative to its contact point and glove back direction.
+These measurements precede the hand solve for the current frame. A fast
+turn can rotate both glove pivots with the capsule before the palms
+are reseated. Check the rendered hands before diagnosing a slide.
+
+For a canopy comparison, start on Hearth with the same flags and add
+`-CanopyReview`. The knight walks down the first bend for six seconds
+between the overlook and lane shots. The route stops at the watchtower.
+Compare `Village.png`, `Lane.png`, `Storeys.png` and `Watch.png` under
+`Saved/Screenshots/OakReview` with their counterparts in `Threshold`.
+The `Descent` frames and `Oak walk` log rows sample the moving camera.
+
 Add `-VillageReview` in standalone to compare the same turn before
 the gate with the player's settings, without frame generation, without
 instance occlusion and with native TAA. Passes 2 and 3 use pass 1 as
@@ -1736,7 +2293,7 @@ the isolated test file and exits. The test expects the AMD presenter and
 both vendor plugins. It counts engine ticks and RHI presents separately.
 
 ```powershell
-& "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=1600 -ResY=900 -ForceRes -GraphicsReview "-GameUserSettingsINI=$PWD\Saved\GraphicsReview.ini" -log=GraphicsReview.log
+& "$ue\Binaries\Win64\UnrealEditor.exe" "$PWD\Fellwater.uproject" -game -windowed -ResX=2560 -ResY=1440 -ForceRes -GraphicsReview "-GameUserSettingsINI=$PWD\Saved\GraphicsReview.ini" -log=GraphicsReview.log
 ```
 
 For the extended camera turn profile on the RTX 3080, close Unreal and
@@ -1759,7 +2316,7 @@ and walks up to Croft 04 in Hearth.
 
 For a shorter GPU profile, use the same executable with
 `/Game/Moonfall/Moonfall -game -windowed -ResX=2560 -ResY=1440 -ForceRes -TurnReview -NightGPU -log=NightGPU.log`
-after applying Epic and DLSS Quality in the menu. Omit `-DisplayReview`.
+after applying Ultra and selecting DLSS Quality in the menu. Omit `-DisplayReview`.
 The camera visits Porch, Copse and Hearth Ascent with frame generation
 off. After each turn it returns near the slowest sampled direction and
 runs Unreal's `ProfileGPU`. Look for `TurnReview:` in the log to verify
@@ -2161,7 +2718,7 @@ and `HearthStowed.png` in `Saved/Screenshots`. The side view in
 shows the belt from the player's perspective before the review exits.
 
 For the village lighting and transition check, launch the Development
-Editor with `/Game/Dale/Fellwater -game -LeafReview -windowed -ResX=1600 -ResY=900 -ForceRes`.
+Editor with `/Game/Dale/Fellwater -game -LeafReview -windowed -ResX=2560 -ResY=1440 -ForceRes`.
 The route selects Hearth from the title, looks towards the moonlit trees
 and church, cuts a spruce branch and follows the debris. See `Leaf*.png`
 in `Saved/Screenshots` and the `LeafReview` log entries. The flash check
@@ -2397,6 +2954,8 @@ No character, animation or weapon data from these games is included.
   imports every WAV currently in that work folder. Mix levels and distance curves are in
   `Source/Fellwater/FellSoundscape.cpp`.
 
-Use the local assets under the terms of the original acquisitions. Keep the
-project private and check the applicable licences before redistributing
-any source assets. The private Windows package contains cooked game content.
+Use the assets under the terms of the original acquisitions. Public
+repository access does not grant redistribution rights to third-party
+assets, supplied artwork or recordings. Check the individual source notes
+before reusing or distributing them. The Windows playtest contains cooked
+game content.

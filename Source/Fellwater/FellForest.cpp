@@ -5,6 +5,7 @@
 #include "FellForestFlock.h"
 #include "FellForestHollow.h"
 #include "FellJourneyAudio.h"
+#include "FellLeafContact.h"
 #include "FellSedan.h"
 #include "FellSoundscape.h"
 #include "FellUnderbrush.h"
@@ -56,7 +57,12 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
 	{
 		Sun = It->FindComponentByClass<UDirectionalLightComponent>();
-		if (Sun.IsValid()) { SunPower = Sun->Intensity; break; }
+		if (Sun.IsValid())
+		{
+			SunPower = Sun->Intensity;
+			DaySunColor = Sun->GetLightColor();
+			break;
+		}
 	}
 	for (TActorIterator<ASkyLight> It(World); It; ++It)
 	{
@@ -98,10 +104,14 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 	Torch->SetInnerConeAngle(10.f);
 	Torch->SetOuterConeAngle(27.f);
 	Torch->SetSpecularScale(.54f);
-	Torch->SetVolumetricScatteringIntensity(.12f);
-	Torch->SetCastVolumetricShadow(true);
+	// Fog history follows the camera, not a swinging spotlight. Keep the
+	// atmospheric fog but don't accumulate the moving cone in it.
+	Torch->SetVolumetricScatteringIntensity(0.f);
 	Torch->SetLightColor(FLinearColor(1.f,.90f,.73f));
 	Torch->SetCastShadows(true);
+	// Close to a trunk or rock, the simplified ray tracing mesh can be
+	// outside the visible surface. Rasterise the actual Nanite casters.
+	Torch->SetCastRaytracedShadows(ECastRayTracedShadow::Disabled);
 	Torch->RegisterComponent();
 	Beam = Torch;
 	auto Bounce = [&](float Radius, FLinearColor Tint)
@@ -149,10 +159,6 @@ FFellForest::FFellForest(AFellwaterWalker& Owner, const FFellSedan& Sedan)
 	Dust->SetVisibleInRayTracing(false);
 	Dust->RegisterComponent();
 	Stars = Dust;
-	if (auto* Warp = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Dale/Storm/M_Collapse.M_Collapse")))
-	{
-		Knight.ForestCollapse = UMaterialInstanceDynamic::Create(Warp,&Knight);
-	}
 	UE_LOG(LogTemp, Display, TEXT("Blackwater: trail prepared, flashlight=%d, sun=%d, sky=%d, trail=%d"),
 		Flashlight.IsValid(), Sun.IsValid(), Clouds.IsValid(), Terrain.IsValid());
 }
@@ -318,16 +324,23 @@ void FFellForest::DressTurn()
 
 void FFellForest::GatherClouds(float Amount)
 {
-	// Start at the actual arrival weather. The highway has thicker mist.
-	// Cloud cover cuts the direct beam first, then the diffuse sky.
+	// The daytime playtest grade raised the captured sky to 2.09 and the
+	// sun to 5.71 lux. Fade in stops so the middle of the change is visible.
+	// Leave the exposure fixed for the flashlight and the Hollow's cube.
+	const float Direct = FMath::Exp2(-4.6f * Amount);
+	const float Diffuse = FMath::Exp2(-2.63f * Amount * (.76f + .24f * Amount));
 	if (RainFront.IsValid()) { RainFront->SetScalarParameterValue(TEXT("Thickness"),.038f*Amount); }
-	if (Clouds.IsValid()) { Clouds->SetScalarParameterValue(TEXT("Skylight"),FMath::Lerp(.83f,.125f,Amount)); }
-	if (Sun.IsValid()) { Sun->SetIntensity(SunPower*FMath::Lerp(1.f,.148f,Amount)); }
-	if (Sky.IsValid()) { Sky->SetIntensity(SkyPower*FMath::Lerp(1.f,.45f,Amount*Amount)); }
+	if (Clouds.IsValid()) { Clouds->SetScalarParameterValue(TEXT("Skylight"),.83f*Direct); }
+	if (Sun.IsValid())
+	{
+		Sun->SetIntensity(SunPower * Direct);
+		Sun->SetLightColor(FMath::Lerp(DaySunColor, FLinearColor(.51f,.69f,1.f), Amount));
+	}
+	if (Sky.IsValid()) { Sky->SetIntensity(SkyPower * Diffuse); }
 	if (Fog.IsValid())
 	{
-		Fog->SetFogDensity(FMath::Lerp(DayFogDensity,.153f,Amount));
-		Fog->SetFogInscatteringColor(FMath::Lerp(DayFogColor,FLinearColor(.018f,.034f,.055f),Amount));
+		Fog->SetFogDensity(FMath::Lerp(DayFogDensity,.139f,Amount));
+		Fog->SetFogInscatteringColor(FMath::Lerp(DayFogColor,FLinearColor(.009f,.019f,.039f),Amount));
 	}
 }
 
@@ -349,7 +362,14 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 		Crows += Dt;
 		if (Flock && !Flock->Fly(Crows)) { Flock.Reset(); }
 		Cover = FMath::SmoothStep(.52f,4.7f,Crows);
-		if (Crows - Dt < 4.7f) { GatherClouds(Cover); }
+		if (Crows - Dt < 4.7f)
+		{
+			GatherClouds(Cover);
+			if (Crows >= 4.7f && Sun.IsValid() && Sky.IsValid())
+			{
+				UE_LOG(LogTemp,Display,TEXT("Blackwater: night sun %.3f lux, sky %.3f"),Sun->Intensity,Sky->Intensity);
+			}
+		}
 	}
 	ReadLightInput(Pad,Dt,Use);
 	UpdateFlashlight(Dt);
@@ -436,7 +456,24 @@ bool FFellForest::Tick(APlayerController& Pad, float Dt, bool Use)
 	Walker->Tick(Dt,Knight.Head.Steps,Knight.Head.Gait,HasFlashlight(),Take >= 0.f,ReachWeight());
 	if (Knight.Head.TravelerFootfall > 0.f)
 	{
-		Knight.Soundscape->Footfall(Knight.Head.TravelerFootfall, Walker->BootContact(Knight.Head.Steps >= 1.));
+		const bool Left = Knight.Head.Steps >= 1.;
+		const FVector Ball = Walker->BootContact(Left);
+		Knight.Soundscape->Footfall(Knight.Head.TravelerFootfall, Ball);
+		// The traveler reports the ball of the foot. Centre the tread behind
+		// it and keep soft-ground prints off the paved carriageway.
+		const FVector Toe = FRotator(0., Knight.GetControlRotation().Yaw, 0.).Vector();
+		const FVector Center = Ball - Toe * 5.;
+		if (Knight.LeafContact.IsValid() && Knight.GetCharacterMovement()->IsMovingOnGround() &&
+			(FMath::Abs(Center.Y) > 7600. || FMath::Abs(Center.X + 960.) > 386.))
+		{
+			const FCollisionQueryParams Query(SCENE_QUERY_STAT(TravelerPrint), true, &Knight);
+			FHitResult Floor;
+			if (Knight.GetWorld()->LineTraceSingleByChannel(Floor, Center + FVector(0.,0.,18.),
+				Center - FVector(0.,0.,32.), ECC_Pawn, Query) && Knight.GetCharacterMovement()->IsWalkable(Floor))
+			{
+				Knight.LeafContact->PlantBoot(Floor, Toe, Left, Knight.Head.TravelerFootfall, true);
+			}
+		}
 	}
 	if (HasFlashlight())
 	{
@@ -1051,16 +1088,16 @@ void FFellForest::Camera(FMinimalViewInfo& View) const
 	const float Warp = FMath::SmoothStep(1.2f,2.32f,Take);
 	View.Location += View.Rotation.Vector()*(20.*DrawIn);
 	View.Rotation.Roll += 11.*DrawIn;
-	View.FOV += 13.f*Warp-28.f*DrawIn;
-	View.PerspectiveNearClipPlane = 1.f;
+	View.FOV -= 15.f*DrawIn;
+	View.PerspectiveNearClipPlane = .5f;
 	Lens.VignetteIntensity += .29f*Warp;
 	Lens.bOverride_SceneFringeIntensity = true;
 	Lens.SceneFringeIntensity = 4.2f*Warp;
 	Lens.SceneColorTint *= (1.f+.6f*Warp)*(1.f-FMath::SmoothStep(2.22f,2.48f,Take));
-	if (IsValid(Knight.ForestCollapse) && Warp > 0.f)
+	if (IsValid(Knight.CubeCollapse) && Warp > 0.f)
 	{
-		Knight.ForestCollapse->SetScalarParameterValue(TEXT("Power"),.58f*Warp);
-		Lens.WeightedBlendables.Array.Emplace(1.f,Knight.ForestCollapse.Get());
+		Knight.CubeCollapse->SetScalarParameterValue(TEXT("Power"),.58f*Warp);
+		Lens.WeightedBlendables.Array.Emplace(1.f,Knight.CubeCollapse.Get());
 	}
 }
 

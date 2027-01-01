@@ -1,6 +1,7 @@
 #include "FellGroundcover.h"
 #include "FellBeck.h"
 #include "FellLevel.h"
+#include "FellWoodland.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "CollisionQueryParams.h"
@@ -143,6 +144,7 @@ void UFellMeadowSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			{
 				UStaticMesh* Mesh = Batch->GetStaticMesh();
 				if (!Mesh) { continue; }
+				FellWoodland::TintStand(*Batch);
 				const FString Name = Mesh->GetName();
 				if (Name == TEXT("SM_Grass_A") || Name == TEXT("SM_Grass_B"))
 				{
@@ -162,6 +164,7 @@ void UFellMeadowSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			}
 		}
 		UE_LOG(LogFellGroundcover, Display, TEXT("Hearth: %d trees, terrain=%s"), Trees, *GetNameSafe(Ground));
+		if (Ground) { FellWoodland::PlantNightBanks(*Ground->GetStaticMeshComponent()); }
 		if (Ground && Pasture[0] && Pasture[1])
 		{
 			auto* Cover = InWorld.SpawnActorDeferred<AFellGroundcover>(AFellGroundcover::StaticClass(), FTransform::Identity);
@@ -179,12 +182,15 @@ void UFellMeadowSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	// Keep isolated tufts, including the small clumps along the bare path.
 	TMap<FIntPoint,FVector> Occupied;
 	int32 Count = 0, Overlaps = 0;
+	AStaticMeshActor* Ground = nullptr;
 	for (TActorIterator<AActor> Actor(&InWorld); Actor; ++Actor)
 	{
+		if (Actor->ActorHasTag(TEXT("Terrain"))) { Ground = Cast<AStaticMeshActor>(*Actor); }
 		TInlineComponentArray<UInstancedStaticMeshComponent*> Batches(*Actor);
 		for (auto* Batch : Batches)
 		{
 			if (!Batch->GetStaticMesh() || Batch->GetMobility() != EComponentMobility::Static) { continue; }
+			FellWoodland::TintStand(*Batch);
 			const FName Name = Batch->GetStaticMesh()->GetFName();
 			if (Name != TEXT("SM_Grass_A") && Name != TEXT("SM_Grass_B")) { continue; }
 #if !UE_BUILD_SHIPPING
@@ -220,6 +226,7 @@ void UFellMeadowSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			FellGrass::ApplyProfile(*Batch);
 		}
 	}
+	if (Ground && FellLevel::IsMoonfall(&InWorld)) { FellWoodland::PlantNightBanks(*Ground->GetStaticMeshComponent()); }
 	UE_LOG(LogFellGroundcover, Display, TEXT("Meadow: %d of %d tufts retained, %d overlaps"),Count-Overlaps,Count,Overlaps);
 #if !UE_BUILD_SHIPPING
 	auto* Toggle = FellGrass::Optimize.AsVariable();

@@ -26,6 +26,7 @@ struct FSwordInput
 	bool Draw = false;
 	bool MagicPressed = false;
 	bool MagicHeld = false;
+	bool Imbue = false;
 };
 
 UCLASS()
@@ -36,7 +37,13 @@ public:
 	void Equip(AFellwaterWalker& Owner, UPoseableMeshComponent& Armour, UStaticMeshComponent& Weapon,
 		UStaticMeshComponent& Strong, UStaticMeshComponent& Weak);
 	void Advance(float Dt, const FSwordInput& Input, const FVector& Eye, double Step, double Gait);
-	void ResetView();
+	void ResetView(bool bKeepBlade = false);
+	double Heat() const;
+	float Recharge() const;
+	bool HasCounter() const { return CounterWindow > 0.; }
+	bool IsAttacking() const { return Cut != ECut::None; }
+	bool IsHeavyBlow() const { return Heavy() || Cut == ECut::Riposte; }
+	static FTransform DuelStroke(int32 Index, double Seconds, double& Turn);
 	void SetStoryWeapon(bool bAcquired);
 	double CastingBlend() const;
 	double SpeedLimit() const;
@@ -77,6 +84,8 @@ private:
 	void Impact(const FHitResult& Hit, const FVector& Velocity, const FTransform& Contact);
 	bool Parry(const FVector& A, const FVector& B, const FVector& Incoming, FVector& OnBlade, double FrameFraction = 1.);
 	void FinishPose(AFellWight& Target, double Seconds, const FTransform& Base);
+	void DuelFinish(AFellWight& Target, double Seconds, const FTransform& Base);
+	void BladeFlame(float Dt, bool bImbue);
 	void PlaceHands(float Dt, const FTransform& Base, double Step, double Gait);
 	void TightenGrip(double Dt);
 	double SeatFingers(UPoseableMeshComponent& Hand, int32 Side, const FTransform& Wrist, double Contact) const;
@@ -156,6 +165,8 @@ private:
 	FTransform PreviousFrame;
 	FTransform GuardStartGrip = FTransform::Identity;
 	double GuardStartWeight = 0.;
+	double PalmTurn = 0.;
+	FVector2D CuffTurn = FVector2D::ZeroVector;
 	double CounterWindow = 0;
 	struct FBladeContact
 	{

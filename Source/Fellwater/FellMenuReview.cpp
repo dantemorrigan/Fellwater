@@ -9,6 +9,7 @@
 #include "FellLevel.h"
 #include "FellLoading.h"
 #include "FellDialogue.h"
+#include "FellMenu.h"
 #include "FellSettings.h"
 #include "FellSoundscape.h"
 #include "FellWight.h"
@@ -170,10 +171,17 @@ namespace
 		FScreenshotRequest::RequestScreenshot(Folder / (Prefix + Name), true, false, false, FIntRect(), true);
 	}
 
+	void SelectSetting(int32 Row)
+	{
+		const FIntPoint Location = SFellMenu::OptionLocation(Row);
+		MenuKey(EKeys::Home);
+		for (int32 I = 0; I < Location.X; ++I) { MenuKey(EKeys::Gamepad_RightShoulder); }
+		for (int32 I = 0; I < Location.Y; ++I) { MenuKey(EKeys::Gamepad_DPad_Down); }
+	}
+
 	void AdjustRight(int32 Row)
 	{
-		MenuKey(EKeys::Home);
-		for (int32 I = 0; I < Row; ++I) { MenuKey(EKeys::Down); }
+		SelectSetting(Row);
 		MenuKey(EKeys::Right);
 	}
 
@@ -204,6 +212,32 @@ namespace
 		}
 	}
 }
+
+#if !UE_BUILD_SHIPPING
+void FinishPictureReview()
+{
+	FTSTicker::GetCoreTicker().AddTicker(TEXT("PictureMenu"), .5f, [Step = 0](float) mutable
+	{
+		if (FScreenshotRequest::IsScreenshotRequested()) { return true; }
+		switch (Step++)
+		{
+		case 0:
+			MenuKey(EKeys::End);
+			MenuKey(EKeys::Gamepad_DPad_Up);
+			MenuKey(EKeys::Gamepad_DPad_Up);
+			MenuKey(EKeys::Gamepad_FaceButton_Bottom);
+			return true;
+		case 1:
+			MenuShot(TEXT("PictureMenu.png"));
+			return true;
+		default:
+			FPlatformMisc::RequestExit(false);
+			return false;
+		}
+	});
+}
+
+#endif
 
 void ReviewFreeLocation(UWorld& World)
 {
@@ -324,8 +358,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 					MenuKey(EKeys::End);
 					MenuKey(EKeys::Gamepad_DPad_Up);
 					MenuKey(EKeys::Gamepad_FaceButton_Bottom);
-					MenuKey(EKeys::Home);
-					for (int32 I = 0; I < F::Music; ++I) { MenuKey(EKeys::Gamepad_DPad_Down); }
+					SelectSetting(F::Music);
 					// Different levels expose swapped channels in both the preview and the capture.
 					for (int32 Row = F::Music; Row <= F::Radio; ++Row)
 					{
@@ -459,8 +492,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 			{
 				F Options = *Pawn->Settings;
 				Options.ReadWindowMode();
-				MenuKey(EKeys::Home);
-				for (int32 I = 0; I < F::Resolution; ++I) { MenuKey(EKeys::Gamepad_DPad_Down); }
+				SelectSetting(F::Resolution);
 				for (int32 I = 0; I <= Options.Rows[F::Resolution].Max; ++I)
 				{
 					if (Options.SelectedOutput().Size == Target) { return true; }
@@ -469,7 +501,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 				}
 				return false;
 			};
-			const auto Apply = [] { MenuKey(EKeys::End); MenuKey(EKeys::Enter); };
+			const auto Apply = [] { MenuKey(EKeys::Gamepad_FaceButton_Top); };
 			switch (Step)
 			{
 			case 0:
@@ -672,8 +704,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 				MenuKey(EKeys::Gamepad_DPad_Up);
 				if (bPaused) { MenuKey(EKeys::Gamepad_DPad_Up); }
 				MenuKey(EKeys::Gamepad_FaceButton_Bottom);
-				MenuKey(EKeys::Home);
-				for (int32 I = 0; I < FFellSettings::Subtitles; ++I) { MenuKey(EKeys::Gamepad_DPad_Down); }
+				SelectSetting(FFellSettings::Subtitles);
 			};
 			const auto SavedChoice = [&](bool Enabled)
 			{
@@ -698,11 +729,12 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 				MenuKey(EKeys::Gamepad_DPad_Right);
 				break;
 			case 1:
-				if (!SavedChoice(false)) { return Fail(TEXT("subtitles off not saved")); }
+				if (!Pawn->Settings->SubtitlesEnabled()) { return Fail(TEXT("subtitles changed before Apply")); }
 				MenuShot(TEXT("SubtitleOffMenu.png"));
 				break;
 			case 2:
-				MenuKey(EKeys::Gamepad_FaceButton_Right);
+				MenuKey(EKeys::Gamepad_FaceButton_Top);
+				if (!SavedChoice(false)) { return Fail(TEXT("subtitles off not saved")); }
 				MenuKey(EKeys::Home);
 				MenuKey(EKeys::Down);
 				MenuKey(EKeys::Enter);
@@ -734,11 +766,12 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 				MenuKey(EKeys::Gamepad_FaceButton_Bottom);
 				break;
 			case 9:
-				if (!SavedChoice(true)) { return Fail(TEXT("subtitles on not saved")); }
+				if (!SavedChoice(false)) { return Fail(TEXT("paused subtitle edit saved before Apply")); }
 				MenuShot(TEXT("SubtitleOnMenu.png"));
 				break;
 			case 10:
-				MenuKey(EKeys::Gamepad_FaceButton_Right);
+				MenuKey(EKeys::Gamepad_FaceButton_Top);
+				if (!SavedChoice(true)) { return Fail(TEXT("subtitles on not saved")); }
 				MenuKey(EKeys::Gamepad_FaceButton_Right);
 				break;
 			case 11:
@@ -767,7 +800,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 		if (bGraphics)
 		{
 			const auto Defaults = [] { MenuKey(EKeys::End); MenuKey(EKeys::Left); MenuKey(EKeys::Enter); };
-			const auto Apply = [] { MenuKey(EKeys::End); MenuKey(EKeys::Enter); };
+			const auto Apply = [] { MenuKey(EKeys::Gamepad_FaceButton_Top); };
 			constexpr EReviewMode Modes[] = { EReviewMode::DLSS, EReviewMode::FSR, EReviewMode::Native };
 			const int32 Pass = Step / 8;
 			const EReviewMode Mode = Modes[Pass];
@@ -863,6 +896,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 			}
 			MenuKey(EKeys::Down);
 			MenuKey(EKeys::Enter);
+			SelectSetting(FFellSettings::Preset);
 			MenuKey(EKeys::Left);
 			break;
 		case 2:
@@ -875,11 +909,7 @@ void StartMenuReview(AFellwaterWalker& Walker, bool bMoonfall)
 			if (FParse::Value(FCommandLine::Get(), TEXT("GameUserSettingsINI="), Ini) &&
 				FPaths::GetCleanFilename(Ini) == TEXT("MenuReview.ini"))
 			{
-				MenuKey(EKeys::End);
-				for (int32 I = 0; I < 4; ++I) { MenuKey(EKeys::Up); }
-				MenuKey(EKeys::Left);
-				MenuKey(EKeys::End);
-				MenuKey(EKeys::Enter);
+				MenuKey(EKeys::Gamepad_FaceButton_Top);
 				const auto* Ray = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Shadows"));
 				const int32 Shadows = Scalability::GetQualityLevels().ShadowQuality;
 				UE_LOG(LogTemp, Display, TEXT("MenuReview: applied shadow quality %d, ray-traced shadows %d"),

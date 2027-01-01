@@ -22,7 +22,7 @@ public:
 	static AFellLeafContact* Start(ACharacter& Walker);
 	static bool CanSettle(const FHitResult& Hit);
 	void PressGrass(const FLinearColor& Left, const FLinearColor& Right, FVector Forward);
-	void PlantBoot(const FHitResult& Floor, const FVector& Heading, bool bLeft, float Load);
+	void PlantBoot(const FHitResult& Floor, const FVector& Heading, bool bLeft, float Load, bool bRubber = false);
 	bool LeavesAtEye(const FVector& Eye) const;
 	void StrikeBranch(const UStaticMesh& Mesh, const FVector& Point, const FVector& Velocity);
 	virtual void Tick(float DeltaSeconds) override;

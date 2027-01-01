@@ -2,6 +2,7 @@
 
 #include "FellDriverHands.h"
 #include "FellJump.h"
+#include "FellHarness.h"
 #include "FellSedan.h"
 #include "FellSoundscape.h"
 #include "Fellwater.h"
@@ -9,7 +10,9 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
 
@@ -189,8 +192,18 @@ void FFellWalkerBody::FClip::Sample(float Phase, FPose& Out, int32 First, int32 
 
 double FFellWalkerBody::StepLength(double Walk, double Run, double Lateral)
 {
-	// The traveler's boots have a shorter walking stroke than the greaves.
-	return FMath::Lerp(80. + 75.*Run, 51. + 49.*Run, Lateral) * FMath::Max(.35, Walk);
+	return FFellHarness::StepLength(Walk,Run,Lateral) * FMath::Max(.35,Walk);
+}
+
+// Match ground speed at both ends of the support stroke. Ease through
+// the reversal over four cm of travel, then bring the boot across.
+static double SideStroke(double Time, double Contact, double Length)
+{
+	if (Time <= Contact) { return .5*Contact - Time; }
+	const double Turn = 4./Length;
+	const double Edge = FMath::Min3(Time-Contact, 2.-Time, Turn);
+	const double Reach = .5*Contact + Edge*(1. - .5*Edge/Turn);
+	return Reach * (2.*FMath::SmoothStep(Contact+Turn, 2.-Turn, Time) - 1.);
 }
 
 void FFellWalkerBody::Animate(double Steps, double Gait)
@@ -211,13 +224,14 @@ void FFellWalkerBody::Animate(double Steps, double Gait)
 	// Retain the torso clock. Only the ankle and toe tracks need to reach
 	// their contact keys sooner on a side step or a fast backpedal.
 	const double Pace = FMath::Clamp((Gait-1.)/.85, 0., 1.);
-	const double Across = FMath::Abs(StrideAxis.Y);
-	const double Lateral = Across*Across;
+	const double Lateral = SideFraction*SideFraction;
+	const double Shuffle = FMath::SmoothStep(.16,.86,SideFraction);
 	const double Length = StepLength(Speed, Pace, Lateral);
-	const double Reach = 52. + 14.*FMath::SmoothStep(-.3,.97,StrideAxis.X);
-	const double Contact = FMath::Min3(FMath::Lerp(.9-.48*Pace, .64-.35*Pace, Lateral),
-		Reach / FMath::Max(1., Length*FMath::Abs(StrideAxis.X)), 26. / FMath::Max(1., Length*Across));
-	const double HalfWidth = 9.25 + .5*Length*Contact*Across;
+	// A forward leg can extend well beyond the toe. In a shuffle the
+	// trailing boot needs to clear its partner without splitting the hips.
+	const double Contact = FMath::Min(FFellHarness::Support(Pace,Lateral),
+		(18. + 2.*Pace) / FMath::Max(1.,Length*SideFraction));
+	const double HalfWidth = FMath::Max(13., 8. + 2.*Shuffle + .5*Length*Contact*SideFraction);
 	for (int32 I=0; I<2; ++I)
 	{
 		const double Time = FMath::Fmod(Steps+I, 2.);
@@ -231,22 +245,47 @@ void FFellWalkerBody::Animate(double Steps, double Gait)
 		Walk.Sample(Key(.13,1.),Walking,Ankle,Ankle+2);
 		Run.Sample(Key(.15,.46),Running,Ankle,Ankle+2);
 
-		// Travel back by the exact ground distance during support. Allow
-		// the authored heel lift to take over while the foot swings through.
-		const double Slide = .5*Contact - FMath::Min(Time,Contact) + Contact*FMath::SmoothStep(0.,1.,Swing);
-		Plants[I].Ball = FVector(9., I ? -HalfWidth : HalfWidth, 0.) + StrideAxis*(Length*Slide);
-		Plants[I].Weight = 1. - FMath::SmoothStep(0.,.24,Swing) + FMath::SmoothStep(.54,.96,Swing);
-		// A partial blend with idle takes most of the lift out of a slow step.
-		Plants[I].Clearance = 3.8 * (1. - FMath::SmoothStep(.35,.92,Gait))
-			* FMath::Square(FMath::Sin(UE_DOUBLE_PI*Swing));
+		const double Stroke = FMath::Lerp(Contact*FFellHarness::FootTravel(Time,Contact,Swing),
+			SideStroke(Time,Contact,Length), Shuffle);
+		Plants[I].Ball = FVector(11., I ? -HalfWidth : HalfWidth, 0.) + StrideAxis*(Length*Stroke);
+		const double Lift = FMath::Lerp(10.+13.*Pace, 5.+5.*Pace, Shuffle);
+		Plants[I].Clearance = Lift*Speed*FMath::Square(FMath::Sin(UE_DOUBLE_PI*Swing));
 	}
 	for (int32 I=0; I<Joints; ++I)
 	{
 		FTransform3f Moving;
 		Moving.Blend(Walking.Bone[I],Running.Bone[I],Sprint);
 		FTransform3f& Bone = Skinning.Bone[I];
-		Bone.Blend(Standing.Bone[I],Moving,Speed);
+		// Keep the pelvis and both hip sockets together in a low stance.
+		// A full forward heel roll here forces the knee straight at the edge.
+		const bool Pelvis = I == 0 || I == 4 || I == 8;
+		const bool Boot = I == 6 || I == 7 || I == 10 || I == 11;
+		const float Weight = Pelvis || Boot ? Speed * float(1. - .91*Shuffle) : Speed;
+		Bone.Blend(Standing.Bone[I],Moving,Weight);
+		if (Pelvis) { Bone.AddToTranslation(FVector3f(0.f,0.f,-float((4.6+1.6*Pace)*Speed*Shuffle))); }
 		Bone.AddToTranslation(-Bone.TransformVectorNoScale(Bind[I]));
+	}
+	// Use the harness's counter-swing with the shorter jacket sleeves.
+	// Reserve the two object grips for the flashlight and the cube.
+	const double Pump = FFellHarness::RunBlend(Gait);
+	if (Pump <= 0.) { return; }
+	for (int32 I=0; I<2; ++I)
+	{
+		if (I ? bDrawing : bTaking) { continue; }
+		const int32 Shoulder = 13+4*I;
+		const double Side = I ? 1. : -1.;
+		const double Beat = Steps*UE_DOUBLE_PI;
+		const double Drive = -Side * FFellHarness::ArmDrive(StrideAxis,Beat);
+		const double Bend = 81. - 10.*Side*FFellHarness::ArmDrive(StrideAxis,Beat-.42);
+		const double Swing = -107. + 21.*Drive;
+		const FVector Start(Skinning.Bone[Shoulder].TransformPosition(Bind[Shoulder]));
+		const FVector Wrist(Skinning.Bone[Shoulder+2].TransformPosition(Bind[Shoulder+2]));
+		const double Upper = (Bind[Shoulder+1]-Bind[Shoulder]).Size();
+		const double Lower = (Bind[Shoulder+2]-Bind[Shoulder+1]).Size();
+		const FVector Hinge = Start + FVector(0.,Side*8.,0.)
+			+ FRotator(Swing,0.,0.).Vector()*FMath::Sqrt(Upper*Upper-64.);
+		const FVector Target = Hinge + FRotator(Swing+Bend,-Side*6.,0.).Vector()*Lower;
+		AimArm(Shoulder,FMath::Lerp(Wrist,Target,Pump));
 	}
 }
 
@@ -356,7 +395,7 @@ void FFellWalkerBody::UpdateSleeves(bool Visible)
 	}
 }
 
-void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame)
+void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame, const FVector& Contact)
 {
 	if (!Body.IsValid() || !Cuffs[0].IsValid() || !Cuffs[1].IsValid()) { return; }
 	if (Frame > 2.24f)
@@ -373,7 +412,8 @@ void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame)
 		Wrist[I] = Grip.TransformPosition(FVector(1.1,0.,0.));
 		if (I == 1) { ToElbow = Grip.GetRotation().GetAxisX(); }
 	}
-	if (bSeated && Frame <= 0.f && Wrist[0].Equals(LastWrist[0],.07) && Wrist[1].Equals(LastWrist[1],.07)) { return; }
+	if (bSeated && Frame <= 0.f && Contact.Equals(LastPedal,.015) && Wrist[0].Equals(LastWrist[0],.07) && Wrist[1].Equals(LastWrist[1],.07)) { return; }
+	LastPedal = Contact;
 	// Local coordinates of the front cushion, steering column and pedals
 	// in Saloon.blend. Keep the upper back below the authored camera.
 	const double Lean = FMath::SmoothStep(.24f,.86f,Frame)*(1.-FMath::SmoothStep(1.43f,1.82f,Frame));
@@ -390,9 +430,19 @@ void FFellWalkerBody::Drive(const FTransform& Chassis, float Frame)
 		const double Side = I == 0 ? -1. : 1.;
 		const int32 Leg = 4+4*I;
 		const FVector SeatJoint(-29.,-36.+Side*10.,57.);
-		const FVector Knee(4.5,-36.+Side*12.,60.);
-		const FVector Ankle(I ? 34.5 : 32.,-36.+Side*13.,I ? 42.6 : 41.4);
-		const FQuat Boot = FRotator(I ? 10. : 3.,Side*3.,0.).Quaternion();
+		// Measured toe cap and heel on the traveler's boots. The right toe
+		// follows the actual moving tread. Both heels rest on the floor mat.
+		const double Pitch = I ? 11.5 + 1.85*(Contact.Z-35.) : 1.;
+		const FQuat Boot = FRotator(Pitch,-6.,0.).Quaternion();
+		const FVector Toe = FVector(21.37,20.6,2.1) - FVector(Bind[10]);
+		const FVector Ankle = I ? Contact - Boot.RotateVector(Toe) : FVector(24.,-47.,42.3);
+		const double Upper = (Bind[Leg+1]-Bind[Leg]).Size();
+		const double Lower = (Bind[Leg+2]-Bind[Leg+1]).Size();
+		const FVector Axis = (Ankle-SeatJoint).GetSafeNormal();
+		const double Span = FVector::Distance(Ankle,SeatJoint);
+		const double Along = (Upper*Upper-Lower*Lower+Span*Span)/(2.*Span);
+		const FVector Pole = FVector::VectorPlaneProject(FVector(0.,Side*.09,1.),Axis).GetSafeNormal();
+		const FVector Knee = SeatJoint + Axis*Along + Pole*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
 		Link(Leg,SeatJoint,Knee);
 		Link(Leg+1,Knee,Ankle);
 		Place(Leg+2,Ankle,Boot);
@@ -461,6 +511,10 @@ void FFellWalkerBody::AdjustFooting(float Dt, double Steps, double Gait, bool St
 	InAir = FMath::Lerp(InAir, Falling ? 1. : 0., Blend);
 	const FVector Travel = BodyFrame.InverseTransformVectorNoScale(Knight.GetVelocity());
 	if (Falling) { TakeoffStep = Steps; }
+#if !UE_BUILD_SHIPPING
+	static const bool Review = FParse::Param(FCommandLine::Get(),TEXT("NightTrailReview"));
+	const bool Sample = Review && !Falling && FMath::Abs(Travel.Y) > 70. && FMath::Abs(Travel.X) < 35.;
+#endif
 
 	// Preserve the authored heel roll and toe bend. Adapt each boot to its
 	// own patch of ground before skinning, including when carrying the torch.
@@ -480,12 +534,9 @@ void FFellWalkerBody::AdjustFooting(float Dt, double Steps, double Gait, bool St
 		const FQuat Yaw = FRotator(0.,Relative,0.).Quaternion();
 		const FVector Stance = Pivot + Yaw.RotateVector(FVector(Rest.X+4.,Rest.Y,0.)-Pivot);
 		const FVector BallPoint(Shoe.TransformPosition(FVector3f(11.f,float(Rest.Y),0.f)));
-		const double Stroke = Source.X-Rest.X;
-		const double Range = .70+.30*FMath::SmoothStep(-.1,1.,StrideAxis.X);
-		const FVector Swing(Rest.X+Range*StrideAxis.X*Stroke,Source.Y+.52*StrideAxis.Y*Stroke,0.);
-		FVector Stride = FMath::Lerp(Swing, Plants[I].Ball-(BallPoint-Source), Plants[I].Weight);
+		FVector Stride = Plants[I].Ball-(BallPoint-Source);
 		const double Side = I ? -1. : 1.;
-		Stride.Y = Side*FMath::Clamp(Side*Stride.Y,7.,40.);
+		Stride.Y = Side*FMath::Max(7.5,Side*Stride.Y);
 		Stride.Z = 0.;
 		const double Move = Standing ? 0. : FMath::SmoothStep(0.,.35,Gait);
 		const FVector Flat = FMath::Lerp(Stance,Stride,Move);
@@ -513,7 +564,7 @@ void FFellWalkerBody::AdjustFooting(float Dt, double Steps, double Gait, bool St
 		const FQuat Slope = FQuat::FindBetweenNormals(FVector::UpVector,GroundUp[I]);
 		const FQuat Roll = FQuat::Slerp(FQuat::Identity,Slope,Contact);
 		FQuat Boot = Roll*FRotator(Step.Pitch,Relative,0.).Quaternion()*FQuat(Shoe.GetRotation());
-		const double HeightAbove = Source.Z - FMath::Clamp(Sole-.45,-3.,3.)*Contact + Move*Plants[I].Clearance;
+		const double HeightAbove = Source.Z - Sole + .45 + Move*Plants[I].Clearance;
 		FVector Ankle = Surface + Roll.RotateVector(FVector(0.,0.,HeightAbove)) + FVector(0.,0.,Step.Lift);
 		if (InAir > .001)
 		{
@@ -528,6 +579,13 @@ void FFellWalkerBody::AdjustFooting(float Dt, double Steps, double Gait, bool St
 		const double Thigh = (Bind[Leg+1]-Bind[Leg]).Size();
 		const double Shin = (Bind[Leg+2]-Bind[Leg+1]).Size();
 		const double Height = FMath::Sqrt(FMath::Max(0.,FMath::Square(Thigh+Shin-.4)-FVector::DistSquared2D(Hip,Ankle)));
+#if !UE_BUILD_SHIPPING
+		if (Sample)
+		{
+			SideSamples.Width = FMath::Max(SideSamples.Width,FMath::Abs(Ankle.Y));
+			SideSamples.HipDrop = FMath::Max(SideSamples.HipDrop,Hip.Z-Ankle.Z-Height);
+		}
+#endif
 		Hip.Z = FMath::Min(Hip.Z,Ankle.Z+Height);
 		const FVector Axis = (Ankle-Hip).GetSafeNormal();
 		const double Span = FMath::Max(1.,FVector::Distance(Ankle,Hip));
@@ -535,6 +593,14 @@ void FFellWalkerBody::AdjustFooting(float Dt, double Steps, double Gait, bool St
 		const FVector Bend = FRotator(0.,Relative*.57,0.).RotateVector(FVector(1.,I ? -.15 : .15,0.));
 		const FVector Knee = Hip + Axis*Along + FVector::VectorPlaneProject(Bend,Axis).GetSafeNormal()
 			*FMath::Sqrt(FMath::Max(0.,Thigh*Thigh-Along*Along));
+#if !UE_BUILD_SHIPPING
+		if (Sample)
+		{
+			const double Delta = SideSamples.bContinuous ? FVector::Distance(Knee,SideSamples.LastKnee[I]) : 0.;
+			if (Delta > SideSamples.KneeStep) { SideSamples.KneeStep = Delta; SideSamples.Interval = Dt; }
+			SideSamples.LastKnee[I] = Knee;
+		}
+#endif
 		Link(Leg,Hip,Knee);
 		Link(Leg+1,Knee,Ankle);
 		if (I == Landed)
@@ -545,6 +611,20 @@ void FFellWalkerBody::AdjustFooting(float Dt, double Steps, double Gait, bool St
 			}
 		}
 	}
+#if !UE_BUILD_SHIPPING
+	if (Review)
+	{
+		SideSamples.bContinuous = Sample;
+		if (Sample) { ++(Travel.Y < 0. ? SideSamples.Left : SideSamples.Right); }
+		else if (SideSamples.Left && SideSamples.Right)
+		{
+			UE_LOG(LogTemp,Display,TEXT("NightTrail sidestep frames L=%d R=%d max ankle offset=%.2f cm hip correction=%.2f cm peak knee step=%.2f cm over %.1f ms"),
+				SideSamples.Left,SideSamples.Right,SideSamples.Width,SideSamples.HipDrop,
+				SideSamples.KneeStep,SideSamples.Interval*1000.);
+			SideSamples = {};
+		}
+	}
+#endif
 }
 
 FVector FFellWalkerBody::BootContact(bool Left) const
@@ -616,7 +696,12 @@ void FFellWalkerBody::Tick(float Dt, double Steps, double Gait, bool HasTorch, b
 		const FVector Travel = Facing.UnrotateVector(Knight.GetVelocity());
 		if (Travel.SizeSquared2D() > 25.)
 		{
-			StrideAxis = FMath::Lerp(StrideAxis, Travel.GetSafeNormal2D(), 1.-FMath::Exp(-22.*Dt));
+			const FVector Direction = Travel.GetSafeNormal2D();
+			const double Blend = Gait < .08 ? 1. : 1.-FMath::Exp(-16.*Dt);
+			StrideAxis = FMath::Lerp(StrideAxis,Direction,Blend);
+			// Reversing from left to right is still a sidestep, even on
+			// the frame where the signed direction crosses through zero.
+			SideFraction = FMath::Lerp(SideFraction,FMath::Abs(Direction.Y),Blend);
 		}
 		Animate(Steps,Gait);
 		if (HasCube && Lean > 0.f) { LeanForCube(Lean); }
@@ -625,9 +710,10 @@ void FFellWalkerBody::Tick(float Dt, double Steps, double Gait, bool HasTorch, b
 		// later this frame. Skin once, after those two wrists have moved.
 		if (!HasTorch)
 		{
-			const bool Visible = View.Pitch < (Gait > 1. ? 8. : -5.) || FMath::Abs(Hips) > 50.;
-			if (Visible) { Skin(*Mesh,0); }
-			UpdateSleeves(Visible);
+			// A gait or pitch threshold here made an entire sleeve flash on
+			// and off as the runner crossed the edge of the camera frustum.
+			Skin(*Mesh,0);
+			UpdateSleeves(true);
 		}
 	}
 	Socket = BeltLampPose();

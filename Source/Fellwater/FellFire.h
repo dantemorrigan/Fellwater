@@ -32,7 +32,13 @@ class UFellFire : public UActorComponent
 public:
 	UFellFire();
 	void Equip(AFellwaterWalker& Knight);
-	void Reset();
+	void BindBlade(UStaticMeshComponent& Weapon);
+	void Reset(bool bKeepBlade = false);
+	void UpdateBlade(float Dt, bool bImbue, bool bReady, const FVector& Base, const FVector& Tip);
+	void IgniteBladeHit(AFellWight& Victim, const FHitResult& Hit);
+	double BladeHeat() const { return Blade.Heat; }
+	float BladeTimeLeft() const { return Blade.Remaining; }
+	float BladeCooldown() const { return Blade.Cooldown; }
 	void ConsumeFlame();
 	void TransferFlame();
 	bool Read(const FSwordInput& Input, float Dt, bool bCanEnter, bool bLodged);
@@ -60,10 +66,20 @@ private:
 		FName Bone;
 		double Strength;
 		float Age = 0, NextDamage = .55f;
+		bool bFromBlade = false;
 		TWeakObjectPtr<AFellWight> Victim;
 		TWeakObjectPtr<UPointLightComponent> Light;
+		TWeakObjectPtr<UDecalComponent> Gouge;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Coals;
 		TWeakObjectPtr<UAudioComponent> Crackle;
+	};
+	struct FBladeFlame
+	{
+		FVector Base = FVector::ZeroVector, Tip = FVector::ZeroVector;
+		FVector BaseSpeed = FVector::ZeroVector, TipSpeed = FVector::ZeroVector;
+		TWeakObjectPtr<UAudioComponent> Crackle;
+		double Heat = 0.;
+		float Remaining = 0.f, Cooldown = 0.f;
 	};
 	enum class ELayer : uint8 { Heart, Flame, Smoke, Ember, Ash, Count };
 	struct FMote
@@ -87,6 +103,9 @@ private:
 	void Burn(float Dt);
 	void SetupFX();
 	void DrawBall(const FVector& Center, double Strength, const FVector& Up, bool bFlying);
+	void DrawBlade();
+	void TemperSteel(float Seconds, float Front = -1.f);
+	void DrawHotCut(FBurn& Patch);
 	void DrawBurn(FBurn& Patch);
 	void DrawMotes(float Dt);
 	void Sheet(ELayer Layer, const FVector& Center, FVector Axis, double Width, double Height, int32 HandSlot = -1);
@@ -98,11 +117,17 @@ private:
 
 	UPROPERTY() TObjectPtr<AFellwaterWalker> Walker;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Scorch;
+	UPROPERTY() TObjectPtr<UMaterialInterface> HotGouge;
 	UPROPERTY() TObjectPtr<USoundAttenuation> Spatial;
 	UPROPERTY() TMap<FName,TObjectPtr<USoundWave>> Cues;
 	UPROPERTY() TObjectPtr<UPointLightComponent> Torch;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> BladeMesh;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SteelGlow;
+	TArray<int32> SteelSlots;
+	float Cooling = 0.f;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> HandFX;
 	TWeakObjectPtr<UAudioComponent> Hum, Rise;
+	FBladeFlame Blade;
 	TArray<FShot> Shots;
 	TArray<FBurn> Burns;
 	TArray<FMote> Motes;

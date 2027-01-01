@@ -233,10 +233,11 @@ void FFellScabbard::Pose(const FFellHarness& Rig, const FTransform& Base, double
 	// The little finger closes first and lets go last. The thumb locks the fist
 	// at the end. At rest the hand hangs with the fingers curling towards it.
 	constexpr double Lag[] = {.018,.006,-.006,-.018,.026};
-	constexpr double Hang[] = {.78,.74,.69,.63,.73};
-	const double Curl = .40 * Run * (1. - Ease(0., .12));
+	constexpr double Hang[] = {.62,.56,.51,.46,.60};
+	constexpr double Running[] = {.38,.34,.29,.23,.33};
 	for (int32 I = 0; I < 5; ++I)
 	{
+		const double Curl = (Hang[I] - Running[I]) * Run * (1. - Ease(0., .12));
 		const auto Close = [&](double A, double B) { return Ease(A+Lag[I],B+Lag[I]); };
 		const auto Part = [&](double A, double B) { return Ease(A-Lag[I],B-Lag[I]); };
 		Extension[0][I] = FMath::Lerp(Hang[I],.97,Part(0.,.19)) * (1.-Close(.21,.32)) - Curl;

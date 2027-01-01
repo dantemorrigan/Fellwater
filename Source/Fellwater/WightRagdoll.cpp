@@ -94,8 +94,9 @@ UCapsuleComponent* UWightRagdoll::Segment(FName Bone, FVector End, float Radius,
 	FQuat Centre = ParentPose * FQuat(Hinge, -FMath::DegreesToRadians(Flex)) * Basis;
 	// The sword hand opens in a pronated position. Preserve its existing
 	// axial roll so dropping the sword cannot wrench the forearm around.
-	if (Bone == TEXT("HandL") || Bone == TEXT("HandR")) { Centre = Frame; }
+	if (Bone == TEXT("HandL") || Bone == TEXT("HandR") || Bone == TEXT("Blade")) { Centre = Frame; }
 	auto* Joint = NewObject<UPhysicsConstraintComponent>(GetOwner());
+	Link.Joint = Joint;
 	Joint->SetWorldLocationAndRotation(Pivot, Frame);
 	Joint->SetDisableCollision(true);
 	Joint->SetLinearXLimit(LCM_Locked, 0);
@@ -172,7 +173,7 @@ void UWightRagdoll::Strike(FName Bone, FVector Point, FVector Momentum)
 }
 
 void UWightRagdoll::Release(UWightMesh& Body, const FWightMotion& Motion,
-	FVector Push, FName StruckBone, FVector Point)
+	FVector Push, FName StruckBone, FVector Point, bool bKeepGrip)
 {
 	if (bReleased) { return; }
 	const bool bSevered = Skin != nullptr;
@@ -202,8 +203,9 @@ void UWightRagdoll::Release(UWightMesh& Body, const FWightMotion& Motion,
 	Segment(TEXT("FootL"), Motion.Tip(TEXT("FootL"), {19,0,-10}), 7, 2, {29,16,16});
 	Segment(TEXT("ThighR"), At(TEXT("Stump")), 8.5, 9, {42,28,23}, 24);
 	if (!bSevered) { LowerLeg(Motion, false); }
-	auto* Blade = Segment(TEXT("Blade"), Motion.BladeTip(), 2.1f, 2.25, {});
-	Blade->SetPhysicsLinearVelocity(-GetOwner()->GetActorRightVector()*76.);
+	auto* Blade = Segment(TEXT("Blade"), Motion.BladeTip(), 2.1f, 2.25,
+		bKeepGrip ? FVector(10, 9, 9) : FVector::ZeroVector);
+	if (!bKeepGrip) { Blade->SetPhysicsLinearVelocity(-GetOwner()->GetActorRightVector()*76.); }
 
 	// An impulse at the source of contact lets the long neck, hands and
 	// armour lag behind. Leave the severed leg where it landed.
@@ -218,6 +220,67 @@ void UWightRagdoll::Release(UWightMesh& Body, const FWightMotion& Motion,
 	for (const FLink& Link : Links) { Simulated += Link.Shape && Link.Shape->IsSimulatingPhysics(); }
 	UE_LOG(LogTemp, Display, TEXT("Wight Chaos: %d bodies, severed=%d, chest=%s, impulse=%s"),
 		Simulated, int32(bSevered), *Chest->GetComponentLocation().ToString(), *Push.ToString());
+}
+
+void UWightRagdoll::DropBlade()
+{
+	FLink& Weapon = Links[Skin->GetBoneIndex(TEXT("Blade"))];
+	if (!Weapon.Joint) { return; }
+	Weapon.Joint->DestroyComponent();
+	Weapon.Joint = nullptr;
+	Weapon.bFree = true;
+}
+
+bool UWightRagdoll::FindRiseBase(const AActor& Player, FTransform& Base) const
+{
+	if (!bReleased || Age < 1.25f) { return false; }
+	// A shoulder can rest on a rock above the landing sound's short trace.
+	// Don't leave a survivor stuck there waiting for that cue.
+	if (Age < 2.4f && (!bLanded || FindSegment(TEXT("Pelvis"))->GetPhysicsLinearVelocity().SizeSquared() > 75.*75.))
+	{
+		return false;
+	}
+	const FVector Hip = Skin->GetSocketLocation(TEXT("Pelvis"));
+	const FVector Feet = .5 * (Skin->GetSocketLocation(TEXT("FootL")) + Skin->GetSocketLocation(TEXT("FootR")));
+	const FVector Forward = (Feet - Hip).GetSafeNormal2D(UE_SMALL_NUMBER, GetOwner()->GetActorForwardVector());
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(WightRise), false, GetOwner());
+	Query.AddIgnoredActor(&Player);
+	// The folded key carries the hips 70 cm behind the standing mark.
+	// On a crowded bank shorten this reach before changing direction.
+	const FVector Side = FVector::UpVector.Cross(Forward);
+	for (const FVector Offset : {Forward * 70., Forward * 42., Forward * 19., FVector::ZeroVector,
+		Forward * 40. + Side * 54., Forward * 40. - Side * 54., Side * 70., Side * -70., Forward * -70.})
+	{
+		const FVector Probe = Hip + Offset;
+		if (FVector::DistSquared2D(Probe, Player.GetActorLocation()) < 66.*66.) { continue; }
+		FHitResult Floor;
+		if (!GetWorld()->LineTraceSingleByChannel(Floor, Probe + FVector(0,0,25), Probe - FVector(0,0,155),
+			ECC_Visibility, Query) || Floor.ImpactNormal.Z < .72) { continue; }
+		const FVector Centre = Floor.ImpactPoint + FVector(0,0,117);
+		if (GetWorld()->LineTraceTestByChannel(Hip + FVector(0,0,25), Centre, ECC_Visibility, Query) ||
+			GetWorld()->OverlapBlockingTestByChannel(Centre, FQuat::Identity, ECC_Visibility,
+				FCollisionShape::MakeCapsule(27.f, 92.f), Query)) { continue; }
+		Base = FTransform(Forward.Rotation(), Floor.ImpactPoint);
+		return true;
+	}
+	return false;
+}
+
+void UWightRagdoll::Recover()
+{
+	SetComponentTickEnabled(false);
+	for (FLink& Link : Links)
+	{
+		if (Link.Joint) { Link.Joint->DestroyComponent(); }
+	}
+	for (FLink& Link : Links)
+	{
+		if (Link.Shape) { Link.Shape->DestroyComponent(); }
+	}
+	Links.Reset();
+	Skin = nullptr;
+	bReleased = bLanded = false;
+	Age = 0.f;
 }
 
 void UWightRagdoll::Drape(float Dt)

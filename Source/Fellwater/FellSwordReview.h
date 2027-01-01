@@ -40,6 +40,7 @@ private:
 	int32 Seen = 0;
 	int32 Contacts = 0;
 	int32 Crossings = 0;
+	int32 Returns = 0;
 	double PeakWristAngle = 0.;
 	double MaxCuffGap = 0.;
 	double MaxTipGap = 0.;

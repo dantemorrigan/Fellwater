@@ -11,7 +11,8 @@
 
 namespace FellJourneyAudio
 {
-	static UAudioComponent* Start(AActor& Owner, const TCHAR* Name, float Volume, bool Loop, const FVector* At = nullptr, float Rate = 1.f)
+	static UAudioComponent* Start(AActor& Owner, const TCHAR* Name, float Volume, bool Loop,
+		const FVector* At = nullptr, float Rate = 1.f, USoundAttenuation* Attenuation = nullptr)
 	{
 		const FString Path = FPaths::ProjectContentDir()/TEXT("JourneyAudio")/(FString(Name)+TEXT(".wav"));
 		TArray<uint8> Bytes;
@@ -56,12 +57,16 @@ namespace FellJourneyAudio
 		Voice->bAllowSpatialization = At != nullptr;
 		if (At)
 		{
-			FSoundAttenuationSettings Range;
-			Range.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
-			Range.AttenuationShapeExtents = FVector(115.,0.,0.);
-			Range.FalloffDistance = 1380.f;
-			Range.dBAttenuationAtMax = -13.f;
-			Voice->AdjustAttenuation(Range);
+			if (Attenuation) { Voice->SetAttenuationSettings(Attenuation); }
+			else
+			{
+				FSoundAttenuationSettings Range;
+				Range.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+				Range.AttenuationShapeExtents = FVector(115.,0.,0.);
+				Range.FalloffDistance = 1380.f;
+				Range.dBAttenuationAtMax = -13.f;
+				Voice->AdjustAttenuation(Range);
+			}
 			Voice->SetWorldLocation(*At);
 			Voice->SetPitchMultiplier(Rate);
 		}
@@ -79,9 +84,9 @@ namespace FellJourneyAudio
 		Start(Owner,Name,Volume,false);
 	}
 
-	void At(AActor& Owner, const TCHAR* Name, FVector Position, float Volume)
+	UAudioComponent* At(AActor& Owner, const TCHAR* Name, FVector Position, float Volume, float Rate, USoundAttenuation* Attenuation)
 	{
-		Start(Owner,Name,Volume,false,&Position);
+		return Start(Owner,Name,Volume,false,&Position,Rate,Attenuation);
 	}
 
 	void Steps(AActor& Owner, FVector At, float Amount, int32 Foot)

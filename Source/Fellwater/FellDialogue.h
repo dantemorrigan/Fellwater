@@ -42,12 +42,13 @@ public:
 	void Update(AFellwaterWalker& Knight, float DeltaSeconds);
 	void Damage(AFellwaterWalker& Knight);
 	bool IsSpeaking() const { return !Playing.IsEmpty(); }
+	float PlaybackPosition() const { return Playing.IsEmpty() ? -1.f : Playing.Last().Position; }
 	void DrawSubtitles(UCanvas& Canvas, float PromptHeight);
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void OnWorldEndPlay(UWorld& InWorld) override;
 
 #if !UE_BUILD_SHIPPING
-	float ReviewPosition() const { return Playing.IsEmpty() ? -1.f : Playing.Last().Position; }
+	float ReviewPosition() const { return PlaybackPosition(); }
 #endif
 
 private:

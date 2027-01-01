@@ -44,6 +44,16 @@ TConstArrayView<FVector2D> FFellWorldBoundary::Contour(FName Level)
 		{-14,55}, {-17,47}, {-18,7}, {-17,-17}, {-14,-25}, {-7,-25}
 	};
 	if (Level == TEXT("Fellwater")) { return Fellwater; }
+	if (Level == TEXT("TitanCliff"))
+	{
+		// Follow both cirques and narrow to the last intact bridge pier.
+		static const FVector2D Cliff[] = {
+			{-84,-39},{24,-126},{168,-240},{330,-215},{577,-171},{756,-162},
+			{811,-109},{821,-87},{880,-87},{880,-73},{821,-73},{805,-43},
+			{709,75},{600,224},{507,267},{336,238},{161,153},{39,110},{-75,43}
+		};
+		return Cliff;
+	}
 	if (Level == TEXT("Hearth")) { return Hearth; }
 	if (Level == TEXT("Moonfall")) { return Moonfall; }
 	if (Level == TEXT("Blackwater")) { return Blackwater; }
@@ -279,6 +289,8 @@ void FFellWorldBoundary::Tick(AFellwaterWalker& Walker, float Dt)
 	}
 
 	// Allow a jump skimming the perimeter to land back on its original side.
+	// The bed of the glacial gorge is scenery, hundreds of metres below the bridge.
+	if (Walker.Cliff && bFalling && Here.X > 81200. && Here.Z < 18400.) { bVoid = true; }
 	const bool bOutside = Margin < -.03 && (!bFalling || Down > 370. || Margin < -2.);
 	bReturning = bOutside || bVoid || Trapped(Walker, Dt);
 	if (!bReturning || Retry > 0.f)

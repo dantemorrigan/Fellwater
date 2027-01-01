@@ -6,8 +6,11 @@
 struct FEnvironmentReview
 {
 	void Tick(class AFellwaterWalker& Walker, class APlayerController& Player);
+	void TickPicture(AFellwaterWalker& Walker, APlayerController& Player);
+	TSharedPtr<class FFellPictureMeter> PictureMeter;
 	void TickTurns(AFellwaterWalker& Walker, APlayerController& Player, struct FSwordInput& Input);
 	bool bTurns = false;
+	bool bPicturePair = false;
 	int32 Sweep = 0;
 	uint64 FirstPresent = 0;
 	uint32 FirstPipeline = 0;

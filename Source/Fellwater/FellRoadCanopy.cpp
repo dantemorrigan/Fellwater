@@ -3,14 +3,17 @@
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Math/Float16Color.h"
 
 namespace RoadCanopy
 {
+	constexpr int32 Stations = 2048;
 	// MA_Summer wires these controls to FlattenNormal. Negative flatness
 	// extrapolates past the sampled normal (11x on the half_02 needles)
 	// and can turn it below the surface. Zero keeps the authored normal map.
@@ -317,30 +320,42 @@ namespace RoadCanopy
 	}
 
 	void DressSlopes(TConstArrayView<FVector3f> Road, UStaticMeshComponent& Highway, UStaticMeshComponent* Threshold,
-		UStaticMesh& Sapling, UStaticMesh& Fir)
+		UStaticMesh& Sapling, UStaticMesh& Fir, UInstancedStaticMeshComponent& Ridge)
 	{
-		// The tall half-spruces expose the rising bank below their crowns.
-		// Use shorter, full-skirted trees on uphill faces and thin the backs
-		// of the ridges. Keep this pass independent of the verge's random stream.
+		// A coarse survey could mark a whole 20 by 10 m patch as planted
+		// because of one sapling. Fill gaps between actual mature crowns.
+		auto CellAt = [](const FVector& Point)
+		{
+			return FIntPoint(FMath::FloorToInt(Point.X / 435.), FMath::FloorToInt(Point.Y / 435.));
+		};
+		TSet<FIntPoint> Canopy;
+		for (int32 I = 0; I < Ridge.GetInstanceCount(); ++I)
+		{
+			FTransform Pose;
+			if (Ridge.GetInstanceTransform(I, Pose, true)) { Canopy.Add(CellAt(Pose.GetLocation())); }
+		}
 		FRandomStream Random(5629);
+		FRandomStream Crown(91827);
 		const FCollisionQueryParams Query(SCENE_QUERY_STAT(RoadSlopes), true);
 		const FVector Up(0., 0., 2600.);
-		TArray<FTransform> Young, Mature;
+		TArray<FTransform> Young, Mature, Backdrop;
+		const double RidgeHeight = 2. * Ridge.GetStaticMesh()->GetBounds().BoxExtent.Z;
 		const double YoungHeight = 2. * Sapling.GetBounds().BoxExtent.Z;
 		const double FirHeight = 2. * Fir.GetBounds().BoxExtent.Z;
 		int32 ThresholdRoots = 0;
 		for (int32 Side : {-1, 1})
 		{
-			const int32 Before = Young.Num() + Mature.Num();
+			const int32 Before = Young.Num() + Mature.Num() + Backdrop.Num();
 			TSet<FIntPoint> Surveyed, Planted;
-			for (double Row = 109000.; Row > -16400.; Row -= Random.FRandRange(268.f, 382.f))
+			for (double Row = 109000.; Row > -16400.; Row -= Random.FRandRange(237.f, 345.f))
 			{
-				for (double Band = 1320.; Band < 5630.; Band += Random.FRandRange(257.f, 375.f))
+				const double Reach = Side > 0 && FMath::Abs(Row) < 9380. ? 7650. : 5790.;
+				for (double Band = 1320.; Band < Reach; Band += Random.FRandRange(237.f, 347.f))
 				{
 					const double Y = Row + Random.FRandRange(-128.f, 128.f);
 					const double Depth = Band + Random.FRandRange(-105.f, 105.f);
 					// Exclude the trail and its authored encounter, including overhang.
-					if (Side > 0 && (FMath::Abs(Y) < 1850. ||
+					if (Side > 0 && (FMath::Abs(Y) < 1580. ||
 						(FMath::Abs(Y - 67500.) < 960. && Depth < 1830.))) { continue; }
 					const FVector Centre = CentreAt(Road, Y);
 					FVector P = Centre + FVector(Side * Depth, 0., 0.);
@@ -355,9 +370,24 @@ namespace RoadCanopy
 					const double Rise = (Hit.ImpactPoint.Z - Centre.Z - 125.) / Depth;
 					const double Facing = -Side * Hit.ImpactNormal.X;
 					const double Exposure = FMath::SmoothStep(-.065, .135, Rise + .24 * Facing);
-					if (Random.FRand() > .31 + .68 * Exposure) { continue; }
-
-					const bool Tall = Random.FRand() < (Depth > 2250. ? .125f : .055f);
+					bool Occupied = true;
+					if (Depth >= 1930.) { Canopy.Add(CellAt(P), &Occupied); }
+					if (!Occupied)
+					{
+						const double Height = Crown.FRandRange(1030.f, 2190.f);
+						const double Scale = Height / RidgeHeight;
+						const double Width = Scale * Crown.FRandRange(1.01f, 1.36f);
+						const FVector Root = Hit.ImpactPoint - FVector(0.,0., Height * (.047 + .085 * (1. - Hit.ImpactNormal.Z)));
+						const FRotator Turn(Crown.FRandRange(-4.f,4.f), Crown.FRandRange(-180.f,180.f), Crown.FRandRange(-4.f,4.f));
+						Backdrop.Emplace(Turn, Root, FVector(Width,Width,Scale));
+						Planted.Add(Cell);
+						if (InWood) { ++ThresholdRoots; }
+						continue;
+					}
+					// Low skirts hide the exposed soil below the canopy. Keep
+					// full-detail firs sparse on slopes hidden by the ridge.
+					if (Random.FRand() > .76 + .24 * Exposure) { continue; }
+					const bool Tall = Random.FRand() < (Depth > 2250. ? .089f : .055f);
 					const double Height = Tall ? Random.FRandRange(640.f, 1120.f) :
 						Random.FRandRange(170.f, 338.f) * (.87 + .48 * Exposure);
 					const double Scale = Height / (Tall ? FirHeight : YoungHeight);
@@ -371,13 +401,57 @@ namespace RoadCanopy
 				}
 			}
 			UE_LOG(LogTemp, Display, TEXT("Highway: %s slope %d roots in %d/%d traced 20x10m cells"),
-				Side < 0 ? TEXT("west") : TEXT("east"), Young.Num() + Mature.Num() - Before, Planted.Num(), Surveyed.Num());
+				Side < 0 ? TEXT("west") : TEXT("east"), Young.Num() + Mature.Num() + Backdrop.Num() - Before, Planted.Num(), Surveyed.Num());
 		}
 		const int32 Small = PlantSlope(Highway, Sapling, Young, 19600);
 		const int32 Large = PlantSlope(Highway, Fir, Mature, 26900);
-		UE_LOG(LogTemp, Display, TEXT("Highway: slope instances %d young spruce, %d full fir, %d on GreenThreshold"),
-			Small, Large, ThresholdRoots);
+		const int32 Filled = PlantSlope(Highway, *Ridge.GetStaticMesh(), Backdrop, 26900);
+		UE_LOG(LogTemp, Display, TEXT("Highway: slope instances %d young spruce, %d full fir, %d on GreenThreshold, %d gaps filled"),
+			Small, Large, ThresholdRoots, Filled);
 	}
+}
+
+void FFellTyreTracks::Prepare(UStaticMeshComponent& Road)
+{
+	auto* Surface = Road.CreateDynamicMaterialInstance(0);
+	if (!Surface) { return; }
+	TArray64<uint8> Empty;
+	Empty.SetNumZeroed(RoadCanopy::Stations * sizeof(FFloat16Color));
+	UTexture2D* Map = UTexture2D::CreateTransient(RoadCanopy::Stations, 1, PF_FloatRGBA, NAME_None, Empty);
+	if (!Map) { return; }
+	Map->NeverStream = true;
+	Map->SRGB = false;
+	Map->Filter = TF_Bilinear;
+	Map->AddressX = Map->AddressY = TA_Clamp;
+	Map->UpdateResource();
+	Surface->SetTextureParameterValue(TEXT("TyreStrip"), Map);
+	Surface->SetScalarParameterValue(TEXT("TyreWeight"), 1.f);
+	Strip = Map;
+}
+
+void FFellTyreTracks::Record(double Station, double Left, double Right)
+{
+	// UV.y runs south from -1351 m to +1 m. The front axle stops at +2.32.
+	const int32 Index = FMath::FloorToInt((Station + 102000.) / 50.);
+	if (Index <= LastIndex || Index >= RoadCanopy::Stations || !Strip.IsValid() || !Strip->GetResource()) { return; }
+	// Never paint across a camera review jump. Interpolate small gaps on slow frames.
+	const int32 Count = LastIndex == INDEX_NONE || Index - LastIndex > 10 ? 1 : Index - LastIndex;
+	const FVector2D Offsets(Left * .01, Right * .01);
+	auto* Pixels = new FFloat16Color[Count];
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const FVector2D Pair = FMath::Lerp(LastOffsets, Offsets, double(I + 1) / Count);
+		Pixels[I] = FFloat16Color(FLinearColor(float(Pair.X), float(Pair.Y), 1.f, 1.f));
+	}
+	const auto* Region = new FUpdateTextureRegion2D(Index - Count + 1, 0, 0, 0, Count, 1);
+	Strip->UpdateTextureRegions(0, 1, Region, Count * sizeof(FFloat16Color), sizeof(FFloat16Color),
+		reinterpret_cast<uint8*>(Pixels), [](uint8* Data, const FUpdateTextureRegion2D* Area)
+		{
+			delete[] reinterpret_cast<FFloat16Color*>(Data);
+			delete Area;
+		});
+	LastIndex = Index;
+	LastOffsets = Offsets;
 }
 
 void FellRoadCanopy(UWorld& World, TConstArrayView<FVector3f> Road, UStaticMeshComponent* Surface)
@@ -532,7 +606,7 @@ void FellRoadCanopy(UWorld& World, TConstArrayView<FVector3f> Road, UStaticMeshC
 	UE_LOG(LogTemp, Display, TEXT("Highway: canopy %d groups, %d bank plants added, outer belt 295m, %d shrubs cleared at apron"), Groups, Added, Trimmed);
 	if (Sapling && Plants[Fir].Group)
 	{
-		DressSlopes(Road, *Surface, Threshold, *Sapling, *Plants[Fir].Group->GetStaticMesh());
+		DressSlopes(Road, *Surface, Threshold, *Sapling, *Plants[Fir].Group->GetStaticMesh(), *Plants[Distant].Group);
 	}
 	else
 	{

@@ -140,6 +140,18 @@ void FFellChapel::Init(APawn* Pawn)
 		Solid->SetGenerateOverlapEvents(false);
 		Solid->RegisterComponent();
 	};
+	// Both barred lights in SM_ChapelNave share a deep reveal. The inner
+	// lining laps the masonry so the wight cannot be seen through a seam.
+	for (double X : {480.,560.})
+	{
+		Part(Root, Board, Coal, FVector(X,153,167), FVector(68,4,128));
+		for (int32 I=0; I<6; ++I)
+		{
+			Part(Root, Board, Oak, FVector(X,158,112.+22.*I), FVector(67,6,21.65),
+				FRotator(0.,0.,I%2 ? 180. : 0.));
+		}
+		Block(Root,FVector(X,156,167),FVector(34,6,64));
+	}
 	// The reveal is 48 cm deep. Leave the arched head fixed above the
 	// opening so the far corners clear the vault on both sides of the pivot.
 	// The arch springs at 173 cm with a 64 cm radius. Run the plank ends

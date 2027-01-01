@@ -22,8 +22,9 @@
   <path fill="url(#edge)" d="M5 11 Q139 8 245 9 L353 8 L333 9 L550 10 L191 11 Z
     M4 72 L157 71 L248 72 L551 71 L397 74 L293 73 L144 74 Z"/>
   <path fill="#f9c58b" opacity=".52" d="M43 14 L71 12 L97 13 Z M115 5 L153 5 L146 6 Z
-    M77 77 L131 76 L137 77 Z M209 77 L298 75 L260 77 Z M463 27 L499 24 L468 28 Z
-    M450 56 L489 57 L492 58 Z M44 68 L117 69 L68 70 Z"/>
-  <path fill="#fbce90" d="M7 42 Q26 41 40 37 L52 42 L40 47 Q28 43 7 42 Z
-    M37 32 L56 42 L37 52 L47 43 Z" fill-rule="evenodd"/>
+    M77 77 L131 76 L137 77 Z M209 77 L298 75 L260 77 Z M463 17 L499 14 L468 18 Z
+    M450 65 L489 66 L492 67 Z M44 68 L117 69 L68 70 Z"/>
+  <!-- Keep the point inside the left 4% of every stretched selection brush. -->
+  <path fill="#fbce90" d="M1 42 Q9 41 15 38 L20 42 L15 46 Q9 43 1 42 Z
+    M13 34 L22 42 L13 50 L18 42 Z" fill-rule="evenodd"/>
 </svg>

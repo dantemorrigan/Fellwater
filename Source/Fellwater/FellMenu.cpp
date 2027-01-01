@@ -13,6 +13,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
@@ -118,7 +120,8 @@ void SFellMenu::Construct(const FArguments&, AFellwaterWalker* InWalker)
 	[
 		SNew(SBackgroundBlur).BlurStrength_Lambda([this]
 		{
-			if (Current == EPage::Settings || Current == EPage::Controls) { return 6.f; }
+			if (Current == EPage::Preview) { return 0.f; }
+			if (Current == EPage::Settings || Current == EPage::Controls || Current == EPage::Calibration) { return 6.f; }
 			return Walker.IsValid() && Walker->bAtTitle ? 0.f : 2.8f;
 		}).Padding(0)
 		[
@@ -134,17 +137,42 @@ void SFellMenu::Construct(const FArguments&, AFellwaterWalker* InWalker)
 					[ SAssignNew(Landscapes, SOverlay) ]
 				]
 			]
-			+ SOverlay::Slot()[ SNew(FellMenuStyle::SFellVeil).Visibility(EVisibility::HitTestInvisible) ]
+			+ SOverlay::Slot()[ SNew(FellMenuStyle::SFellVeil).Visibility_Lambda([this]
+			{
+				return Current == EPage::Preview ? EVisibility::Hidden : EVisibility::HitTestInvisible;
+			}) ]
 			+ SOverlay::Slot()
 			[
 				SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[
-					SAssignNew(Page, SBox).WidthOverride(1920).HeightOverride(1080)
+					SNew(SBox).WidthOverride(1920.f / FellUI::MenuScale).HeightOverride(1080.f / FellUI::MenuScale)
+					.HAlign(HAlign_Center).VAlign(VAlign_Center)
+					[ SAssignNew(Page, SBox).WidthOverride(1920).HeightOverride(1080) ]
 				]
 			]
 		]
 	];
-	ShowHome();
+	bFirstCalibration = InWalker->bAtTitle && InWalker->GetWorld()->WorldType == EWorldType::Game
+		&& !InWalker->Settings->Calibration.bComplete && InWalker->Settings->Enabled(FFellSettings::ImageCalibration);
+#if !UE_BUILD_SHIPPING
+	// Other standalone review scripts start on the title page and never complete onboarding.
+	const TCHAR* Args = FCommandLine::Get();
+	if (FParse::Param(Args, TEXT("GraphicsAudit"))) { bFirstCalibration = false; }
+	FString Token;
+	while (bFirstCalibration && FParse::Token(Args, Token, false))
+	{
+		if (Token.StartsWith(TEXT("-")) && Token.EndsWith(TEXT("Review")) && !Token.Equals(TEXT("-CalibrationReview"), ESearchCase::IgnoreCase))
+		{
+			bFirstCalibration = false;
+		}
+	}
+#endif
+	if (bFirstCalibration)
+	{
+		Draft = *InWalker->Settings;
+		ShowCalibration();
+	}
+	else { ShowHome(); }
 }
 
 void SFellMenu::BeginPage(EPage PageType)
@@ -159,8 +187,8 @@ void SFellMenu::BeginPage(EPage PageType)
 TSharedRef<SWidget> SFellMenu::KeyGuide() const
 {
 	using FellMenuStyle::Legend;
-	const bool bSettings = Current == EPage::Settings;
-	const bool bBack = Current != EPage::Home;
+	const bool bSettings = Current == EPage::Settings || Current == EPage::Calibration;
+	const bool bBack = Current != EPage::Home && !(Current == EPage::Calibration && bFirstCalibration);
 	auto Guide = SNew(SOverlay);
 	for (bool bPad : {false, true})
 	{
@@ -195,11 +223,13 @@ TSharedRef<SWidget> SFellMenu::Button(EAction Action, FText Text, FName Icon)
 {
 	using namespace FellUI;
 	const bool bSmall = Current == EPage::Settings || Current == EPage::Controls;
+	const float Height = bSmall ? 62.f : Current == EPage::Places ? 72.f : 82.f;
 	const int32 Index = Actions.Add(Action) + (Current == EPage::Settings ? FFellSettings::Count : 0);
 	const float Size = bSmall ? 32.f : 45.f;
-	return SNew(SBox).HeightOverride(bSmall ? 62 : 82)
+	return SNew(SBox).HeightOverride(Height)
 	[
 		SNew(SButton).ButtonStyle(FellMenuStyle::FlatButton()).ContentPadding(0).IsFocusable(false)
+		.Tag(Action == EAction::Apply ? FName(TEXT("ApplySettings")) : NAME_None)
 		.HAlign(HAlign_Fill).VAlign(VAlign_Fill).Cursor(EMouseCursor::Hand)
 		.OnHovered_Lambda([this, Index] { HoveredRow = Index; })
 		.OnUnhovered_Lambda([this, Index] { if (HoveredRow == Index) { HoveredRow = INDEX_NONE; } })
@@ -248,16 +278,21 @@ void SFellMenu::ShowHome(EAction Focus)
 	{
 		Choices->AddSlot().AutoHeight()[ Button(EAction::Play, LOCTEXT("Start","Start Demo"), TEXT("Marks/Story")) ];
 		Choices->AddSlot().AutoHeight()[ Button(EAction::Explore, LOCTEXT("Explore","Free Exploration"), TEXT("Marks/Explore")) ];
+		Choices->AddSlot().AutoHeight()[ Button(EAction::Duel, LOCTEXT("Duel","Duel Arena"), TEXT("Marks/Summon")) ];
 	}
 	else
 	{
 		Choices->AddSlot().AutoHeight()[ Button(EAction::Play, LOCTEXT("Resume","Resume"), TEXT("Marks/Resume")) ];
-		if (bDuel)
+		if (Walker->bArena)
+		{
+			Choices->AddSlot().AutoHeight()[ Button(EAction::Duel, LOCTEXT("Rematch","Restart Duel"), TEXT("Marks/Summon")) ];
+		}
+		else if (bDuel)
 		{
 			Choices->AddSlot().AutoHeight()[ Button(EAction::Spawn, bEnemy ? LOCTEXT("Respawn","Respawn Enemy") : LOCTEXT("Spawn","Spawn Enemy"), TEXT("Marks/Summon")) ];
 			if (bEnemy) { Choices->AddSlot().AutoHeight()[ Button(EAction::Remove, LOCTEXT("Remove","Remove Enemy"), TEXT("Marks/Banish")) ]; }
 		}
-		if (Walker->CanRecover())
+		if (!Walker->bArena && Walker->CanRecover())
 		{
 			Choices->AddSlot().AutoHeight()[ Button(EAction::SafeGround, LOCTEXT("Unstuck","Unstuck"), TEXT("Marks/Explore")) ];
 		}
@@ -286,12 +321,19 @@ void SFellMenu::ShowPlaces()
 		View(EAction::Moonfall, TEXT("Chapel.png"));
 		View(EAction::Hearth, TEXT("Hearth.png"));
 		View(EAction::Blackwater, TEXT("Blackwater.png"));
+		View(EAction::GreatHall, TEXT("GreatHall.png"));
+		View(EAction::NPCRoom, TEXT("Shepherd.png"));
 	}
 	auto Choices = SNew(SVerticalBox);
 	Choices->AddSlot().AutoHeight()[ Button(EAction::Valley, LOCTEXT("Valley","Fellwater Valley"), TEXT("Marks/Valley")) ];
 	Choices->AddSlot().AutoHeight()[ Button(EAction::Moonfall, LOCTEXT("Moonfall","Moonfall Chapel"), TEXT("Marks/Chapel")) ];
 	Choices->AddSlot().AutoHeight()[ Button(EAction::Hearth, LOCTEXT("Hearth","Hearth Vale"), TEXT("Marks/Hearth")) ];
 	Choices->AddSlot().AutoHeight()[ Button(EAction::Blackwater, LOCTEXT("Blackwater","Blackwater Wood"), TEXT("Marks/Blackwater")) ];
+	Choices->AddSlot().AutoHeight()[ Button(EAction::GreatHall, LOCTEXT("GreatHall","Blackspire Hall"), TEXT("Marks/Hearth")) ];
+	if (!UE_BUILD_SHIPPING || FPackageName::DoesPackageExist(TEXT("/Game/Lab/NPCRoom")))
+	{
+		Choices->AddSlot().AutoHeight()[ Button(EAction::NPCRoom, LOCTEXT("NPCRoom","Shepherd's Lane"), TEXT("Marks/Explore")) ];
+	}
 	Choices->AddSlot().AutoHeight().Padding(0,12,0,0)[ Button(EAction::Back, LOCTEXT("Back","Back"), TEXT("Marks/Back")) ];
 	ShowList(Choices, LOCTEXT("Explore","Free Exploration"));
 }
@@ -361,6 +403,7 @@ void SFellMenu::LoadingDrawn()
 			Menu->bTravelling = false;
 			Menu->Destination = NAME_None;
 			Menu->bStoryTravel = false;
+			Menu->bInsideKeep = false;
 			Menu->Message = LOCTEXT("MissingMap", "Level unavailable. Check the game files.");
 			Menu->SetVisibility(EVisibility::Visible);
 			if (!Weak->bAtTitle) { Player->SetPause(true); }
@@ -370,7 +413,8 @@ void SFellMenu::LoadingDrawn()
 	});
 	// OpenLevel queues travel for the next engine tick. Present this opaque
 	// HUD first, then skip UE's redundant pre-unload viewport redraw.
-	const TCHAR* Options = bStoryTravel ? (bGamepad ? TEXT("quiet?Story?Pad") : TEXT("quiet?Story")) : TEXT("quiet");
+	const TCHAR* Options = bInsideKeep ? TEXT("quiet?InsideKeep") : bStoryTravel ? (bGamepad ? TEXT("quiet?Story?Pad") : TEXT("quiet?Story")) :
+		(bGamepad && Destination == FName(FellLevel::Duel) ? TEXT("quiet?Pad") : TEXT("quiet"));
 	UGameplayStatics::OpenLevel(Walker.Get(), Destination, true, Options);
 }
 
@@ -387,9 +431,13 @@ FText SFellMenu::Description() const
 	{
 	case EAction::Play: return Walker->bAtTitle ? LOCTEXT("StoryDesc","Drive the empty highway to Green Forest.") : LOCTEXT("ResumeDesc","Return to the game.");
 	case EAction::Explore: return LOCTEXT("ExploreDesc","Choose a place to explore outside the story.");
+	case EAction::Duel: return Walker->bArena ? LOCTEXT("RestartDuel","Restore both knights and begin another bout.") :
+		LOCTEXT("DuelDesc","Face a knight in your own armour beneath the walls of Blackspire.");
 	case EAction::Valley: return LOCTEXT("ValleyDesc","Follow the brook through the sunlit pasture.");
 	case EAction::Moonfall: return LOCTEXT("ChapelDesc","Climb the moonlit trail to the chapel.");
 	case EAction::Hearth: return LOCTEXT("HearthDesc","Walk the empty village road to Blackspire.");
+	case EAction::GreatHall: return LOCTEXT("GreatHallDesc","Search the ruined hall for a way down to the catacombs.");
+	case EAction::NPCRoom: return LOCTEXT("RoomDesc","Meet Rowan, a shepherd looking for a lost ewe after dark. NPC test scene.");
 	case EAction::Blackwater: return LOCTEXT("BlackwaterDesc","Follow a damp trail through the spruce at dusk.");
 	case EAction::Spawn: return LOCTEXT("SpawnHint","Face open ground to summon a wight.");
 	case EAction::Remove: return LOCTEXT("RemoveHint","Dismiss the wight and restore your health.");
@@ -483,19 +531,26 @@ void SFellMenu::Activate(EAction Action)
 		Walker->CloseMenu();
 		break;
 	case EAction::Hearth:
+	case EAction::GreatHall:
 	case EAction::Blackwater:
 	case EAction::Moonfall:
+	case EAction::NPCRoom:
+	case EAction::Duel:
 	case EAction::Title:
 	{
 		const TCHAR* Map = FellLevel::Valley;
+		if (Action == EAction::Duel) { Map = FellLevel::Duel; }
 		if (Action == EAction::Moonfall) { Map = FellLevel::Chapel; }
+		if (Action == EAction::NPCRoom) { Map = TEXT("/Game/Lab/NPCRoom"); }
 		if (Action == EAction::Hearth) { Map = FellLevel::Hearth; }
+		if (Action == EAction::GreatHall) { Map = FellLevel::Hearth; }
 		if (Action == EAction::Blackwater) { Map = FellLevel::Blackwater; }
 		if (!FPackageName::DoesPackageExist(Map))
 		{
 			Message = LOCTEXT("MissingMap", "Level unavailable. Check the game files.");
 			break;
 		}
+		bInsideKeep = Action == EAction::GreatHall;
 		Destination = FName(Map);
 		Walker->CloseMenu(true);
 		break;
@@ -520,6 +575,7 @@ void SFellMenu::Activate(EAction Action)
 		break;
 	case EAction::Defaults:
 		Draft = FFellSettings();
+		Draft.Calibration = Walker->Settings->Calibration;
 		Draft.PreviewAudio(*Walker->Soundscape);
 		break;
 	case EAction::Controls:
@@ -540,14 +596,25 @@ void SFellMenu::Activate(EAction Action)
 			Draft.ReadWindowMode();
 			Draft.RefreshUpscaling();
 		}
-		*Walker->Settings = Draft;
 		Draft.ApplyVideo();
-		Draft.Save();
+		if (!Draft.Save())
+		{
+			Walker->Settings->ApplyVideo();
+			Walker->ApplyLens();
+			Walker->Settings->PreviewAudio(*Walker->Soundscape);
+			if (Current == EPage::ConfirmDisplay) { RevertDisplay(); }
+			Message = LOCTEXT("WriteError", "Could not save settings. Check the user settings file and try again.");
+			return;
+		}
+		*Walker->Settings = Draft;
+		Walker->ApplyCalibration(Draft.Calibration);
+		Walker->ApplyLens();
 		Draft.PreviewAudio(*Walker->Soundscape);
 		ShowHome(EAction::Settings);
 		break;
 	case EAction::Back:
-		if (Current == EPage::ConfirmDisplay) { RevertDisplay(); }
+		if (Current == EPage::Preview || Current == EPage::Calibration) { LeaveCalibration(false); }
+		else if (Current == EPage::ConfirmDisplay) { RevertDisplay(); }
 		else if (Current == EPage::Controls) { ShowSettings(true); }
 		else if (Current == EPage::Places) { ShowHome(EAction::Explore); }
 		else
@@ -562,7 +629,7 @@ void SFellMenu::Activate(EAction Action)
 void SFellMenu::PreviewDisplay()
 {
 	PreviousOutput = FFellSettings::FOutput::Current();
-	PendingOutput.Request();
+	if (!PendingOutput.IsActive()) { PendingOutput.Request(); }
 	if (PendingOutput.Mode == EWindowMode::WindowedFullscreen && PendingOutput.IsActive()) { Draft.ReadWindowMode(); }
 	BeginPage(EPage::ConfirmDisplay);
 	const double Started = FPlatformTime::Seconds();
@@ -594,7 +661,7 @@ void SFellMenu::PreviewDisplay()
 
 void SFellMenu::RevertDisplay()
 {
-	PreviousOutput.Request();
+	if (!PreviousOutput.IsActive()) { PreviousOutput.Request(); }
 	// Restoring an exclusive mode may also take several frames.
 	if (PreviousOutput.IsActive()) { FinishRevert(); return; }
 	RestoreUntil = FPlatformTime::Seconds() + 2.;
@@ -614,6 +681,7 @@ void SFellMenu::FinishRevert()
 		Safe.Request();
 	}
 	Draft.ReadWindowMode();
+	SettingsGroup = 0;
 	ShowSettings(true);
 	Selected = FFellSettings::Resolution;
 	Message = bRestored
@@ -653,9 +721,9 @@ FReply SFellMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 	if (bTravelling) { return FReply::Handled(); }
 	const FKey Key = Event.GetKey();
 	bGamepad = Key.IsGamepadKey();
-	const bool bSettings = Current == EPage::Settings;
-	const int32 FirstAction = bSettings ? FFellSettings::Count : 0;
-	const int32 Total = FirstAction + Actions.Num();
+	if (Current == EPage::Calibration || Current == EPage::Preview) { return HandleCalibrationKey(Event); }
+	if (Current == EPage::Settings) { return SettingsKey(Event); }
+	const int32 Total = Actions.Num();
 	if (Key == EKeys::Home) { SelectRow(0); }
 	else if (Key == EKeys::End) { SelectRow(Total - 1); }
 	else if (Key == EKeys::Up || Key == EKeys::W || Key == EKeys::Gamepad_DPad_Up)
@@ -668,18 +736,15 @@ FReply SFellMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 	}
 	else if (Key == EKeys::Left || Key == EKeys::A || Key == EKeys::Gamepad_DPad_Left)
 	{
-		if (Selected < FirstAction) { Change(Selected, -1); }
-		else if (bSettings || Current == EPage::Controls || Current == EPage::ConfirmDisplay) { SelectRow(FMath::Max(FirstAction, Selected - 1)); }
+		if (Current == EPage::Controls || Current == EPage::ConfirmDisplay) { SelectRow(FMath::Max(0, Selected - 1)); }
 	}
 	else if (Key == EKeys::Right || Key == EKeys::D || Key == EKeys::Gamepad_DPad_Right)
 	{
-		if (Selected < FirstAction) { Change(Selected, 1); }
-		else if (bSettings || Current == EPage::Controls || Current == EPage::ConfirmDisplay) { SelectRow(FMath::Min(Total - 1, Selected + 1)); }
+		if (Current == EPage::Controls || Current == EPage::ConfirmDisplay) { SelectRow(FMath::Min(Total - 1, Selected + 1)); }
 	}
 	else if (!Event.IsRepeat() && (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom))
 	{
-		if (Selected < FirstAction) { Change(Selected, 1); }
-		else { Activate(Actions[Selected - FirstAction]); }
+		Activate(Actions[Selected]);
 	}
 	else if (!Event.IsRepeat() && (Key == EKeys::Escape || Key == EKeys::Tab || Key == EKeys::Gamepad_FaceButton_Right
 		|| Key == EKeys::Gamepad_Special_Left || Key == EKeys::Gamepad_Special_Right))
@@ -694,11 +759,20 @@ FReply SFellMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 void SFellMenu::Change(int32 Row, int32 Direction)
 {
 	Message = FText::GetEmpty();
+	if (Row == FFellSettings::ImageCalibration)
+	{
+		if (Walker.IsValid() && Draft.Enabled(Row))
+		{
+			PreviousCalibration = Draft.Calibration;
+			Walker->Soundscape->MenuClick(true);
+			ShowCalibration();
+		}
+		return;
+	}
 	const int32 Previous = Draft.Rows[Row].Value;
 	Draft.Adjust(Row, Direction);
 	if (!Walker.IsValid() || (Draft.Rows[Row].Value == Previous && Row != FFellSettings::VSync)) { return; }
-	if (Row == FFellSettings::Subtitles) { Walker->Settings->SetSubtitlesEnabled(Draft.SubtitlesEnabled()); }
-	else if (Row >= FFellSettings::Master) { Draft.PreviewAudio(*Walker->Soundscape); }
+	if (Row >= FFellSettings::Master) { Draft.PreviewAudio(*Walker->Soundscape); }
 	Walker->Soundscape->MenuClick(true);
 }
 
@@ -717,7 +791,9 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 	};
 	auto Controls = SNew(SHorizontalBox);
 	const bool bVolume = Row >= FFellSettings::Master;
-	if (bVolume)
+	const bool bSlider = bVolume || Row == FFellSettings::Bloom || Row == FFellSettings::Grain
+		|| Row == FFellSettings::Aberration || Row == FFellSettings::DLSSSharpness || Row == FFellSettings::FSRSharpness;
+	if (bSlider)
 	{
 		static const FSliderStyle VolumeStyle = []()
 		{
@@ -738,30 +814,31 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 				if (Current == EPage::Settings && Walker.IsValid()) { Walker->Soundscape->MenuClick(true); }
 			})
 			.SliderBarColor(Silver.CopyWithNewOpacity(.7f)).SliderHandleColor(Gold)
-			.Value_Lambda([this, Row] { return Draft.Rows[Row].Value / 100.f; })
+			.Value_Lambda([this, Row] { return float(Draft.Rows[Row].Value) / Draft.Rows[Row].Max; })
 			.OnValueChanged_Lambda([this, Row](float Value)
 			{
-				Draft.Rows[Row].Value = FMath::RoundToInt(Value * 100.f);
-				if (Walker.IsValid()) { Draft.PreviewAudio(*Walker->Soundscape); }
+				Draft.Rows[Row].Value = FMath::RoundToInt(Value * Draft.Rows[Row].Max);
+				if (Row >= FFellSettings::Master && Walker.IsValid()) { Draft.PreviewAudio(*Walker->Soundscape); }
 			})
 		];
 	}
-	else { Controls->AddSlot().AutoWidth()[ Arrow(-1) ]; }
+	else if (Row != FFellSettings::ImageCalibration) { Controls->AddSlot().AutoWidth()[ Arrow(-1) ]; }
+	else { Controls->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(35) ]; }
 	Controls->AddSlot().AutoWidth().VAlign(VAlign_Center)
 	[
-		SNew(SBox).WidthOverride(bVolume ? 90 : 254)
+		SNew(SBox).WidthOverride(bSlider ? 90 : 254)
 		[
 			SNew(STextBlock).Font(Type(EFace::Book,20)).Justification(ETextJustify::Center).ColorAndOpacity(Light)
 			.Text_Lambda([this, Row] { return Draft.ValueText(Row); })
 		]
 	];
-	if (!bVolume) { Controls->AddSlot().AutoWidth()[ Arrow(1) ]; }
+	if (!bSlider) { Controls->AddSlot().AutoWidth()[ Arrow(1) ]; }
 
-	return SNew(SBox).HeightOverride(40)
+	return SNew(SBox).HeightOverride(58)
 	[
 		SNew(SButton).ButtonStyle(FellMenuStyle::FlatButton()).IsFocusable(false).ContentPadding(0)
 		.HAlign(HAlign_Fill).VAlign(VAlign_Fill)
-		.IsEnabled_Lambda([this, Row] { return Draft.Enabled(Row); })
+		// The row stays hoverable so a mouse user can read why it is locked.
 		.OnHovered_Lambda([this, Row] { HoveredRow = Row; })
 		.OnUnhovered_Lambda([this, Row] { if (HoveredRow == Row) { HoveredRow = INDEX_NONE; } })
 		.OnClicked_Lambda([this, Row] { Change(Row, 1); return FReply::Handled(); })
@@ -774,12 +851,14 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 					return Selected == Row ? EVisibility::HitTestInvisible : EVisibility::Hidden;
 				})
 			]
-			+ SOverlay::Slot().Padding(96,0,17,0)
+			+ SOverlay::Slot().Padding(72,0,17,0)
 			[
 				SNew(SHorizontalBox)
+				.IsEnabled_Lambda([this, Row] { return Draft.Enabled(Row); })
+				.Visibility_Lambda([this, Row] { return Draft.Enabled(Row) ? EVisibility::Visible : EVisibility::HitTestInvisible; })
 				+ SHorizontalBox::Slot().VAlign(VAlign_Center)
 				[
-					SNew(STextBlock).Font(Type(EFace::Book,21)).Text(Draft.Rows[Row].Label)
+					SNew(STextBlock).Font(Type(EFace::Book,24)).Text(Draft.Rows[Row].Label)
 					.ColorAndOpacity_Lambda([this, Row] { return FSlateColor(Selected == Row ? Light : Bone); })
 				]
 				+ SHorizontalBox::Slot().AutoWidth()
@@ -787,6 +866,98 @@ TSharedRef<SWidget> SFellMenu::Option(int32 Row)
 			]
 		]
 	];
+}
+
+namespace FellMenuStyle
+{
+	struct FGroup
+	{
+		FText Name;
+		FName Icon;
+		TArray<int32> Rows;
+	};
+
+	const TArray<FGroup>& Groups()
+	{
+		using F = FFellSettings;
+		static const TArray<FGroup> List = {
+			{ LOCTEXT("Display","Display"), TEXT("Marks/Display"),
+				{ F::WindowMode, F::Resolution, F::VSync, F::FrameLimit, F::ImageCalibration } },
+			{ LOCTEXT("QualityPage","Quality"), TEXT("Marks/Graphics"),
+				{ F::Preset, F::Distance, F::Textures, F::Anisotropy, F::Effects, F::PostProcess } },
+			{ LOCTEXT("LightingPage","Lighting & shadows"), TEXT("Marks/Chapel"),
+				{ F::Shadows, F::RayShadows, F::ShadowMethod } },
+			{ LOCTEXT("ReconstructPage","Upscaling & AA"), TEXT("Marks/Explore"),
+				{ F::Upscaler, F::UpscaleQuality, F::DLSSSharpness, F::FSRSharpness, F::RenderScale, F::AntiAliasing, F::FrameGeneration, F::Reflex } },
+			{ LOCTEXT("OpticsPage","Post-processing"), TEXT("Marks/Valley"),
+				{ F::Diffusion, F::BloomMethod, F::Bloom, F::CinematicDOF, F::Grain, F::Aberration, F::MotionBlur } },
+			{ LOCTEXT("PlayAudio","Gameplay & audio"), TEXT("Marks/Audio"),
+				{ F::SprintMode, F::Subtitles, F::Master, F::Music, F::Voice, F::Radio, F::Ambience, F::SoundEffects } }
+		};
+		return List;
+	}
+}
+
+FIntPoint SFellMenu::OptionLocation(int32 Row)
+{
+	const auto& Groups = FellMenuStyle::Groups();
+	for (int32 I = 0; I < Groups.Num(); ++I)
+	{
+		const int32 Offset = Groups[I].Rows.IndexOfByKey(Row);
+		if (Offset != INDEX_NONE) { return FIntPoint(I, Offset); }
+	}
+	return FIntPoint::ZeroValue;
+}
+
+void SFellMenu::ChangeGroup(int32 Group)
+{
+	const auto& Groups = FellMenuStyle::Groups();
+	SettingsGroup = (Group + Groups.Num()) % Groups.Num();
+	HoveredRow = INDEX_NONE;
+	SelectRow(Groups[SettingsGroup].Rows[0]);
+}
+
+FReply SFellMenu::SettingsKey(const FKeyEvent& Event)
+{
+	const FKey Key = Event.GetKey();
+	const auto& Rows = FellMenuStyle::Groups()[SettingsGroup].Rows;
+	constexpr int32 First = FFellSettings::Count;
+	const int32 Last = First + Actions.Num() - 1;
+	const bool bPrevious = Key == EKeys::Q || Key == EKeys::Gamepad_LeftShoulder || Key == EKeys::PageUp;
+	const bool bNext = Key == EKeys::E || Key == EKeys::Gamepad_RightShoulder || Key == EKeys::PageDown;
+	const bool bUp = Key == EKeys::Up || Key == EKeys::W || Key == EKeys::Gamepad_DPad_Up;
+	const bool bDown = Key == EKeys::Down || Key == EKeys::S || Key == EKeys::Gamepad_DPad_Down;
+	const bool bLeft = Key == EKeys::Left || Key == EKeys::A || Key == EKeys::Gamepad_DPad_Left;
+	const bool bRight = Key == EKeys::Right || Key == EKeys::D || Key == EKeys::Gamepad_DPad_Right;
+	if (bPrevious || bNext) { ChangeGroup(SettingsGroup + (bNext ? 1 : -1)); }
+	else if (Key == EKeys::Home) { ChangeGroup(0); }
+	else if (Key == EKeys::End) { SelectRow(Last); }
+	else if (bDown || bUp)
+	{
+		const int32 Count = Rows.Num() + Actions.Num();
+		const int32 CurrentRow = Selected < First ? Rows.IndexOfByKey(Selected) : Rows.Num() + Selected - First;
+		const int32 Next = (CurrentRow + Count + (bDown ? 1 : -1)) % Count;
+		SelectRow(Next < Rows.Num() ? Rows[Next] : First + Next - Rows.Num());
+	}
+	else if (bLeft || bRight)
+	{
+		const int32 Direction = bRight ? 1 : -1;
+		if (Selected < First) { Change(Selected, Direction); }
+		else { SelectRow(FMath::Clamp(Selected + Direction, First, Last)); }
+	}
+	else if (!Event.IsRepeat())
+	{
+		if (Key == EKeys::Y || Key == EKeys::Gamepad_FaceButton_Top) { Activate(EAction::Apply); }
+		else if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Tab
+			|| Key == EKeys::Gamepad_Special_Left || Key == EKeys::Gamepad_Special_Right) { Activate(EAction::Back); }
+		else if (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom)
+		{
+			if (Selected < First) { Change(Selected, 1); }
+			else { Activate(Actions[Selected - First]); }
+		}
+		else { return FReply::Unhandled(); }
+	}
+	return FReply::Handled();
 }
 
 void SFellMenu::ShowSettings(bool bReturning)
@@ -799,76 +970,133 @@ void SFellMenu::ShowSettings(bool bReturning)
 	{
 		Draft = *Walker->Settings;
 		Draft.ReadWindowMode();
+		SettingsGroup = 0;
 	}
-	const auto Group = [this](FText Label, FName Icon, int32 First, int32 Last)
+	OutputStatus = Draft.DisplayStatus();
+	const auto& Groups = FellMenuStyle::Groups();
+	Selected = Groups[SettingsGroup].Rows[0];
+	auto Index = SNew(SVerticalBox);
+	auto Sheets = SNew(SWidgetSwitcher).WidgetIndex_Lambda([this] { return SettingsGroup; });
+	for (int32 I = 0; I < Groups.Num(); ++I)
 	{
-		auto Rows = SNew(SVerticalBox);
-		Rows->AddSlot().AutoHeight().Padding(27,0,18,7)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[ Ornament(Icon, 37, 37, Gold) ]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(16,0,25,2).VAlign(VAlign_Center)
-			[ SNew(STextBlock).Font(Type(EFace::Caps,26,96)).Text(Label).ColorAndOpacity(Gold) ]
-			+ SHorizontalBox::Slot().VAlign(VAlign_Center)
-			[ SNew(SBox).HeightOverride(19)[ SNew(SImage).Image(Art(TEXT("Rule"))).ColorAndOpacity(Gold.CopyWithNewOpacity(.55f)) ] ]
-		];
-		for (int32 Index = First; Index <= Last; ++Index)
+		if (I == 1 || I == 5)
 		{
-			Rows->AddSlot().AutoHeight()[ Option(Index) ];
+			Index->AddSlot().AutoHeight().Padding(24,19,0,9)
+			[
+				SNew(STextBlock).Font(Type(EFace::Caps,20,135)).ColorAndOpacity(Gold)
+				.Text(I == 1 ? LOCTEXT("Graphics","Graphics") : LOCTEXT("OtherCategory","Other"))
+			];
 		}
-		return Rows;
-	};
+		const auto& Group = Groups[I];
+		Index->AddSlot().AutoHeight().Padding(0,2)
+		[
+			SNew(SBox).HeightOverride(65)
+			[
+				SNew(SButton).ButtonStyle(FellMenuStyle::FlatButton()).ContentPadding(0)
+				.IsFocusable(false).Cursor(EMouseCursor::Hand).HAlign(HAlign_Fill)
+				.Tag(Group.Icon)
+				.OnClicked_Lambda([this,I] { ChangeGroup(I); return FReply::Handled(); })
+				[
+					SNew(SBorder).BorderImage(Art(TEXT("Selection"))).Padding(32,0,14,0).VAlign(VAlign_Center)
+					.BorderBackgroundColor_Lambda([this,I] { return FSlateColor(SettingsGroup == I ? FLinearColor::White : FLinearColor::Transparent); })
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Ornament(Group.Icon,34,34,Gold) ]
+						+ SHorizontalBox::Slot().Padding(18,0).VAlign(VAlign_Center)
+						[ SNew(STextBlock).Text(Group.Name).Font(Type(EFace::Book,25)).ColorAndOpacity_Lambda([this,I]
+							{ return FSlateColor(I == SettingsGroup ? Light : Bone); }) ]
+					]
+				]
+			]
+		];
+		auto Rows = SNew(SVerticalBox);
+		for (int32 Row : Group.Rows) { Rows->AddSlot().AutoHeight()[ Option(Row) ]; }
+		Sheets->AddSlot()[ Rows ];
+	}
 
 	auto Footer = SNew(SHorizontalBox);
-	Footer->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(248)[ Button(EAction::Back, LOCTEXT("Back","Back"), TEXT("Marks/Back")) ] ];
-	Footer->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(290)[ Button(EAction::Controls, LOCTEXT("Controls","Controls"), TEXT("Marks/Controls")) ] ];
+	Footer->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(246)[ Button(EAction::Back,LOCTEXT("Discard","Discard"),TEXT("Marks/Back")) ] ];
+	Footer->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(272)[ Button(EAction::Controls,LOCTEXT("Controls","Controls"),TEXT("Marks/Controls")) ] ];
 	Footer->AddSlot().FillWidth(1)[ SNew(SBox) ];
-	Footer->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(285)[ Button(EAction::Defaults, LOCTEXT("Defaults","Defaults"), TEXT("Marks/Defaults")) ] ];
-	Footer->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(236)[ Button(EAction::Apply, LOCTEXT("Apply","Apply"), TEXT("Marks/Apply")) ] ];
+	Footer->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(226)[ Button(EAction::Defaults,LOCTEXT("Reset","Reset"),TEXT("Marks/Defaults")) ] ];
+	Footer->AddSlot().AutoWidth().Padding(24,0,0,0)
+	[
+		SNew(SBox).WidthOverride(280)
+		[
+			SNew(SBorder).BorderImage(Art(TEXT("Selection"))).Padding(0)
+			[ Button(EAction::Apply, LOCTEXT("ApplyAll","Apply   [Y]"), TEXT("Marks/Apply")) ]
+		]
+	];
 	if (bReturning) { Selected = F::Count + Actions.IndexOfByKey(EAction::Controls); }
 	Page->SetContent(
-		SNew(SBox).Padding(106,40).VAlign(VAlign_Center)
+		SNew(SBox).Padding(113,55).VAlign(VAlign_Center)
 		[
-			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(Ink.CopyWithNewOpacity(.91f)).Padding(54,32)
+			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Ink.CopyWithNewOpacity(.94f)).Padding(52,38)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(24,0,29,17)
+				+ SVerticalBox::Slot().AutoHeight().Padding(20,0,20,28)
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-					[ Ornament(TEXT("Egrets"), 144, 75, Gold) ]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(32,0,0,4)
-					[ SNew(STextBlock).Text(LOCTEXT("Settings","Settings")).Font(Type(EFace::Caps,54,70)).ColorAndOpacity(Light) ]
-					+ SHorizontalBox::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center)
-					[ KeyGuide() ]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Ornament(TEXT("Egrets"),144,75,Gold) ]
+					+ SHorizontalBox::Slot().Padding(32,0).VAlign(VAlign_Center)
+					[ SNew(STextBlock).Text(LOCTEXT("Settings","Settings")).Font(Type(EFace::Caps,50,70)).ColorAndOpacity(Light) ]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyGuide() ]
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().Padding(0,0,30,0)
+					+ SHorizontalBox::Slot().AutoWidth()
 					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()
-						[ Group(LOCTEXT("Graphics","Graphics"), TEXT("Marks/Graphics"), F::Preset, F::AntiAliasing) ]
-						+ SVerticalBox::Slot().Padding(36,8,12,0).VAlign(VAlign_Center)
+						SNew(SBox).WidthOverride(455)
 						[
-							SNew(STextBlock).Font(Type(EFace::Italic,18)).ColorAndOpacity(Silver)
-							.AutoWrapText(true).Text_Lambda([this] { return Message.IsEmpty() ? Draft.DisplayHint(Selected) : Message; })
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()[ Index ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(28,27,0,0)
+							[ SNew(STextBlock).Font(Type(EFace::Italic,20)).ColorAndOpacity(Silver)
+								.Text_Lambda([this] { return bGamepad ? LOCTEXT("PadPage","LB / RB   Change category") : LOCTEXT("KeyPage","Q / E   Change category"); }) ]
 						]
 					]
-					+ SHorizontalBox::Slot().Padding(30,0,0,0)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(28,8)
+					[ SNew(SBox).WidthOverride(1)[ SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush")).ColorAndOpacity(Gold.CopyWithNewOpacity(.28f)) ] ]
+					+ SHorizontalBox::Slot().Padding(6,0,20,0)
 					[
 						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()
-						[ Group(LOCTEXT("Display","Display"), TEXT("Marks/Display"), F::WindowMode, F::Reflex) ]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)
-						[ Group(LOCTEXT("Audio","Audio"), TEXT("Marks/Audio"), F::Subtitles, F::SoundEffects) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(28,0,17,12)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot()[ SNew(STextBlock).Font(Type(EFace::Caps,31,65)).ColorAndOpacity(Gold)
+								.Text_Lambda([this] { return FellMenuStyle::Groups()[SettingsGroup].Name; }) ]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+							[ SNew(STextBlock).Font(Type(EFace::Italic,20)).ColorAndOpacity(Silver).Text_Lambda([this]
+								{
+									if (SettingsGroup == 0) { return OutputStatus; }
+									if (SettingsGroup == 1 || SettingsGroup == 5) { return FText::GetEmpty(); }
+									return FText::Format(LOCTEXT("ActivePreset","Preset   {0}"), Draft.ValueText(F::Preset));
+								}) ]
+						]
+						+ SVerticalBox::Slot().AutoHeight()[ SNew(SBox).HeightOverride(470).VAlign(VAlign_Top)[ Sheets ] ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(40,8,14,0)
+						[
+							SNew(SBox).HeightOverride(78).VAlign(VAlign_Center)
+							[ SNew(STextBlock).Font(Type(EFace::Italic,21)).ColorAndOpacity(Silver).AutoWrapText(true)
+								.Text_Lambda([this]
+								{
+									if (!Message.IsEmpty()) { return Message; }
+									if (Selected < F::Count) { return Draft.DisplayHint(Selected); }
+									if (!Actions.IsValidIndex(Selected - F::Count)) { return FText::GetEmpty(); }
+									switch (Actions[Selected - F::Count])
+									{
+									case EAction::Apply: return LOCTEXT("ApplyHelp","Save changes across all categories. A new display mode needs confirmation.");
+									case EAction::Back: return LOCTEXT("DiscardHelp","Leave settings and discard all unsaved changes.");
+									case EAction::Defaults: return LOCTEXT("ResetHelp","Stage default settings. Your saved image calibration is preserved.");
+									default: return LOCTEXT("ControlsHelp","View keyboard and gamepad controls without losing your changes.");
+									}
+								}) ]
+						]
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,9,0,6)
-				[ Ornament(TEXT("Rule"), 685, 34, Gold.CopyWithNewOpacity(.58f)) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,8,0,10)
+				[ Ornament(TEXT("Rule"),920,36,Gold.CopyWithNewOpacity(.68f)) ]
 				+ SVerticalBox::Slot().AutoHeight()[ Footer ]
 			]
 		]);
@@ -964,7 +1192,7 @@ namespace FellMenuStyle
 		}
 	};
 
-	TSharedRef<SWidget> ControlSheet(bool bPad)
+	TSharedRef<SWidget> ControlSheet(bool bPad, bool bToggleSprint)
 	{
 		auto Sheet = SNew(SCanvas);
 		Sheet->AddSlot().Position(FVector2D(420,50)).Size(FVector2D(840,520))[ Device(bPad) ];
@@ -996,6 +1224,7 @@ namespace FellMenuStyle
 		const auto Guard = LOCTEXT("Guard","Hold to guard");
 		const auto Magic = LOCTEXT("Magic","Tap to toggle magic, hold to charge");
 		const auto Move = LOCTEXT("Move","Move");
+		const auto Run = bToggleSprint ? LOCTEXT("ToggleRun","Press to toggle run") : LOCTEXT("HoldRun","Hold to run");
 		const auto Jump = LOCTEXT("Jump","Jump");
 		const auto Look = LOCTEXT("Look","Look around / rotate cube");
 		const auto Interact = LOCTEXT("Interact","Interact / free blade / execute");
@@ -1007,7 +1236,7 @@ namespace FellMenuStyle
 			Label(ESide::Left, Guard, {{596,82},{500,82},{461,43},{355,43}});
 			Label(ESide::Left, Magic, {{569,133},{485,133},{462,156},{355,156}});
 			Label(ESide::Left, Move, {{577,245},{355,245}});
-			Label(ESide::Left, LOCTEXT("ToggleRun","Press to toggle run"), {{588,297},{539,346},{355,346}});
+			Label(ESide::Left, Run, {{588,297},{539,346},{355,346}});
 			Label(ESide::Left, Views, {{689,365},{604,450},{355,450}});
 			Label(ESide::Below, Pause, {{779,285},{840,346},{840,500}});
 			Lines->Routes.Add({{901,285},{840,346}});
@@ -1026,7 +1255,7 @@ namespace FellMenuStyle
 			Label(ESide::Left, Pause, {{440,195},{404,195},{387,178},{355,178}});
 			Lines->Routes.Add({{440,240},{404,240},{404,195}});
 			Label(ESide::Left, Magic, {{512,254},{504,262},{406,262},{380,288},{355,288}});
-			Label(ESide::Left, LOCTEXT("Run","Hold to run"), {{440,330},{380,390},{355,390}});
+			Label(ESide::Left, Run, {{440,330},{380,390},{355,390}});
 			Label(ESide::Left, Move, {{582,302},{582,342},{604,354},{604,425},{529,500},{355,500}});
 			Lines->Routes.Add({{537,302},{537,308},{627,308}});
 			Lines->Routes.Add({{560,255},{560,308}});
@@ -1085,8 +1314,15 @@ void SFellMenu::ShowControls()
 				+ SVerticalBox::Slot()
 				[
 					SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]{ return Selected; })
-					+ SWidgetSwitcher::Slot()[ ControlSheet(false) ]
-					+ SWidgetSwitcher::Slot()[ ControlSheet(true) ]
+					+ SWidgetSwitcher::Slot()[ ControlSheet(false, Draft.UsesSprintToggle()) ]
+					+ SWidgetSwitcher::Slot()[ ControlSheet(true, Draft.UsesSprintToggle()) ]
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Font(Type(EFace::Book,22)).ColorAndOpacity(Gold)
+					.Text_Lambda([this]{ return Selected == 1 ?
+						LOCTEXT("DuelPad","Press RS to lock on     •     B to kindle a drawn sword") :
+						LOCTEXT("DuelKeys","Middle mouse to lock on     •     C to kindle a drawn sword"); })
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,16)
 				[ Ornament(TEXT("Rule"),685,34,Gold) ]
